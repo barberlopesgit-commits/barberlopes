@@ -1,0 +1,37 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const opt = z.string().optional().transform((v) => v || undefined);
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(3333),
+  DATABASE_URL: z.string().min(1),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET precisa ter 32+ caracteres (rode: node setup.mjs)'),
+  JWT_EXPIRES_IN: z.string().default('12h'),
+  ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'ENCRYPTION_KEY deve ter 32 bytes em base64 (rode: node setup.mjs)'),
+  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  API_PUBLIC_URL: z.string().url().default('http://localhost:3333'),
+  TRUST_PROXY: z.coerce.number().default(0),
+  SHOP_NAME: z.string().default('Barbearia Imperial'),
+  SHOP_ADDRESS: z.string().default(''),
+  OPEN_HOUR: z.coerce.number().int().min(0).max(23).default(9),
+  CLOSE_HOUR: z.coerce.number().int().min(1).max(24).default(20),
+  BOOKING_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  TZ_SHOP: z.string().default('America/Sao_Paulo'),
+  GOOGLE_CLIENT_ID: opt, GOOGLE_CLIENT_SECRET: opt,
+  FACEBOOK_CLIENT_ID: opt, FACEBOOK_CLIENT_SECRET: opt,
+  GITHUB_CLIENT_ID: opt, GITHUB_CLIENT_SECRET: opt,
+  WHATSAPP_PROVIDER: z.enum(['console', 'zapi', 'cloud']).default('console'),
+  ZAPI_INSTANCE_ID: opt, ZAPI_TOKEN: opt, ZAPI_CLIENT_TOKEN: opt,
+  WA_CLOUD_TOKEN: opt, WA_CLOUD_PHONE_ID: opt,
+  REMINDERS_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('Configuração inválida:');
+  for (const i of parsed.error.issues) console.error(` - ${i.path.join('.')}: ${i.message}`);
+  process.exit(1);
+}
+export const config = parsed.data;
+export const isProd = config.NODE_ENV === 'production';
