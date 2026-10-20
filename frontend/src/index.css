@@ -1,0 +1,19 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-zinc-950 text-zinc-200 font-sans antialiased; }
+  h1, h2, h3 { @apply font-serif text-zinc-50; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-gold; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+}
+@layer components {
+  .wood { @apply bg-gradient-to-br from-stone-900 via-neutral-900 to-amber-950/30; }
+  .btn-gold { @apply inline-flex items-center justify-center gap-2 rounded-md bg-gold px-5 py-3 font-semibold text-zinc-950 transition-all duration-300 hover:bg-gold-light active:scale-95 disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-outline { @apply inline-flex items-center justify-center gap-2 rounded-md border border-gold/60 px-5 py-3 font-medium text-gold transition-all duration-300 hover:bg-gold/10 active:scale-95; }
+  .panel { @apply rounded-xl border border-amber-900/30 bg-stone-900/60 p-5; }
+  .input { @apply w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-zinc-100 placeholder-zinc-500 transition-colors duration-300 focus:border-gold focus:outline-none; }
+  .label { @apply mb-1 block text-sm text-zinc-400; }
+}

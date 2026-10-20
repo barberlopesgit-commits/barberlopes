@@ -1,0 +1,164 @@
+import axios from 'axios';
+import { SHOP, SERVICES, BARBERS } from '../data/shop';
+import { toISODate, formatDateBR } from './calendar';
+
+export const TOKEN_KEY = 'barber_token';
+export const USER_KEY = 'barber_user';
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3333/api';
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+
+/* ---------- Cliente HTTP + interceptadores de token ---------- */
+const http = axios.create({ baseURL: API_URL });
+
+http.interceptors.request.use((config) => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+http.interceptors.response.use(
+  (res) => res,
+  (error) => {
+    if (error.response?.status === 401) window.dispatchEvent(new Event('auth:logout')); // token expirado/inválido
+    return Promise.reject(error);
+  }
+);
+
+/* ---------- Mock (localStorage) ---------- */
+const delay = (v) => new Promise((r) => setTimeout(() => r(v), 350));
+const read = (k, fb) => JSON.parse(localStorage.getItem(k) || 'null') ?? fb;
+const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const days = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return toISODate(d); };
+
+const seedAppointments = () => [
+  { id: 'a1', serviceId: 'combo', serviceName: 'Cabelo e barba', barberId: 'rafael', barberName: 'Rafael', date: days(1), time: '15:00', price: 80, duration: 75, status: 'confirmed', clientName: 'Cliente Teste', clientPhone: '11988887777', googleSynced: false },
+];
+const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=400&q=60`;
+const HISTORY = [
+  { id: 'h1', date: '2026-08-22', service: 'Cabelo e barba', barber: 'Rafael', price: 80, notes: 'Degradê navalhado, barba desenhada.', image: img('photo-1503951914875-452162b0f3f1') },
+  { id: 'h2', date: '2026-07-18', service: 'Corte de cabelo', barber: 'Diego', price: 50, notes: 'Social com tesoura nas laterais.', image: img('photo-1605497788044-5a32c7078486') },
+  { id: 'h3', date: '2026-06-20', service: 'Barba', barber: 'Bruno', price: 40, notes: 'Toalha quente e hidratação.', image: img('photo-1585747860715-2ba37e788b70') },
+];
+const barberOf = (email) => (/^barbeiro/.test(email) ? (email.match(/^barbeiro\.?(rafael|bruno|diego)/)?.[1] || 'rafael') : null);
+const mockUser = (email, extra = {}) => ({
+  role: barberOf(email) ? 'barber' : 'client', barberId: barberOf(email) || undefined,
+  id: 'u1', name: extra.name || (barberOf(email) || email.split('@')[0]).replace(/^./, (c) => c.toUpperCase()), email, phone: extra.phone || '', avatar: '',
+});
+const REAL_BARBERS = BARBERS.filter((b) => b.id !== 'any');
+const gkey = (id) => `barber_mock_google_${id}`;
+const isBusy = (bid, date, time) =>
+  getAppts().some((a) => a.barberId === bid && a.date === date && a.time === time && a.status !== 'cancelled') ||
+  read('barber_mock_blocks', []).some((b) => b.barberId === bid && b.date === date && b.time === time);
+const getAppts = () => { if (!read('barber_mock_appts', null)) write('barber_mock_appts', seedAppointments()); return read('barber_mock_appts', []); };
+
+/* ---------- Autenticação ---------- */
+export const authApi = {
+  async login({ email, password }) {
+    if (USE_MOCK) {
+      if (!email || (password || '').length < 4) throw new Error('E-mail ou senha inválidos (mínimo 4 caracteres no modo simulado).');
+      const saved = read(USER_KEY, null);
+      return delay({ token: 'mock.jwt.token', user: saved?.email === email ? saved : mockUser(email) });
+    }
+    return (await http.post('/auth/login', { email, password })).data; // -> { token, user }
+  },
+  async register({ name, email, phone, password }) {
+    if (USE_MOCK) {
+      if ((password || '').length < 4) throw new Error('A senha precisa ter pelo menos 4 caracteres.');
+      return delay({ token: 'mock.jwt.token', user: mockUser(email, { name, phone }) });
+    }
+    return (await http.post('/auth/register', { name, email, phone, password })).data;
+  },
+  async social(provider) {
+    if (USE_MOCK) return delay({ token: 'mock.jwt.token', user: mockUser(`cliente@${provider}.com`, { name: `Cliente ${provider}` }) });
+    window.location.href = `${API_URL}/auth/${provider}`; // OAuth: o backend redireciona de volta com ?token=...
+    return null;
+  },
+};
+
+/* ---------- Usuário / Perfil ---------- */
+export const userApi = {
+  async me() { return USE_MOCK ? delay(read(USER_KEY, null)) : (await http.get('/users/me')).data; },
+  async update(data) {
+    if (USE_MOCK) { const u = { ...read(USER_KEY, {}), ...data }; delete u.password; return delay(u); }
+    return (await http.put('/users/me', data)).data;
+  },
+  async uploadAvatar(file, dataUrl) {
+    if (USE_MOCK) return delay({ avatar: dataUrl });
+    const form = new FormData(); form.append('avatar', file);
+    return (await http.post('/users/me/avatar', form)).data; // -> { avatar: url }
+  },
+};
+
+/* ---------- Agendamentos ---------- */
+export const appointmentApi = {
+  async list() { return USE_MOCK ? delay(getAppts()) : (await http.get('/appointments')).data; },
+  async availability({ date, barberId }) {
+    if (USE_MOCK) {
+      const ids = barberId === 'any' ? REAL_BARBERS.map((b) => b.id) : [barberId];
+      const slots = [];
+      for (let h = SHOP.openHour; h < SHOP.closeHour; h++) slots.push(`${String(h).padStart(2, '0')}:00`);
+      return delay(slots.map((time) => ({ time, available: ids.some((id) => !isBusy(id, date, time)) })));
+    }
+    return (await http.get('/appointments/availability', { params: { date, barberId } })).data; // -> [{ time, available }]
+  },
+  async create(payload) {
+    if (USE_MOCK) {
+      const service = SERVICES.find((s) => s.id === payload.serviceId);
+      const ids = payload.barberId === 'any' ? REAL_BARBERS.map((b) => b.id) : [payload.barberId];
+      const bid = ids.find((id) => !isBusy(id, payload.date, payload.time));
+      if (!bid) throw new Error('Este horário acabou de ser reservado. Escolha outro.');
+      const barber = BARBERS.find((b) => b.id === bid);
+      const appt = { id: `a${Date.now()}`, ...payload, barberId: bid, serviceName: service.name, barberName: barber.name, price: service.price, duration: service.duration, status: 'confirmed', googleSynced: !!read(gkey(bid), {}).connected };
+      write('barber_mock_appts', [...getAppts(), appt]);
+      write('barber_mock_notifs', [{ id: `n${Date.now()}`, barberId: bid, createdAt: new Date().toISOString(), message: `Novo agendamento: ${payload.clientName} - ${service.name} - ${formatDateBR(payload.date)} às ${payload.time}.` }, ...read('barber_mock_notifs', [])]);
+      return delay(appt);
+    }
+    return (await http.post('/appointments', payload)).data;
+  },
+  async cancel(id) {
+    if (USE_MOCK) { write('barber_mock_appts', getAppts().map((a) => (a.id === id ? { ...a, status: 'cancelled' } : a))); return delay({ id }); }
+    return (await http.patch(`/appointments/${id}/cancel`)).data;
+  },
+  async history() { return USE_MOCK ? delay(HISTORY) : (await http.get('/history')).data; },
+};
+
+/* ---------- Painel do barbeiro ---------- */
+const me = () => read(USER_KEY, {}).barberId;
+export const barberApi = {
+  async agenda(date) {
+    if (USE_MOCK) return delay({
+      appointments: getAppts().filter((a) => a.barberId === me() && a.date === date && a.status !== 'cancelled'),
+      blocks: read('barber_mock_blocks', []).filter((b) => b.barberId === me() && b.date === date),
+    });
+    return (await http.get('/barber/agenda', { params: { date } })).data; // -> { appointments, blocks }
+  },
+  async setStatus(id, status) { // 'completed' | 'no_show' | 'cancelled'
+    if (USE_MOCK) { write('barber_mock_appts', getAppts().map((a) => (a.id === id ? { ...a, status } : a))); return delay({ id }); }
+    return (await http.patch(`/barber/appointments/${id}/status`, { status })).data;
+  },
+  async block({ date, time, reason }) {
+    if (USE_MOCK) { write('barber_mock_blocks', [...read('barber_mock_blocks', []), { id: `b${Date.now()}`, barberId: me(), date, time, reason }]); return delay({}); }
+    return (await http.post('/barber/blocks', { date, time, reason })).data;
+  },
+  async unblock(id) {
+    if (USE_MOCK) { write('barber_mock_blocks', read('barber_mock_blocks', []).filter((b) => b.id !== id)); return delay({}); }
+    return (await http.delete(`/barber/blocks/${id}`)).data;
+  },
+  async notifications() {
+    if (USE_MOCK) return delay(read('barber_mock_notifs', []).filter((n) => n.barberId === me()));
+    return (await http.get('/barber/notifications')).data; // [{ id, createdAt, message }]
+  },
+  async googleStatus() {
+    if (USE_MOCK) return delay(read(gkey(me()), { connected: false }));
+    return (await http.get('/barber/google')).data; // -> { connected, email }
+  },
+  async googleConnect() {
+    if (USE_MOCK) { write(gkey(me()), { connected: true, email: `${me()}@gmail.com` }); return delay({}); }
+    const { url } = (await http.post('/barber/google/connect')).data; // backend devolve a URL de consentimento do Google
+    window.location.href = url; // depois do consentimento o backend redireciona para /painel?google=connected
+  },
+  async googleDisconnect() {
+    if (USE_MOCK) { localStorage.removeItem(gkey(me())); return delay({}); }
+    return (await http.delete('/barber/google')).data;
+  },
+};
