@@ -14,6 +14,7 @@ import { barberRouter } from './routes/barber.js';
 import { adminRouter } from './routes/admin.js';
 import { passwordRouter } from './routes/password.js';
 import { mediaRouter } from './routes/media.js';
+import { adminContentRouter, publicContentRouter } from './routes/content.js';
 import { serializeAsset } from './services/media.js';
 import { publicSchedule } from './services/hours.js';
 
@@ -59,6 +60,7 @@ api.get('/barbers', async (req, res) => {
   const list = await prisma.barber.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
   res.json(list.map((b) => ({ id: b.id, name: b.name, role: b.specialty })));
 });
+api.use('/', publicContentRouter); // GET /api/menu e /api/events
 api.use('/auth/password', passwordRouter);
 api.use('/auth', authRouter);
 api.use('/auth', socialRouter);
@@ -66,6 +68,7 @@ api.use('/users', usersRouter);
 api.use('/barber', barberRouter);
 api.use('/admin', adminRouter);
 api.use('/admin', mediaRouter);
+api.use('/admin', adminContentRouter);
 api.use('/', appointmentsRouter);
 
 app.use('/api', api);

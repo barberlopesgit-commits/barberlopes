@@ -245,6 +245,30 @@ export const adminGalleryApi = {
   async reorder(ids) { if (USE_MOCK) noMock(); return (await http.put('/admin/gallery/order', { ids })).data; },
 };
 
+/* ---------- Cardápio e eventos ---------- */
+export const contentApi = {
+  // Modo simulado: sem dados de exemplo (as seções ficam ocultas, como num site novo).
+  async menu() { return USE_MOCK ? delay([]) : (await http.get('/menu')).data; },
+  async events() { return USE_MOCK ? delay({ upcoming: [], past: [] }) : (await http.get('/events')).data; },
+};
+export const adminMenuApi = {
+  async list() { if (USE_MOCK) noMock(); return (await http.get('/admin/menu')).data; },
+  async createCategory(name) { return (await http.post('/admin/menu/categories', { name })).data; },
+  async updateCategory(id, data) { return (await http.patch(`/admin/menu/categories/${id}`, data)).data; },
+  async removeCategory(id) { return (await http.delete(`/admin/menu/categories/${id}`)).data; },
+  async orderCategories(ids) { return (await http.put('/admin/menu/categories/order', { ids })).data; },
+  async createItem(data) { return (await http.post('/admin/menu/items', data)).data; },
+  async updateItem(id, data) { return (await http.patch(`/admin/menu/items/${id}`, data)).data; },
+  async removeItem(id) { return (await http.delete(`/admin/menu/items/${id}`)).data; },
+  async orderItems(categoryId, ids) { return (await http.put(`/admin/menu/categories/${categoryId}/items/order`, { ids })).data; },
+};
+export const adminEventsApi = {
+  async list() { if (USE_MOCK) noMock(); return (await http.get('/admin/events')).data; },
+  async create(data) { return (await http.post('/admin/events', data)).data; },
+  async update(id, data) { return (await http.patch(`/admin/events/${id}`, data)).data; },
+  async remove(id) { return (await http.delete(`/admin/events/${id}`)).data; },
+};
+
 /* ---------- Administração ---------- */
 export const adminApi = {
   async overview() {

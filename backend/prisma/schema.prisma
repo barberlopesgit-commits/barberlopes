@@ -198,6 +198,8 @@ model MediaAsset {
   createdAt   DateTime @default(now())
 
   galleryItems GalleryItem[]
+  menuItems    MenuItem[]
+  eventPosters Event[]
 
   @@index([createdAt])
 }
@@ -214,4 +216,60 @@ model GalleryItem {
   updatedAt DateTime   @updatedAt
 
   @@index([active, sortOrder])
+}
+
+// ---------- Cardápio (espetinhos, bebidas...) ----------
+
+model MenuCategory {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  sortOrder Int        @default(0)
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  items     MenuItem[]
+}
+
+model MenuItem {
+  id          String       @id @default(cuid())
+  categoryId  String
+  category    MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict) // categoria com itens não é apagada
+  name        String
+  description String       @default("")
+  priceCents  Int
+  imageId     String?
+  image       MediaAsset?  @relation(fields: [imageId], references: [id], onDelete: Restrict)
+  available   Boolean      @default(true) // false: aparece como "indisponível no momento"
+  active      Boolean      @default(true) // false: não aparece no site
+  sortOrder   Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([categoryId, sortOrder])
+}
+
+// ---------- Eventos (rap, batalhas de rima...) ----------
+
+enum EventStatus {
+  DRAFT // rascunho: só o admin vê
+  PUBLISHED // no site
+  ARCHIVED // fora do site, mantido no histórico do admin
+}
+
+model Event {
+  id          String      @id @default(cuid())
+  title       String
+  description String      @default("")
+  lineup      String[] // atrações, uma por item
+  date        String // YYYY-MM-DD (horário local da barbearia)
+  startTime   String // HH:mm
+  endTime     String?
+  location    String
+  priceInfo   String? // ex.: "Entrada franca", "R$ 20 na porta"
+  posterId    String?
+  poster      MediaAsset? @relation(fields: [posterId], references: [id], onDelete: Restrict)
+  status      EventStatus @default(DRAFT)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([status, date])
 }

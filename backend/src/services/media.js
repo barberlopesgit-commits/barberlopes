@@ -5,7 +5,7 @@ import { deleteImage, deliveryUrl, uploadImage } from './storage.js';
 
 export const PURPOSES = ['gallery', 'menu', 'product', 'event'];
 // Relações que usam uma imagem. Cada módulo novo com imagem entra nesta lista (e no schema com onDelete: Restrict).
-const USAGE = ['galleryItems'];
+const USAGE = ['galleryItems', 'menuItems', 'eventPosters'];
 export const ORPHAN_GRACE_MS = 60 * 60 * 1000; // upload sem uso por 1h (formulário abandonado, erro ao salvar) é removido
 
 export async function storeUpload(file, purpose, userId) {
@@ -35,6 +35,13 @@ export async function purgeIfUnused(assetId) {
   return true;
 }
 export const releaseAsset = (assetId) => purgeIfUnused(assetId).catch((e) => console.error('[media] limpeza adiada:', e.message));
+
+// Antes de ligar uma imagem a um item: ela precisa existir, ser da finalidade certa e não estar em uso.
+export async function assertFreeAsset(assetId, purpose) {
+  const a = await prisma.mediaAsset.findUnique({ where: { id: assetId }, include: withUsage });
+  if (!a || a.purpose !== purpose) throw new HttpError(400, 'Imagem inválida. Envie a foto de novo.');
+  if (usageCount(a) > 0) throw new HttpError(409, 'Esta imagem já está em uso.');
+}
 
 export async function deleteUnusedAsset(assetId) {
   const asset = await prisma.mediaAsset.findUnique({ where: { id: assetId }, include: withUsage });

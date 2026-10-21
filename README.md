@@ -70,6 +70,11 @@ Usado na galeria "Trabalhos recentes" (*Administração > Galeria*) e, depois, e
 
 Como funciona: o admin envia a imagem para a API (JPG/PNG/WEBP até 5 MB, conteúdo real conferido), que repassa ao Cloudinary com upload assinado. O banco guarda só os metadados (`MediaAsset`: URL, public_id, dimensões). Cada upload tem um public_id novo, então trocar uma foto muda a URL e o site nunca mostra a imagem antiga em cache; a antiga é apagada do Cloudinary (com invalidação da CDN) quando nenhum item a usa mais. Imagem enviada e não usada (formulário abandonado ou erro ao salvar) é removida por uma rotina a cada hora, depois de 1h. Sem as variáveis, o envio responde "armazenamento não configurado" e o resto do sistema funciona normalmente.
 
+## 5.3 Cardápio e eventos
+Em *Administração > Cardápio*: categorias (ex.: Espetinhos, Bebidas) e itens com foto, preço, "disponível" (indisponível aparece marcado no site) e "mostrar no site"; ordem por setas. Categoria com itens não pode ser apagada.
+Em *Administração > Eventos*: título, data/horário, local, atrações, entrada, descrição e cartaz. Situações: **rascunho** (só o admin vê), **publicado** (no site: próximos e "eventos anteriores") e **arquivado** (fora do site, fica no histórico). Só rascunhos podem ser excluídos.
+A página inicial mostra Serviços, Cardápio, (Loja, na próxima etapa), Eventos, Galeria e Localização; seções vazias somem, assim como o link delas no cabeçalho. Os links levam à seção certa mesmo vindo de outra página, sem o título ficar escondido atrás do cabeçalho fixo.
+
 ## 6. WhatsApp (avisos simples)
 `WHATSAPP_PROVIDER` em `backend/.env`:
 - `console` (padrão): só escreve a mensagem no log (`docker compose logs -f api`). Ótimo para testar.

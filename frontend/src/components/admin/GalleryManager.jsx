@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, EyeOff, ImagePlus, Pencil, Trash2, X } from 'lucide-react';
-import { adminGalleryApi, errorMessage, mediaApi } from '../../services/api';
+import { adminGalleryApi, errorMessage } from '../../services/api';
+import { saveWithImage } from '../../services/upload';
+import { useContent } from '../../context/ContentContext';
 import { useToast } from '../../context/ToastContext';
 import Modal from '../ui/Modal';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import ImageInput, { checkImage, IMAGE_TYPES, useFilePreview } from '../ui/ImageInput';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
 
-// Envia a imagem e cria/atualiza o item. Se a gravação do item falhar, a imagem recém-enviada é apagada
-// (e, se nem isso der, a rotina de órfãos do servidor remove depois de 1h).
-async function uploadThen(file, onProgress, save) {
-  const asset = await mediaApi.upload(file, 'gallery', onProgress);
-  try { return await save(asset); }
-  catch (err) { mediaApi.remove(asset.id).catch(() => {}); throw err; }
-}
 
 function PendingPhoto({ item, onChange, onRemove, disabled }) {
   const preview = useFilePreview(item.file);
@@ -52,7 +47,7 @@ function AddPhotosModal({ open, onClose, onAdded }) {
     for (const it of items) {
       try {
         patch(it.key, { progress: 0, error: '' });
-        const created = await uploadThen(it.file, (p) => patch(it.key, { progress: p }), (asset) => adminGalleryApi.create({ assetId: asset.id, alt: it.alt.trim() }));
+        const created = await saveWithImage({ file: it.file, purpose: 'gallery', onProgress: (p) => patch(it.key, { progress: p }), save: (assetId) => adminGalleryApi.create({ assetId, alt: it.alt.trim() }) });
         ok++; onAdded(created);
         setItems((xs) => xs.filter((x) => x.key !== it.key)); // enviada: sai da lista
       } catch (err) { patch(it.key, { progress: null, error: errorMessage(err) }); }
@@ -93,9 +88,7 @@ function EditPhotoModal({ item, onClose, onSaved }) {
     setBusy(true); setError('');
     try {
       const data = { alt: alt.trim(), active };
-      const updated = file
-        ? await uploadThen(file, setProgress, (asset) => adminGalleryApi.update(item.id, { ...data, assetId: asset.id }))
-        : await adminGalleryApi.update(item.id, data);
+      const updated = await saveWithImage({ file, purpose: 'gallery', onProgress: setProgress, save: (assetId) => adminGalleryApi.update(item.id, { ...data, ...(assetId && { assetId }) }) });
       onSaved(updated);
     } catch (err) { setError(errorMessage(err)); setProgress(null); }
     finally { setBusy(false); }
@@ -118,6 +111,7 @@ function EditPhotoModal({ item, onClose, onSaved }) {
 
 export default function GalleryManager() {
   const toast = useToast();
+  const { gallery: publicGallery } = useContent();
   const [items, setItems] = useState([]);
   const [state, setState] = useState('loading');
   const [adding, setAdding] = useState(false);
@@ -130,6 +124,7 @@ export default function GalleryManager() {
     try { setItems(await adminGalleryApi.list()); setState('ready'); } catch { setState('error'); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (state === 'ready') publicGallery.reload(); }, [items]); // eslint-disable-line react-hooks/exhaustive-deps -- atualiza o site após cada mudança
 
   const move = async (index, dir) => {
     if (moving) return;

@@ -5,6 +5,7 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { ShopProvider } from './context/ShopContext';
 import { ToastProvider } from './context/ToastContext';
+import { ContentProvider } from './context/ContentContext';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -12,9 +13,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <ToastProvider>
         <ShopProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
+          <ContentProvider>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </ContentProvider>
         </ShopProvider>
       </ToastProvider>
     </BrowserRouter>

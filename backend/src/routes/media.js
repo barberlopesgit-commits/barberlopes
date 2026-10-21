@@ -6,7 +6,7 @@ import { prisma } from '../db.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
-import { deleteUnusedAsset, PURPOSES, releaseAsset, serializeAsset, storeUpload } from '../services/media.js';
+import { assertFreeAsset, deleteUnusedAsset, PURPOSES, releaseAsset, serializeAsset, storeUpload } from '../services/media.js';
 
 // Tudo aqui é só do administrador (checado no servidor).
 export const mediaRouter = Router();
@@ -36,12 +36,6 @@ const galleryInclude = { asset: true };
 const serializeItem = (g) => ({ id: g.id, alt: g.alt, active: g.active, sortOrder: g.sortOrder, image: serializeAsset(g.asset) });
 const alt = z.string().trim().min(2, 'Descreva a foto (texto alternativo).').max(120);
 
-// A imagem precisa existir, ser da galeria e ainda não estar em outro item.
-async function assertFreeAsset(assetId) {
-  const a = await prisma.mediaAsset.findUnique({ where: { id: assetId }, include: { _count: { select: { galleryItems: true } } } });
-  if (!a || a.purpose !== 'gallery') throw new HttpError(400, 'Imagem inválida. Envie a foto de novo.');
-  if (a._count.galleryItems > 0) throw new HttpError(409, 'Esta imagem já está em uso.');
-}
 
 mediaRouter.get('/gallery', async (req, res) => {
   const items = await prisma.galleryItem.findMany({ include: galleryInclude, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
@@ -50,7 +44,7 @@ mediaRouter.get('/gallery', async (req, res) => {
 
 mediaRouter.post('/gallery', validate(z.object({ assetId: z.string().min(1).max(40), alt, active: z.boolean().default(true) })), async (req, res) => {
   const { assetId, ...data } = req.valid.body;
-  await assertFreeAsset(assetId);
+  await assertFreeAsset(assetId, 'gallery');
   const last = await prisma.galleryItem.aggregate({ _max: { sortOrder: true } });
   const item = await prisma.galleryItem.create({ data: { ...data, assetId, sortOrder: (last._max.sortOrder ?? -1) + 1 }, include: galleryInclude });
   res.status(201).json(serializeItem(item));
@@ -61,7 +55,7 @@ mediaRouter.patch('/gallery/:id', validate(z.object({ alt: alt.optional(), activ
   const current = await prisma.galleryItem.findUnique({ where: { id: req.params.id } });
   if (!current) throw new HttpError(404, 'Foto não encontrada.');
   const b = req.valid.body;
-  if (b.assetId && b.assetId !== current.assetId) await assertFreeAsset(b.assetId);
+  if (b.assetId && b.assetId !== current.assetId) await assertFreeAsset(b.assetId, 'gallery');
   const item = await prisma.galleryItem.update({ where: { id: current.id }, data: b, include: galleryInclude });
   if (b.assetId && b.assetId !== current.assetId) releaseAsset(current.assetId);
   res.json(serializeItem(item));

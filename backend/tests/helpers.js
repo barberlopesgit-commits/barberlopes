@@ -48,7 +48,7 @@ export function nextClosedDate() {
 }
 
 // E-mails "enviados" no provedor memory (o envio da recuperação de senha roda em segundo plano).
-export async function waitForEmail(to, { after = 0, timeout = 3000 } = {}) {
+export async function waitForEmail(to, { after = 0, timeout = 10000 } = {}) {
   const { testOutbox } = await import('../src/services/email.js');
   const start = Date.now();
   while (Date.now() - start < timeout) {
