@@ -3,11 +3,13 @@ export const SHOP = {
   name: 'Barbearia Imperial',
   address: 'Av. Paulista, 1000 - Bela Vista, São Paulo - SP',
   whatsapp: '5511999999999', // DDI + DDD + número
-  openHour: 9,
-  closeHour: 20,
-  closedWeekdays: [0],
   bookingWindowDays: 30,
   timezone: 'America/Sao_Paulo',
+  stepMinutes: 15,
+  week: Array.from({ length: 7 }, (_, weekday) => (weekday === 0
+    ? { weekday, open: false }
+    : { weekday, open: true, openTime: '09:00', closeTime: '20:00', breakStart: null, breakEnd: null })),
+  exceptions: [],
 };
 
 export const SERVICES = [

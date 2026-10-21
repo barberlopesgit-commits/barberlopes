@@ -12,7 +12,7 @@ import { usersRouter, UPLOAD_DIR } from './routes/users.js';
 import { appointmentsRouter } from './routes/appointments.js';
 import { barberRouter } from './routes/barber.js';
 import { adminRouter } from './routes/admin.js';
-import { CLOSED_WEEKDAYS, slots } from './lib/time.js';
+import { publicSchedule } from './services/hours.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -33,11 +33,13 @@ const api = express.Router();
 api.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, message: { message: 'Muitas requisições. Aguarde um pouco.' } }));
 
 // Dados públicos da barbearia: o front lê daqui em vez de manter uma cópia fixa no código.
-api.get('/shop', (req, res) => {
+// Horário por dia da semana e exceções vêm do banco (editáveis no painel do admin).
+api.get('/shop', async (req, res) => {
+  const { week, exceptions } = await publicSchedule();
   res.json({
     name: config.SHOP_NAME, address: config.SHOP_ADDRESS, whatsapp: config.SHOP_WHATSAPP || null,
-    openHour: config.OPEN_HOUR, closeHour: config.CLOSE_HOUR, closedWeekdays: CLOSED_WEEKDAYS,
-    bookingWindowDays: config.BOOKING_WINDOW_DAYS, timezone: config.TZ_SHOP, slots: slots(),
+    bookingWindowDays: config.BOOKING_WINDOW_DAYS, timezone: config.TZ_SHOP, stepMinutes: config.SLOT_STEP_MINUTES,
+    week, exceptions,
   });
 });
 api.get('/services', async (req, res) => {

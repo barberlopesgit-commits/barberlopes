@@ -1,7 +1,7 @@
 import { prisma } from '../src/db.js';
 import { hashPassword } from '../src/lib/crypto.js';
 import { signToken } from '../src/lib/jwt.js';
-import { addDays, isClosedDay, nowLocal } from '../src/lib/time.js';
+import { addDays, nowLocal, weekday } from '../src/lib/time.js';
 
 export const PASSWORD = 'senha-forte-123';
 let hash;
@@ -13,7 +13,11 @@ export async function resetDb() {
   await prisma.service.createMany({ data: [
     { id: 'cabelo', name: 'Corte de cabelo', priceCents: 5000, duration: 45, sortOrder: 1 },
     { id: 'barba', name: 'Barba', priceCents: 4000, duration: 30, sortOrder: 2 },
+    { id: 'sobrancelha', name: 'Sobrancelha', priceCents: 2000, duration: 15, sortOrder: 3 },
+    { id: 'antigo', name: 'Serviço desativado', priceCents: 1000, duration: 15, active: false },
   ] });
+  // Seg a sáb 09:00–20:00, domingo fechado (mesmo padrão do seed).
+  await prisma.businessHours.createMany({ data: Array.from({ length: 7 }, (_, d) => ({ weekday: d, open: d !== 0, openMin: 540, closeMin: 1200 })) });
   await prisma.barber.createMany({ data: [
     { id: 'rafael', name: 'Rafael', whatsapp: '5511900000001' },
     { id: 'bruno', name: 'Bruno' },
@@ -34,11 +38,11 @@ export async function createUser({ role = 'CLIENT', barberId, phone = '551198888
 // Próximo dia aberto a partir de depois de amanhã (evita depender da hora em que o teste roda).
 export function nextOpenDate(offset = 2) {
   let d = addDays(nowLocal().date, offset);
-  while (isClosedDay(d)) d = addDays(d, 1);
+  while (weekday(d) === 0) d = addDays(d, 1);
   return d;
 }
 export function nextClosedDate() {
   let d = addDays(nowLocal().date, 1);
-  while (!isClosedDay(d)) d = addDays(d, 1);
+  while (weekday(d) !== 0) d = addDays(d, 1);
   return d;
 }

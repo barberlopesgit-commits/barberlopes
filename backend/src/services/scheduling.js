@@ -1,25 +1,52 @@
 import { prisma } from '../db.js';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
-import { addDays, isClosedDay, isDateStr, nowLocal, slots } from '../lib/time.js';
+import { addDays, fromMin, isDateStr, nowLocal, overlaps, toMin } from '../lib/time.js';
+import { fitsDay, getDay, isStepAligned, startTimes } from './hours.js';
 
-export const slotKey = (barberId, date, time) => `${barberId}|${date}|${time}`;
+export const MAX_SERVICES = 5;
+const MAX_ACTIVE_PER_USER = 5;
+const ACTIVE = { status: { not: 'CANCELLED' } }; // concluído/faltou também ocupam o horário (já aconteceu)
 
-function assertBookable(date, time) {
+// Serviços escolhidos, na ordem do cliente, com preço e duração vindos do banco (nunca do navegador).
+export async function resolveServices(serviceIds, db = prisma) {
+  const ids = [...new Set(serviceIds)];
+  if (!ids.length) throw new HttpError(400, 'Escolha pelo menos um serviço.');
+  if (ids.length > MAX_SERVICES) throw new HttpError(400, `Escolha no máximo ${MAX_SERVICES} serviços por agendamento.`);
+  const found = await db.service.findMany({ where: { id: { in: ids }, active: true } });
+  if (found.length !== ids.length) throw new HttpError(404, 'Serviço não encontrado ou indisponível.');
+  const list = ids.map((id) => found.find((s) => s.id === id));
+  return { list, duration: list.reduce((s, x) => s + x.duration, 0), priceCents: list.reduce((s, x) => s + x.priceCents, 0) };
+}
+
+function assertDateInWindow(date) {
   const now = nowLocal();
-  if (!isDateStr(date) || !slots().includes(time)) throw new HttpError(400, 'Data ou horário inválido.');
-  if (isClosedDay(date)) throw new HttpError(400, 'A barbearia fecha aos domingos.');
-  if (date < now.date || (date === now.date && time <= now.time)) throw new HttpError(400, 'Esse horário já passou.');
+  if (!isDateStr(date)) throw new HttpError(400, 'Data inválida.');
+  if (date < now.date) throw new HttpError(400, 'Essa data já passou.');
   if (date > addDays(now.date, config.BOOKING_WINDOW_DAYS)) throw new HttpError(400, `Agendamentos abertos até ${config.BOOKING_WINDOW_DAYS} dias à frente.`);
 }
 
+// Valida no servidor o que o seletor do front oferece: expediente, intervalo, passo de minutos e horário passado.
+async function assertBookable(db, date, start, duration) {
+  assertDateInWindow(date);
+  const day = await getDay(date, db);
+  if (!day.open) throw new HttpError(400, `A barbearia não abre neste dia${day.reason && day.reason !== 'Fechado' ? ` (${day.reason})` : ''}.`);
+  if (!isStepAligned(day, start) || !fitsDay(day, start, start + duration))
+    throw new HttpError(400, 'Horário fora do expediente ou do intervalo permitido para a duração escolhida.');
+  const now = nowLocal();
+  if (date === now.date && start <= now.min) throw new HttpError(400, 'Esse horário já passou.');
+  return day;
+}
+
 async function loadBusy(db, from, to, barberIds) {
-  const where = { date: { gte: from, lte: to }, ...(barberIds && { barberId: { in: barberIds } }) };
+  const where = { date: { gte: from, lte: to }, barberId: { in: barberIds } };
   const [appts, blocks] = await Promise.all([
-    db.appointment.findMany({ where: { ...where, activeSlot: { not: null } }, select: { barberId: true, date: true, time: true } }),
-    db.block.findMany({ where, select: { barberId: true, date: true, time: true } }),
+    db.appointment.findMany({ where: { ...where, ...ACTIVE }, select: { barberId: true, date: true, startMin: true, endMin: true } }),
+    db.block.findMany({ where, select: { barberId: true, date: true, startMin: true, endMin: true } }),
   ]);
-  return { appts, busy: new Set([...appts, ...blocks].map((x) => slotKey(x.barberId, x.date, x.time))) };
+  const busy = [...appts, ...blocks];
+  const isFree = (barberId, date, start, end) => !busy.some((x) => x.barberId === barberId && x.date === date && overlaps(start, end, x.startMin, x.endMin));
+  return { appts, isFree };
 }
 
 // "Sem preferência": entre os barbeiros livres, escolhe o menos agendado no dia; empate -> menos agendado na semana; depois nome.
@@ -35,86 +62,107 @@ function rank(barbers, appts, date) {
 const activeBarbers = (db, barberId) =>
   db.barber.findMany({ where: { active: true, ...(barberId && barberId !== 'any' && { id: barberId }) } });
 
-export async function availability(date, barberId) {
+// Inícios do dia para a duração total dos serviços, marcando os que algum barbeiro (ou o escolhido) tem livres.
+export async function availability(date, barberId, serviceIds) {
   if (!isDateStr(date)) throw new HttpError(400, 'Data inválida.');
   const barbers = await activeBarbers(prisma, barberId);
   if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
+  const duration = serviceIds?.length ? (await resolveServices(serviceIds)).duration : config.SLOT_STEP_MINUTES;
   const now = nowLocal();
-  const { busy } = await loadBusy(prisma, date, date, barbers.map((b) => b.id));
-  const open = !isClosedDay(date) && date >= now.date && date <= addDays(now.date, config.BOOKING_WINDOW_DAYS);
-  return slots().map((time) => ({
-    time,
-    available: open && !(date === now.date && time <= now.time) && barbers.some((b) => !busy.has(slotKey(b.id, date, time))),
+  const inWindow = date >= now.date && date <= addDays(now.date, config.BOOKING_WINDOW_DAYS);
+  const day = await getDay(date);
+  if (!inWindow || !day.open) return [];
+  const { isFree } = await loadBusy(prisma, date, date, barbers.map((b) => b.id));
+  return startTimes(day, duration).map((start) => ({
+    time: fromMin(start),
+    available: !(date === now.date && start <= now.min) && barbers.some((b) => isFree(b.id, date, start, start + duration)),
   }));
 }
 
-export async function nextAvailable(barberId = 'any') {
+export async function nextAvailable(barberId = 'any', serviceIds) {
   const barbers = await activeBarbers(prisma, barberId);
   if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
+  const duration = serviceIds?.length ? (await resolveServices(serviceIds)).duration : config.SLOT_STEP_MINUTES;
   const now = nowLocal();
   const last = addDays(now.date, config.BOOKING_WINDOW_DAYS);
-  const { appts, busy } = await loadBusy(prisma, now.date, addDays(last, 7), barbers.map((b) => b.id));
+  const { appts, isFree } = await loadBusy(prisma, now.date, addDays(last, 7), barbers.map((b) => b.id));
   for (let d = now.date; d <= last; d = addDays(d, 1)) {
-    if (isClosedDay(d)) continue;
-    for (const time of slots()) {
-      if (d === now.date && time <= now.time) continue;
-      const free = barbers.filter((b) => !busy.has(slotKey(b.id, d, time)));
-      if (free.length) { const pick = rank(free, appts, d)[0]; return { date: d, time, barberId: pick.id, barberName: pick.name }; }
+    const day = await getDay(d);
+    for (const start of startTimes(day, duration)) {
+      if (d === now.date && start <= now.min) continue;
+      const free = barbers.filter((b) => isFree(b.id, d, start, start + duration));
+      if (free.length) { const pick = rank(free, appts, d)[0]; return { date: d, time: fromMin(start), barberId: pick.id, barberName: pick.name }; }
     }
   }
   return null;
 }
 
-const MAX_ACTIVE_PER_USER = 5;
-// P2034: conflito de serialização. P2002: UNIQUE do horário. P2028: nenhuma conexão livre a tempo (pico de acessos).
-const RETRYABLE = new Set(['P2034', 'P2002', 'P2028']);
+// P2034: conflito de serialização. P2028: nenhuma conexão livre a tempo (pico de acessos).
+// A constraint EXCLUDE "Appointment_no_overlap" vem como erro genérico do Prisma: detectamos pelo nome/SQLSTATE.
+const isOverlapViolation = (e) => /Appointment_no_overlap|23P01/.test(`${e?.message} ${e?.meta?.code ?? ''}`);
+const isRetryable = (e) => ['P2034', 'P2028'].includes(e?.code) || isOverlapViolation(e);
 const TX = { isolationLevel: 'Serializable', maxWait: 5000, timeout: 10000 };
 
-export async function createAppointment(userId, { serviceId, barberId, date, time }, include) {
-  assertBookable(date, time);
-  const service = await prisma.service.findFirst({ where: { id: serviceId, active: true } });
-  if (!service) throw new HttpError(404, 'Serviço não encontrado.');
+export async function createAppointment(userId, { serviceIds, barberId, date, time }, include) {
+  const start = toMin(time);
+  const services = await resolveServices(serviceIds);
+  const end = start + services.duration;
+  await assertBookable(prisma, date, start, services.duration);
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     try {
       return await prisma.$transaction(async (tx) => {
         const now = nowLocal();
         const upcoming = await tx.appointment.count({
-          where: { userId, status: 'CONFIRMED', OR: [{ date: { gt: now.date } }, { date: now.date, time: { gt: now.time } }] },
+          where: { userId, status: 'CONFIRMED', OR: [{ date: { gt: now.date } }, { date: now.date, startMin: { gt: now.min } }] },
         });
         if (upcoming >= MAX_ACTIVE_PER_USER) throw new HttpError(409, `Você já tem ${MAX_ACTIVE_PER_USER} agendamentos ativos. Cancele um para marcar outro.`);
-        if (await tx.appointment.findFirst({ where: { userId, date, time, status: 'CONFIRMED' } })) throw new HttpError(409, 'Você já tem um agendamento nesse horário.');
+        const mine = await tx.appointment.findMany({ where: { userId, date, status: 'CONFIRMED' }, select: { startMin: true, endMin: true } });
+        if (mine.some((a) => overlaps(start, end, a.startMin, a.endMin))) throw new HttpError(409, 'Você já tem um agendamento que coincide com esse horário.');
 
         const barbers = await activeBarbers(tx, barberId);
         if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
-        const { appts, busy } = await loadBusy(tx, date, addDays(date, 7), barbers.map((b) => b.id));
-        const free = barbers.filter((b) => !busy.has(slotKey(b.id, date, time)));
-        if (!free.length) throw new HttpError(409, 'Este horário não está mais disponível. Escolha outro.');
+        const { appts, isFree } = await loadBusy(tx, date, addDays(date, 7), barbers.map((b) => b.id));
+        const free = barbers.filter((b) => isFree(b.id, date, start, end));
+        if (!free.length) throw new HttpError(409, 'Este horário não está mais disponível para a duração escolhida. Escolha outro.');
         const barber = rank(free, appts, date)[0];
 
         return tx.appointment.create({
-          data: { userId, barberId: barber.id, serviceId, date, time, priceCents: service.priceCents, duration: service.duration, activeSlot: slotKey(barber.id, date, time) },
+          data: {
+            userId, barberId: barber.id, date, time: fromMin(start), startMin: start, endMin: end,
+            priceCents: services.priceCents, duration: services.duration,
+            services: { create: services.list.map((s, i) => ({ serviceId: s.id, name: s.name, priceCents: s.priceCents, duration: s.duration, sortOrder: i })) },
+          },
           include,
         });
       }, TX);
     } catch (e) {
-      if (RETRYABLE.has(e.code)) continue; // corrida com outro cliente ou pool ocupado: tenta de novo
+      if (isRetryable(e)) continue; // corrida com outro cliente ou pool ocupado: recalcula com os dados novos
       throw e;
     }
   }
   throw new HttpError(409, 'Muitas pessoas agendando agora. Tente novamente.');
 }
 
-export async function createBlock(barberId, { date, time, reason }) {
-  assertBookable(date, time);
+// Bloqueio de um intervalo da agenda do barbeiro (ex.: 14:00 às 15:30), dentro do expediente.
+export async function createBlock(barberId, { date, start: startTime, end: endTime, reason }) {
+  const start = toMin(startTime), end = toMin(endTime);
+  if (end <= start) throw new HttpError(400, 'O fim do bloqueio precisa ser depois do início.');
+  assertDateInWindow(date);
+  const day = await getDay(date);
+  if (!day.open || start < day.openMin || end > day.closeMin) throw new HttpError(400, 'O bloqueio precisa estar dentro do expediente do dia.');
   try {
     return await prisma.$transaction(async (tx) => {
-      if (await tx.appointment.findFirst({ where: { barberId, date, time, activeSlot: { not: null } } }))
-        throw new HttpError(409, 'Já existe um agendamento nesse horário. Cancele-o antes de bloquear.');
-      return tx.block.create({ data: { barberId, date, time, reason: reason || null } });
+      const [appts, blocks] = await Promise.all([
+        tx.appointment.findMany({ where: { barberId, date, ...ACTIVE }, select: { startMin: true, endMin: true } }),
+        tx.block.findMany({ where: { barberId, date }, select: { startMin: true, endMin: true } }),
+      ]);
+      if (appts.some((a) => overlaps(start, end, a.startMin, a.endMin))) throw new HttpError(409, 'Já existe agendamento nesse intervalo. Cancele-o antes de bloquear.');
+      if (blocks.some((b) => overlaps(start, end, b.startMin, b.endMin))) throw new HttpError(409, 'Esse intervalo já tem um bloqueio.');
+      return tx.block.create({ data: { barberId, date, startMin: start, endMin: end, reason: reason || null } });
     }, TX);
   } catch (e) {
-    if (RETRYABLE.has(e.code)) throw new HttpError(409, 'Esse horário já está bloqueado ou foi reservado agora.');
+    if (isRetryable(e)) throw new HttpError(409, 'A agenda mudou agora há pouco. Atualize e tente de novo.');
     throw e;
   }
 }

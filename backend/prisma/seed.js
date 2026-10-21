@@ -17,5 +17,12 @@ const barbers = [
 // Idempotente: não sobrescreve o que você já editou (preços, whatsapp, vínculo com usuário).
 for (const s of services) await prisma.service.upsert({ where: { id: s.id }, update: {}, create: s });
 for (const b of barbers) await prisma.barber.upsert({ where: { id: b.id }, update: {}, create: b });
+
+// Horário inicial (seg a sáb, OPEN_HOUR às CLOSE_HOUR; domingo fechado). Só cria o que falta: depois o admin edita pelo painel.
+const openMin = Number(process.env.OPEN_HOUR || 9) * 60, closeMin = Number(process.env.CLOSE_HOUR || 20) * 60;
+await prisma.businessHours.createMany({
+  data: Array.from({ length: 7 }, (_, weekday) => ({ weekday, open: weekday !== 0, openMin, closeMin })),
+  skipDuplicates: true,
+});
 console.log('Seed ok');
 await prisma.$disconnect();

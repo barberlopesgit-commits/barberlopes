@@ -66,14 +66,15 @@ model Barber {
 }
 
 model Service {
-  id          String        @id // slug: cabelo, barba...
+  id          String  @id // slug: cabelo, barba...
   name        String
-  description String        @default("")
+  description String  @default("")
   priceCents  Int
   duration    Int
-  active      Boolean       @default(true)
-  sortOrder   Int           @default(0)
-  appointments Appointment[]
+  active      Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  appointmentServices AppointmentService[]
 }
 
 model Appointment {
@@ -82,22 +83,39 @@ model Appointment {
   user           User              @relation(fields: [userId], references: [id])
   barberId       String
   barber         Barber            @relation(fields: [barberId], references: [id])
-  serviceId      String
-  service        Service           @relation(fields: [serviceId], references: [id])
   date           String // YYYY-MM-DD (horário local da barbearia)
-  time           String // HH:mm
+  time           String // HH:mm de início (= startMin), mantido para exibição
+  startMin       Int // minutos desde 00:00 no horário local
+  endMin         Int // startMin + duração total dos serviços
   status         AppointmentStatus @default(CONFIRMED)
-  // "barbeiro|data|hora" enquanto o horário está ocupado; NULL quando cancelado.
-  // O UNIQUE aqui é a trava final contra agendamento duplicado.
-  activeSlot     String?           @unique
-  priceCents     Int
-  duration       Int
+  priceCents     Int // soma dos serviços no momento da reserva
+  duration       Int // soma das durações
   googleEventId  String?
   reminderSentAt DateTime?
   createdAt      DateTime          @default(now())
+  // Trava final contra sobreposição: constraint EXCLUDE "Appointment_no_overlap" (criada em SQL na migration,
+  // o Prisma não modela esse tipo): mesmo barbeiro + mesma data + intervalos que se cruzam, exceto cancelados.
+
+  services AppointmentService[]
 
   @@index([userId, date])
   @@index([barberId, date])
+}
+
+// Serviços de cada reserva, com nome/preço/duração congelados no momento do agendamento.
+model AppointmentService {
+  id            String      @id @default(cuid())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  serviceId     String
+  service       Service     @relation(fields: [serviceId], references: [id])
+  name          String
+  priceCents    Int
+  duration      Int
+  sortOrder     Int         @default(0)
+
+  @@unique([appointmentId, serviceId])
+  @@index([serviceId])
 }
 
 model Block {
@@ -105,11 +123,34 @@ model Block {
   barberId  String
   barber    Barber   @relation(fields: [barberId], references: [id], onDelete: Cascade)
   date      String
-  time      String
+  startMin  Int
+  endMin    Int
   reason    String?
   createdAt DateTime @default(now())
 
-  @@unique([barberId, date, time])
+  @@index([barberId, date])
+}
+
+// Horário de funcionamento por dia da semana (0 = domingo). Intervalo (almoço) opcional.
+model BusinessHours {
+  weekday       Int     @id
+  open          Boolean @default(true)
+  openMin       Int     @default(540)
+  closeMin      Int     @default(1200)
+  breakStartMin Int?
+  breakEndMin   Int?
+}
+
+// Exceção num dia específico: fechado (feriado) ou com horário diferente.
+model ScheduleException {
+  date          String   @id // YYYY-MM-DD
+  closed        Boolean  @default(true)
+  openMin       Int?
+  closeMin      Int?
+  breakStartMin Int?
+  breakEndMin   Int?
+  reason        String?
+  createdAt     DateTime @default(now())
 }
 
 model Notification {

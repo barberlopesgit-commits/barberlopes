@@ -37,10 +37,21 @@ const delay = (v) => new Promise((r) => setTimeout(() => r(v), 350));
 const read = (k, fb) => JSON.parse(localStorage.getItem(k) || 'null') ?? fb;
 const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const days = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return toISODate(d); };
-const mockSlots = () => Array.from({ length: SHOP.closeHour - SHOP.openHour }, (_, i) => `${String(SHOP.openHour + i).padStart(2, '0')}:00`);
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const fromMin = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const mockDuration = (ids = []) => ids.reduce((s, id) => s + (SERVICES.find((x) => x.id === id)?.duration ?? 0), 0) || SHOP.stepMinutes;
+// Mesma regra do backend, simplificada: inícios a cada stepMinutes que cabem no expediente.
+const mockStarts = (date, duration) => {
+  const day = SHOP.week[new Date(`${date}T12:00:00`).getDay()];
+  if (!day.open) return [];
+  const [open, close] = [toMin(day.openTime), toMin(day.closeTime)];
+  const out = [];
+  for (let m = open; m + duration <= close; m += SHOP.stepMinutes) out.push(m);
+  return out;
+};
 
 const seedAppointments = () => [
-  { id: 'a1', serviceId: 'combo', serviceName: 'Cabelo e barba', barberId: 'rafael', barberName: 'Rafael', date: days(1), time: '15:00', price: 80, duration: 75, status: 'confirmed', clientName: 'Cliente Teste', clientPhone: '11988887777', googleSynced: false },
+  { id: 'a1', services: [{ id: 'combo', name: 'Cabelo e barba', price: 80, duration: 75 }], serviceId: 'combo', serviceName: 'Cabelo e barba', barberId: 'rafael', barberName: 'Rafael', date: days(1), time: '15:00', endTime: '16:15', price: 80, duration: 75, status: 'confirmed', clientName: 'Cliente Teste', clientPhone: '11988887777', googleSynced: false },
 ];
 const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=400&q=60`;
 const HISTORY = [
@@ -55,15 +66,16 @@ const mockUser = (email, extra = {}) => ({
   id: 'u1', name: extra.name || (barberOf(email) || email.split('@')[0]).replace(/^./, (c) => c.toUpperCase()), email, phone: extra.phone || '', avatar: '',
 });
 const gkey = (id) => `barber_mock_google_${id}`;
-const isBusy = (bid, date, time) =>
-  getAppts().some((a) => a.barberId === bid && a.date === date && a.time === time && a.status !== 'cancelled') ||
-  read('barber_mock_blocks', []).some((b) => b.barberId === bid && b.date === date && b.time === time);
+const cross = (s, e, s2, e2) => s < e2 && s2 < e;
+const isBusy = (bid, date, start, end) =>
+  getAppts().some((a) => a.barberId === bid && a.date === date && a.status !== 'cancelled' && cross(start, end, toMin(a.time), toMin(a.time) + a.duration)) ||
+  read('barber_mock_blocks', []).some((b) => b.barberId === bid && b.date === date && cross(start, end, toMin(b.start), toMin(b.end)));
 const getAppts = () => { if (!read('barber_mock_appts', null)) write('barber_mock_appts', seedAppointments()); return read('barber_mock_appts', []); };
-const isPastSlot = (date, time) => { const now = new Date(); return date < toISODate(now) || (date === toISODate(now) && Number(time.slice(0, 2)) <= now.getHours()); };
+const isPastSlot = (date, start) => { const now = new Date(); return date < toISODate(now) || (date === toISODate(now) && start <= now.getHours() * 60 + now.getMinutes()); };
 
 /* ---------- Dados públicos da barbearia ---------- */
 export const shopApi = {
-  async info() { return USE_MOCK ? delay({ ...SHOP, slots: mockSlots() }) : (await http.get('/shop')).data; },
+  async info() { return USE_MOCK ? delay(SHOP) : (await http.get('/shop')).data; },
   async services() { return USE_MOCK ? delay(SERVICES) : (await http.get('/services')).data; },
   async barbers() { return USE_MOCK ? delay(BARBERS.map(({ id, name, role }) => ({ id, name, role }))) : (await http.get('/barbers')).data; },
 };
@@ -109,28 +121,32 @@ export const userApi = {
 /* ---------- Agendamentos ---------- */
 export const appointmentApi = {
   async list() { return USE_MOCK ? delay(getAppts()) : (await http.get('/appointments')).data; },
-  async availability({ date, barberId }) {
+  // A disponibilidade depende da duração total dos serviços escolhidos.
+  async availability({ date, barberId, serviceIds }) {
     if (USE_MOCK) {
       const ids = barberId === 'any' ? BARBERS.map((b) => b.id) : [barberId];
-      return delay(mockSlots().map((time) => ({ time, available: !isPastSlot(date, time) && ids.some((id) => !isBusy(id, date, time)) })));
+      const duration = mockDuration(serviceIds);
+      return delay(mockStarts(date, duration).map((m) => ({ time: fromMin(m), available: !isPastSlot(date, m) && ids.some((id) => !isBusy(id, date, m, m + duration)) })));
     }
-    return (await http.get('/appointments/availability', { params: { date, barberId } })).data; // -> [{ time, available }]
+    return (await http.get('/appointments/availability', { params: { date, barberId, serviceIds: serviceIds?.join(',') } })).data; // -> [{ time, available }]
   },
-  // Só serviço, barbeiro, data e hora: nome, telefone e preço o backend tira da conta e do banco.
-  async create({ serviceId, barberId, date, time }) {
+  // Só serviços, barbeiro, data e hora: nome, telefone, preço e duração o backend tira da conta e do banco.
+  async create({ serviceIds, barberId, date, time }) {
     if (USE_MOCK) {
-      const service = SERVICES.find((s) => s.id === serviceId);
+      const chosen = serviceIds.map((id) => SERVICES.find((s) => s.id === id));
+      const duration = mockDuration(serviceIds), start = toMin(time);
       const ids = barberId === 'any' ? BARBERS.map((b) => b.id) : [barberId];
-      const bid = ids.find((id) => !isBusy(id, date, time));
+      const bid = ids.find((id) => !isBusy(id, date, start, start + duration));
       if (!bid) throw new Error('Este horário acabou de ser reservado. Escolha outro.');
       const barber = BARBERS.find((b) => b.id === bid);
       const me = read(USER_KEY, {});
-      const appt = { id: `a${Date.now()}`, serviceId, date, time, barberId: bid, serviceName: service.name, barberName: barber.name, price: service.price, duration: service.duration, status: 'confirmed', clientName: me.name, clientPhone: me.phone, googleSynced: !!read(gkey(bid), {}).connected };
+      const serviceName = chosen.map((s) => s.name).join(' + ');
+      const appt = { id: `a${Date.now()}`, services: chosen.map(({ id, name, price, duration: d }) => ({ id, name, price, duration: d })), serviceId: chosen[0].id, serviceName, date, time, endTime: fromMin(start + duration), barberId: bid, barberName: barber.name, price: chosen.reduce((s, x) => s + x.price, 0), duration, status: 'confirmed', clientName: me.name, clientPhone: me.phone, googleSynced: !!read(gkey(bid), {}).connected };
       write('barber_mock_appts', [...getAppts(), appt]);
-      write('barber_mock_notifs', [{ id: `n${Date.now()}`, barberId: bid, createdAt: new Date().toISOString(), status: 'sent', message: `Novo agendamento: ${me.name} - ${service.name} - ${formatDateBR(date)} às ${time}.` }, ...read('barber_mock_notifs', [])]);
+      write('barber_mock_notifs', [{ id: `n${Date.now()}`, barberId: bid, createdAt: new Date().toISOString(), status: 'sent', message: `Novo agendamento: ${me.name} - ${serviceName} - ${formatDateBR(date)} às ${time}.` }, ...read('barber_mock_notifs', [])]);
       return delay(appt);
     }
-    return (await http.post('/appointments', { serviceId, barberId, date, time })).data;
+    return (await http.post('/appointments', { serviceIds, barberId, date, time })).data;
   },
   async cancel(id) {
     if (USE_MOCK) { write('barber_mock_appts', getAppts().map((a) => (a.id === id ? { ...a, status: 'cancelled' } : a))); return delay({ id }); }
@@ -143,19 +159,26 @@ export const appointmentApi = {
 const me = () => read(USER_KEY, {}).barberId;
 export const barberApi = {
   async agenda(date) {
-    if (USE_MOCK) return delay({
-      appointments: getAppts().filter((a) => a.barberId === me() && a.date === date && a.status !== 'cancelled'),
-      blocks: read('barber_mock_blocks', []).filter((b) => b.barberId === me() && b.date === date),
-    });
-    return (await http.get('/barber/agenda', { params: { date } })).data; // -> { appointments, blocks }
+    if (USE_MOCK) {
+      const day = SHOP.week[new Date(`${date}T12:00:00`).getDay()];
+      return delay({
+        appointments: getAppts().filter((a) => a.barberId === me() && a.date === date && a.status !== 'cancelled').sort((a, b) => a.time.localeCompare(b.time)),
+        blocks: read('barber_mock_blocks', []).filter((b) => b.barberId === me() && b.date === date),
+        hours: day.open ? { ...day, reason: null } : { open: false, reason: 'Fechado' },
+      });
+    }
+    return (await http.get('/barber/agenda', { params: { date } })).data; // -> { appointments, blocks, hours }
   },
   async setStatus(id, status) { // 'completed' | 'no_show' | 'cancelled'
     if (USE_MOCK) { write('barber_mock_appts', getAppts().map((a) => (a.id === id ? { ...a, status } : a))); return delay({ id }); }
     return (await http.patch(`/barber/appointments/${id}/status`, { status })).data;
   },
-  async block({ date, time, reason }) {
-    if (USE_MOCK) { write('barber_mock_blocks', [...read('barber_mock_blocks', []), { id: `b${Date.now()}`, barberId: me(), date, time, reason }]); return delay({}); }
-    return (await http.post('/barber/blocks', { date, time, reason })).data;
+  async block({ date, start, end, reason }) { // intervalo "HH:mm"–"HH:mm"
+    if (USE_MOCK) {
+      if (isBusy(me(), date, toMin(start), toMin(end))) throw new Error('Já existe agendamento ou bloqueio nesse intervalo.');
+      write('barber_mock_blocks', [...read('barber_mock_blocks', []), { id: `b${Date.now()}`, barberId: me(), date, start, end, reason }]); return delay({});
+    }
+    return (await http.post('/barber/blocks', { date, start, end, reason })).data;
   },
   async unblock(id) {
     if (USE_MOCK) { write('barber_mock_blocks', read('barber_mock_blocks', []).filter((b) => b.id !== id)); return delay({}); }
@@ -195,5 +218,19 @@ export const adminApi = {
       });
     }
     return (await http.get('/admin/overview')).data;
+  },
+  // Horário de funcionamento (só no backend real: no modo simulado é fixo em data/shop.js).
+  async schedule() { return USE_MOCK ? delay({ stepMinutes: SHOP.stepMinutes, week: SHOP.week, exceptions: [] }) : (await http.get('/admin/schedule')).data; },
+  async saveWeek(days) {
+    if (USE_MOCK) throw new Error('No modo simulado o horário não pode ser alterado.');
+    return (await http.put('/admin/schedule/week', { days })).data; // -> { week, conflicts }
+  },
+  async saveException(date, data) {
+    if (USE_MOCK) throw new Error('No modo simulado o horário não pode ser alterado.');
+    return (await http.put(`/admin/schedule/exceptions/${date}`, data)).data; // -> { exception, conflicts }
+  },
+  async deleteException(date) {
+    if (USE_MOCK) throw new Error('No modo simulado o horário não pode ser alterado.');
+    return (await http.delete(`/admin/schedule/exceptions/${date}`)).data;
   },
 };

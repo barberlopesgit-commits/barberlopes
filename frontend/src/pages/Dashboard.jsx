@@ -96,7 +96,7 @@ function Appointments({ items, reload }) {
         <div key={a.id} className="panel flex flex-wrap items-center justify-between gap-4">
           <div>
             <h3 className="text-lg font-semibold">{a.serviceName}</h3>
-            <p className="capitalize text-zinc-400">{formatDateBR(a.date)} às {a.time}</p>
+            <p className="text-zinc-400">{formatDateBR(a.date)}, {a.time}{a.endTime ? ` às ${a.endTime}` : ""}</p>
             <p className="text-sm text-zinc-500">Com {a.barberName} · {brl(a.price)}</p>
           </div>
           <button className="btn-outline !py-2" onClick={() => setCancelling(a)}><Trash2 className="h-4 w-4" />Cancelar</button>

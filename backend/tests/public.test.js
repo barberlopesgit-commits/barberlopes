@@ -12,14 +12,15 @@ describe('rotas públicas', () => {
 
   it('GET /api/shop devolve os dados de configuração da barbearia', async () => {
     const { body } = await request(app).get('/api/shop').expect(200);
-    expect(body).toMatchObject({ name: 'Barbearia Teste', whatsapp: '5511999999999', openHour: 9, closeHour: 20, closedWeekdays: [0], bookingWindowDays: 30 });
-    expect(body.slots[0]).toBe('09:00');
-    expect(body.slots.at(-1)).toBe('19:00');
+    expect(body).toMatchObject({ name: 'Barbearia Teste', whatsapp: '5511999999999', bookingWindowDays: 30, stepMinutes: 15, exceptions: [] });
+    expect(body.week).toHaveLength(7);
+    expect(body.week[0]).toMatchObject({ weekday: 0, open: false });
+    expect(body.week[1]).toMatchObject({ weekday: 1, open: true, openTime: '09:00', closeTime: '20:00', breakStart: null });
   });
 
   it('serviços e barbeiros vêm do banco, só os ativos', async () => {
     const { body: services } = await request(app).get('/api/services').expect(200);
-    expect(services.map((s) => s.id)).toEqual(['cabelo', 'barba']);
+    expect(services.map((s) => s.id)).toEqual(['cabelo', 'barba', 'sobrancelha']); // o desativado não aparece
     expect(services[0]).toMatchObject({ price: 50, duration: 45 });
     const { body: barbers } = await request(app).get('/api/barbers').expect(200);
     expect(barbers.map((b) => b.id)).toEqual(['bruno', 'rafael']);

@@ -18,6 +18,8 @@ const schema = z.object({
   OPEN_HOUR: z.coerce.number().int().min(0).max(23).default(9),
   CLOSE_HOUR: z.coerce.number().int().min(1).max(24).default(20),
   BOOKING_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  // Intervalo entre os horários oferecidos (09:00, 09:15...). Precisa dividir a hora em partes iguais.
+  SLOT_STEP_MINUTES: z.coerce.number().int().refine((v) => [5, 10, 15, 20, 30, 60].includes(v), 'SLOT_STEP_MINUTES deve ser 5, 10, 15, 20, 30 ou 60').default(15),
   TZ_SHOP: z.string().default('America/Sao_Paulo'),
   GOOGLE_CLIENT_ID: opt, GOOGLE_CLIENT_SECRET: opt,
   FACEBOOK_CLIENT_ID: opt, FACEBOOK_CLIENT_SECRET: opt,

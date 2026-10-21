@@ -62,11 +62,16 @@ Preencha as chaves em `backend/.env`. Provedor sem chave mostra um aviso na tela
 Mensagens enviadas: aviso ao barbeiro (novo agendamento e cancelamento), confirmação e cancelamento ao cliente, e lembrete até 2h antes do horário.
 
 ## Regras de agendamento
-- Horários cheios, das `OPEN_HOUR` às `CLOSE_HOUR`, fechado aos domingos, até `BOOKING_WINDOW_DAYS` dias à frente.
-- Anti-duplicidade em duas camadas: transação serializável + índice único no banco.
-- "Sem preferência": escolhe, entre os barbeiros livres naquele horário, o menos agendado no dia (empate: o menos agendado na semana).
-- `GET /api/appointments/next-available` devolve o próximo horário livre mais próximo (ainda não usado pelo front).
-- Bloqueio de horário do barbeiro respeita agendamentos existentes e some da disponibilidade.
+- **Horário de funcionamento** por dia da semana, com intervalo (almoço) opcional, e **exceções** por data (feriado fechado ou horário especial). O admin edita em *Administração > Horários*. `OPEN_HOUR`/`CLOSE_HOUR` só preenchem o horário inicial (seg a sáb) no primeiro start.
+- Horários oferecidos a cada `SLOT_STEP_MINUTES` (padrão 15: 09:00, 09:15...), até `BOOKING_WINDOW_DAYS` dias à frente. O servidor valida passo, expediente, intervalo e horário passado; não basta o seletor do front.
+- **Vários serviços** por agendamento (até 5), feitos em sequência pelo mesmo barbeiro. Preço e duração são a soma, calculada no servidor a partir do banco. Cada serviço fica registrado com nome/preço/duração do momento da reserva (`AppointmentService`).
+- A disponibilidade considera a **duração total**: o período inteiro precisa estar livre de outros atendimentos, bloqueios e do intervalo.
+- Anti-sobreposição em duas camadas: transação serializável (com novas tentativas) + constraint `EXCLUDE` no Postgres (`Appointment_no_overlap`, extensão `btree_gist`): o mesmo barbeiro nunca tem dois atendimentos não cancelados que se cruzam.
+- Mudar o horário ou criar exceção **não cancela** agendamentos: a resposta lista os que ficaram fora do novo horário para o admin decidir.
+- "Sem preferência": escolhe, entre os barbeiros livres no período, o menos agendado no dia (empate: o menos agendado na semana).
+- Bloqueios do barbeiro são intervalos (ex.: 14:00 às 15:30), dentro do expediente e sem cruzar agendamentos.
+- `GET /api/appointments/next-available?serviceIds=...` devolve o próximo horário livre (ainda não usado pelo front).
+- Cada reserva é atendida por um único barbeiro. Atender serviços da mesma reserva com barbeiros diferentes exigiria mudança de estrutura (um barbeiro por item).
 
 ## Segurança já incluída
 Senhas com scrypt; JWT (HS256, expira em 12h) com revogação por `tokenVersion`; validação de todas as entradas com zod; helmet; CORS só para o seu front; limite de requisições (geral, login, cadastro, agendamento, upload); proteção contra IDOR (cada rota filtra pelo dono); upload com verificação do conteúdo real da imagem; tokens do Google criptografados (AES-256-GCM); `state` assinado nos fluxos OAuth; token do login social entregue no fragmento da URL; erros internos nunca vazam detalhes; container roda sem root e o Postgres só aceita conexões da sua máquina.
@@ -88,10 +93,11 @@ cd backend
 # DATABASE_URL=postgresql://barbearia:<DB_PASSWORD do .env da raiz>@localhost:5432/barbearia
 npm run db:migrate -- --name descricao_da_mudanca
 ```
+A migration `20261021010000_flexible_schedule_multi_services` (horários com minutos e vários serviços) tem um `down.sql` na pasta para reverter manualmente, se necessário. Ela usa a extensão `btree_gist`: em Postgres gerenciado (produção), confirme que a extensão é permitida.
+
 Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbearia -d barbearia --no-owner > backups/arquivo.sql` (a pasta `backups/` não vai para o git).
 
 ## Limitações do MVP (próximos passos)
-- Cada agendamento ocupa um horário cheio, mesmo serviços de 75 min.
 - Sem verificação de e-mail e sem "esqueci minha senha".
 - Token fica no localStorage do front (em produção, o ideal é cookie httpOnly + HTTPS).
 - Para publicar: HTTPS obrigatório, `TRUST_PROXY` correto e URLs reais em `FRONTEND_URL` e `API_PUBLIC_URL`.

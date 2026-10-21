@@ -1,7 +1,8 @@
 import { prisma } from '../db.js';
 import { config } from '../config.js';
 import { decrypt, encrypt } from '../lib/crypto.js';
-import { longDate } from '../lib/time.js';
+import { fromMin, longDate } from '../lib/time.js';
+import { serviceNames } from '../lib/serialize.js';
 import { nationalPhone } from '../lib/phone.js';
 
 const REDIRECT = `${config.API_PUBLIC_URL}/api/barber/google/callback`;
@@ -46,7 +47,7 @@ async function accessToken(barber) {
 }
 
 const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-const end = (a) => new Date(new Date(`${a.date}T${a.time}:00Z`).getTime() + a.duration * 60000).toISOString().slice(0, 19);
+const end = (a) => `${a.date}T${fromMin(a.endMin)}:00`;
 
 export async function syncCreate(a) {
   if (!a.barber.googleRefreshTokenEnc) return;
@@ -55,8 +56,8 @@ export async function syncCreate(a) {
     method: 'POST', signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      summary: `${a.service.name} - ${a.user.name}`,
-      description: `Cliente: ${a.user.name}\nCelular: ${nationalPhone(a.user.phone) || '-'}\nServiço: ${a.service.name}\nDia: ${longDate(a.date)}\nHora: ${a.time}`,
+      summary: `${serviceNames(a)} - ${a.user.name}`,
+      description: `Cliente: ${a.user.name}\nCelular: ${nationalPhone(a.user.phone) || '-'}\nServiços: ${serviceNames(a)}\nDia: ${longDate(a.date)}\nHora: ${a.time} às ${fromMin(a.endMin)}`,
       location: config.SHOP_ADDRESS || undefined,
       start: { dateTime: `${a.date}T${a.time}:00`, timeZone: config.TZ_SHOP },
       end: { dateTime: end(a), timeZone: config.TZ_SHOP },

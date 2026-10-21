@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, CalendarClock, Users, Scissors, CheckCircle2, Wallet } from 'lucide-react';
+import { CalendarDays, CalendarClock, Users, Scissors, CheckCircle2, Wallet, LayoutDashboard, Clock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { adminApi } from '../services/api';
 import { brl } from '../services/calendar';
 import { ErrorBlock, Skeleton } from '../components/ui/Spinner';
+import ScheduleSettings from '../components/admin/ScheduleSettings';
+
+const TABS = [
+  { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
+  { id: 'schedule', label: 'Horários', icon: Clock },
+];
 
 const Stat = ({ icon: Icon, label, value, hint }) => (
   <div className="panel">
@@ -18,12 +24,15 @@ export default function AdminPanel() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('loading');
+  const [tab, setTab] = useState('overview');
+  const [visited, setVisited] = useState({ overview: true });
+  const open = (id) => { setTab(id); setVisited((v) => ({ ...v, [id]: true })); };
 
   const load = useCallback(() => {
     setStatus('loading');
     adminApi.overview().then((d) => { setData(d); setStatus('ready'); }).catch(() => setStatus('error'));
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (tab === 'overview') load(); }, [load, tab]);
 
   const m = data?.appointments.month ?? {};
   const fmt = (iso) => iso.split('-').reverse().join('/');
@@ -33,7 +42,18 @@ export default function AdminPanel() {
       <h1 className="text-3xl font-bold">Administração</h1>
       <p className="mt-1 text-zinc-400">{user.name}</p>
 
-      <h2 className="mt-8 text-xl font-semibold">Visão geral</h2>
+      <div className="mt-6 flex gap-2 overflow-x-auto border-b border-amber-900/30" role="tablist">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => open(id)}
+            className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 transition-colors duration-300 ${tab === id ? 'border-gold text-gold' : 'border-transparent text-zinc-400 hover:text-zinc-200'}`}>
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
+      </div>
+
+      {/* Abas já abertas ficam montadas (só escondidas) para não perder rascunhos ao alternar. */}
+      <div className="mt-6" hidden={tab !== 'schedule'}>{visited.schedule && <ScheduleSettings />}</div>
+      {tab === 'overview' && <>
       {status === 'loading' && (
         <div role="status" className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><span className="sr-only">Carregando indicadores...</span>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div>
       )}
@@ -53,6 +73,7 @@ export default function AdminPanel() {
           <p className="mt-3 text-xs text-zinc-500">Período do mês: {fmt(data.period.from)} a {fmt(data.period.to)}.</p>
         </>
       )}
+      </>}
     </div>
   );
 }

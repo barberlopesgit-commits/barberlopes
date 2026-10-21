@@ -6,7 +6,9 @@ import { requireAuth, requireBarber } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { signState, verifyState } from '../lib/jwt.js';
-import { appointmentInclude as include, serializeAppointment as ser } from '../lib/serialize.js';
+import { appointmentInclude as include, serializeAppointment as ser, serializeBlock } from '../lib/serialize.js';
+import { fromMin, TIME_RE } from '../lib/time.js';
+import { getDay } from '../services/hours.js';
 import { createBlock } from '../services/scheduling.js';
 import { afterCancel } from '../services/events.js';
 import * as google from '../services/google.js';
@@ -32,26 +34,31 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
 
 barberRouter.get('/agenda', validate(z.object({ date }), 'query'), async (req, res) => {
   const d = req.valid.query.date;
-  const [appointments, blocks] = await Promise.all([
-    prisma.appointment.findMany({ where: { barberId: req.barber.id, date: d, status: { not: 'CANCELLED' } }, include, orderBy: { time: 'asc' } }),
-    prisma.block.findMany({ where: { barberId: req.barber.id, date: d }, orderBy: { time: 'asc' } }),
+  const [appointments, blocks, day] = await Promise.all([
+    prisma.appointment.findMany({ where: { barberId: req.barber.id, date: d, status: { not: 'CANCELLED' } }, include, orderBy: { startMin: 'asc' } }),
+    prisma.block.findMany({ where: { barberId: req.barber.id, date: d }, orderBy: { startMin: 'asc' } }),
+    getDay(d),
   ]);
-  res.json({ appointments: appointments.map(ser), blocks: blocks.map((b) => ({ id: b.id, date: b.date, time: b.time, reason: b.reason })) });
+  const hours = day.open
+    ? { open: true, openTime: fromMin(day.openMin), closeTime: fromMin(day.closeMin), breakStart: day.breakStartMin != null ? fromMin(day.breakStartMin) : null, breakEnd: day.breakEndMin != null ? fromMin(day.breakEndMin) : null, reason: day.reason ?? null }
+    : { open: false, reason: day.reason };
+  res.json({ appointments: appointments.map(ser), blocks: blocks.map(serializeBlock), hours });
 });
 
 barberRouter.patch('/appointments/:id/status', validate(z.object({ status: z.enum(['completed', 'no_show', 'cancelled']) })), async (req, res) => {
   const a = await prisma.appointment.findFirst({ where: { id: req.params.id, barberId: req.barber.id, status: 'CONFIRMED' }, include }); // só os do próprio barbeiro
   if (!a) throw new HttpError(404, 'Agendamento não encontrado ou já finalizado.');
   const status = req.valid.body.status.toUpperCase();
-  const updated = await prisma.appointment.update({ where: { id: a.id }, data: { status, ...(status === 'CANCELLED' && { activeSlot: null }) }, include });
+  const updated = await prisma.appointment.update({ where: { id: a.id }, data: { status }, include });
   if (status === 'CANCELLED') afterCancel(updated, 'barber');
   res.json(ser(updated));
 });
 
-const blockSchema = z.object({ date, time: z.string().regex(/^\d{2}:\d{2}$/), reason: z.string().trim().max(80).optional() });
+const time = z.string().regex(TIME_RE, 'Horário inválido');
+const blockSchema = z.object({ date, start: time, end: time, reason: z.string().trim().max(80).optional() });
 barberRouter.post('/blocks', validate(blockSchema), async (req, res) => {
   const b = await createBlock(req.barber.id, req.valid.body);
-  res.status(201).json({ id: b.id, date: b.date, time: b.time, reason: b.reason });
+  res.status(201).json(serializeBlock(b));
 });
 barberRouter.delete('/blocks/:id', async (req, res) => {
   const r = await prisma.block.deleteMany({ where: { id: req.params.id, barberId: req.barber.id } });

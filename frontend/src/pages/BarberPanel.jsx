@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Lock, Unlock, Check, X, UserX, MessageCircle, Bell, CalendarCheck, CalendarDays, Link2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Link2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { useToast } from '../context/ToastContext';
@@ -9,19 +9,14 @@ import { BARBERS as MOCK_BARBERS } from '../data/shop';
 import { formatDateBR, toISODate } from '../services/calendar';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
+import DayAgenda from '../components/barber/DayAgenda';
 
-const STATUS = {
-  confirmed: ['Confirmado', 'text-gold border-gold/50'],
-  completed: ['Concluído', 'text-green-400 border-green-500/50'],
-  no_show: ['Faltou', 'text-red-400 border-red-500/50'],
-};
 const NOTIF_STATUS = { sent: ['Enviado', 'text-green-400'], failed: ['Falhou', 'text-red-400'], skipped: ['Sem número', 'text-zinc-500'] };
 const TABS = [
   { id: 'agenda', label: 'Agenda do dia', icon: CalendarDays },
   { id: 'notifs', label: 'Avisos', icon: Bell },
   { id: 'google', label: 'Google Agenda', icon: Link2 },
 ];
-const waClient = (phone, text) => `https://wa.me/55${(phone || '').replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 
 export default function BarberPanel() {
   const { user } = useAuth();
@@ -31,7 +26,7 @@ export default function BarberPanel() {
   const barber = barbers.find((b) => b.id === user.barberId);
   const [tab, setTab] = useState(params.get('google') ? 'google' : 'agenda');
   const [date, setDate] = useState(toISODate(new Date()));
-  const [data, setData] = useState({ appointments: [], blocks: [] });
+  const [data, setData] = useState({ appointments: [], blocks: [], hours: null });
   const [agendaState, setAgendaState] = useState('loading');
   const [notifs, setNotifs] = useState([]);
   const [google, setGoogle] = useState({ connected: false, configured: true });
@@ -60,6 +55,12 @@ export default function BarberPanel() {
     catch (err) { toast.error(errorMessage(err)); }
     finally { setBusyKey(null); }
   };
+  const actions = {
+    setStatus: barberApi.setStatus,
+    removeBlock: barberApi.unblock,
+    // Chamado pelo modal de bloqueio: erros sobem para o modal mostrar sem fechar.
+    addBlock: async (b) => { await barberApi.block({ date, ...b }); toast.success(`Horário ${b.start} às ${b.end} bloqueado.`); await loadAgenda(true); },
+  };
   const toggleGoogle = async () => {
     setBusyKey('google');
     try {
@@ -69,7 +70,6 @@ export default function BarberPanel() {
     } catch (err) { toast.error(errorMessage(err)); }
     finally { setBusyKey(null); }
   };
-  const hours = shop?.slots ?? [];
   const mockWhatsapp = USE_MOCK && MOCK_BARBERS.find((b) => b.id === user.barberId)?.whatsapp;
 
   return (
@@ -98,7 +98,7 @@ export default function BarberPanel() {
             <div className="mb-4 flex items-center justify-between">
               <button className="btn-outline !px-3 !py-2" onClick={() => shift(-1)} aria-label="Dia anterior"><ChevronLeft className="h-4 w-4" /></button>
               <div className="text-center">
-                <p className="font-serif text-xl capitalize">{formatDateBR(date)}</p>
+                <p className="font-serif text-xl">{formatDateBR(date)}</p>
                 {date !== toISODate(new Date()) && <button className="text-sm text-gold" onClick={() => setDate(toISODate(new Date()))}>Voltar para hoje</button>}
               </div>
               <button className="btn-outline !px-3 !py-2" onClick={() => shift(1)} aria-label="Próximo dia"><ChevronRight className="h-4 w-4" /></button>
@@ -107,46 +107,8 @@ export default function BarberPanel() {
             {agendaState === 'loading' && <LoadingBlock label="Carregando agenda..." lines={5} />}
             {agendaState === 'error' && <ErrorBlock message="Não foi possível carregar a agenda." onRetry={() => loadAgenda()} />}
             {agendaState === 'ready' && (
-              <ul className="space-y-2">
-                {hours.map((t) => {
-                  const a = data.appointments.find((x) => x.time === t);
-                  const b = data.blocks.find((x) => x.time === t);
-                  const busy = (k) => busyKey === k;
-                  return (
-                    <li key={t} className="panel flex flex-wrap items-center gap-4 !py-3">
-                      <span className="w-14 font-serif text-lg text-gold">{t}</span>
-                      {a ? (
-                        <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="font-semibold">{a.clientName} <span className={`ml-2 rounded-full border px-2 py-0.5 text-xs ${STATUS[a.status]?.[1]}`}>{STATUS[a.status]?.[0]}</span></p>
-                            <p className="text-sm text-zinc-400">{a.serviceName} · {a.duration} min{a.googleSynced ? ' · na sua Google Agenda' : ''}</p>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {a.clientPhone && <a className="btn-outline !px-3 !py-2 text-sm" target="_blank" rel="noreferrer" href={waClient(a.clientPhone, `Olá, ${a.clientName}! Aqui é o ${user.name} da ${shop?.name ?? 'barbearia'}. Seu horário: ${t}.`)}><MessageCircle className="h-4 w-4" />Cliente</a>}
-                            {a.status === 'confirmed' && (
-                              <>
-                                <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`done-${a.id}`, () => barberApi.setStatus(a.id, 'completed'), 'Atendimento concluído.')}>{busy(`done-${a.id}`) ? <Spinner /> : <Check className="h-4 w-4" />}Concluir</button>
-                                <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`noshow-${a.id}`, () => barberApi.setStatus(a.id, 'no_show'), 'Falta registrada.')}>{busy(`noshow-${a.id}`) ? <Spinner /> : <UserX className="h-4 w-4" />}Faltou</button>
-                                <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => setCancelling(a)}><X className="h-4 w-4" />Cancelar</button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      ) : b ? (
-                        <div className="flex flex-1 items-center justify-between gap-3">
-                          <p className="flex items-center gap-2 text-zinc-400"><Lock className="h-4 w-4" />{b.reason || 'Horário bloqueado'}</p>
-                          <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`unblock-${b.id}`, () => barberApi.unblock(b.id), `Horário ${t} liberado.`)}>{busy(`unblock-${b.id}`) ? <Spinner /> : <Unlock className="h-4 w-4" />}Liberar</button>
-                        </div>
-                      ) : (
-                        <div className="flex flex-1 items-center justify-between gap-3">
-                          <p className="text-zinc-500">Livre</p>
-                          <button className="flex items-center gap-1 text-sm text-zinc-400 transition-colors hover:text-gold disabled:opacity-40" disabled={!!busyKey} onClick={() => act(`block-${t}`, () => barberApi.block({ date, time: t, reason: 'Horário bloqueado' }), `Horário ${t} bloqueado.`)}>{busy(`block-${t}`) ? <Spinner /> : <Lock className="h-4 w-4" />}Bloquear</button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <DayAgenda data={data} user={user} shopName={shop?.name ?? 'barbearia'} step={shop?.stepMinutes ?? 15}
+                busyKey={busyKey} act={act} onCancel={setCancelling} actions={actions} />
             )}
           </>
         )}
@@ -180,7 +142,7 @@ export default function BarberPanel() {
               <p>Conectado como <strong>{google.email}</strong>. Os novos agendamentos aparecem automaticamente na sua agenda, e os cancelados são removidos.</p>
             ) : (
               <>
-                <p>Conecte sua conta Google uma única vez. Depois disso, cada horário marcado cai direto na sua agenda, com nome do cliente, serviço, dia e hora.</p>
+                <p>Conecte sua conta Google uma única vez. Depois disso, cada horário marcado cai direto na sua agenda, com nome do cliente, serviços, dia e hora.</p>
                 <ol className="list-decimal space-y-1 pl-5 text-sm text-zinc-400">
                   <li>Clique em conectar.</li>
                   <li>Escolha sua conta Google e permita o acesso à agenda.</li>
@@ -200,7 +162,7 @@ export default function BarberPanel() {
 
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} danger
         title="Cancelar este agendamento?" confirmLabel="Sim, cancelar" cancelLabel="Manter"
-        message={cancelling ? `${cancelling.clientName} · ${cancelling.serviceName} às ${cancelling.time}. O cliente é avisado pelo WhatsApp.` : ''}
+        message={cancelling ? `${cancelling.clientName} · ${cancelling.serviceName}, ${cancelling.time} às ${cancelling.endTime}. O cliente é avisado pelo WhatsApp.` : ''}
         onConfirm={async () => { await barberApi.setStatus(cancelling.id, 'cancelled'); toast.success('Agendamento cancelado.'); loadAgenda(true); }} />
       <p className="mt-10 text-sm text-zinc-500"><Link to="/" className="hover:text-gold">Voltar ao site</Link></p>
     </div>

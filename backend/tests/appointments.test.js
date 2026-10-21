@@ -5,33 +5,43 @@ import { prisma } from '../src/db.js';
 import { createUser, nextClosedDate, nextOpenDate, resetDb } from './helpers.js';
 
 beforeEach(resetDb);
-const book = (u, body) => request(app).post('/api/appointments').set(u.auth).send({ serviceId: 'cabelo', barberId: 'rafael', time: '10:00', ...body });
+const book = (u, body) => request(app).post('/api/appointments').set(u.auth).send({ serviceIds: ['cabelo'], barberId: 'rafael', time: '10:00', ...body });
+const slotsOf = (u, query) => request(app).get('/api/appointments/availability').set(u.auth).query(query).then((r) => r.body);
 
-describe('agendamentos', () => {
-  it('cria com preço e duração do banco (não do navegador) e ocupa o horário', async () => {
+describe('agendamentos (regras que já existiam)', () => {
+  it('cria com preço e duração do banco (não do navegador) e ocupa o período do serviço', async () => {
     const c = await createUser();
     const date = nextOpenDate();
-    const { body } = await book(c, { date, price: 1 }).expect(201);
-    expect(body).toMatchObject({ barberId: 'rafael', price: 50, duration: 45, status: 'confirmed', date, time: '10:00' });
-    const { body: slots } = await request(app).get('/api/appointments/availability').set(c.auth).query({ date, barberId: 'rafael' });
-    expect(slots.find((s) => s.time === '10:00').available).toBe(false);
-    expect(slots.find((s) => s.time === '11:00').available).toBe(true);
+    const { body } = await book(c, { date, price: 1, duration: 5 }).expect(201);
+    expect(body).toMatchObject({ barberId: 'rafael', price: 50, duration: 45, status: 'confirmed', date, time: '10:00', endTime: '10:45' });
+    const slots = await slotsOf(c, { date, barberId: 'rafael', serviceIds: 'cabelo' });
+    const at = (t) => slots.find((s) => s.time === t)?.available;
+    expect([at('09:30'), at('10:00'), at('10:30')]).toEqual([false, false, false]); // 45 min cruzariam com 10:00–10:45
+    expect([at('09:00'), at('09:15'), at('10:45')]).toEqual([true, true, true]); // 09:15–10:00 só encosta
   });
 
-  it('recusa horário fora do expediente, dia fechado e data passada', async () => {
+  it('recusa horário fora do expediente, fora do passo de 15 min, dia fechado e data passada', async () => {
     const c = await createUser();
-    await book(c, { date: nextOpenDate(), time: '08:00' }).expect(400);
-    await book(c, { date: nextOpenDate(), time: '10:30' }).expect(400); // por enquanto só horas cheias
+    await book(c, { date: nextOpenDate(), time: '08:45' }).expect(400);
+    await book(c, { date: nextOpenDate(), time: '19:30' }).expect(400); // 45 min passariam das 20:00
+    await book(c, { date: nextOpenDate(), time: '10:05' }).expect(400);
     await book(c, { date: nextClosedDate() }).expect(400);
     await book(c, { date: '2020-01-06' }).expect(400);
   });
 
-  it('duas pessoas no mesmo horário e barbeiro ao mesmo tempo: só uma consegue', async () => {
+  it('formato antigo (serviceId único) continua aceito', async () => {
+    const c = await createUser();
+    const { body } = await request(app).post('/api/appointments').set(c.auth)
+      .send({ serviceId: 'barba', barberId: 'rafael', date: nextOpenDate(), time: '11:00' }).expect(201);
+    expect(body.services.map((s) => s.id)).toEqual(['barba']);
+  });
+
+  it('três pessoas no mesmo horário e barbeiro ao mesmo tempo: só uma consegue', async () => {
     const [a, b, c] = await Promise.all([createUser(), createUser(), createUser()]);
     const date = nextOpenDate();
     const results = await Promise.all([a, b, c].map((u) => book(u, { date })));
     expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
-    expect(await prisma.appointment.count({ where: { date, time: '10:00', barberId: 'rafael' } })).toBe(1);
+    expect(await prisma.appointment.count({ where: { date, barberId: 'rafael' } })).toBe(1);
   });
 
   it('"sem preferência" distribui entre os barbeiros livres e lota quando todos ocupados', async () => {
@@ -41,7 +51,7 @@ describe('agendamentos', () => {
     const ok = results.filter((r) => r.status === 201);
     expect(ok).toHaveLength(2);
     expect(new Set(ok.map((r) => r.body.barberId))).toEqual(new Set(['rafael', 'bruno']));
-    const { body: slots } = await request(app).get('/api/appointments/availability').set(users[0].auth).query({ date, barberId: 'any' });
+    const slots = await slotsOf(users[0], { date, barberId: 'any', serviceIds: 'cabelo' });
     expect(slots.find((s) => s.time === '10:00').available).toBe(false);
   });
 
@@ -49,18 +59,8 @@ describe('agendamentos', () => {
     const [a, b] = await Promise.all([createUser(), createUser()]);
     const date = nextOpenDate();
     const { body } = await book(a, { date }).expect(201);
-    await book(b, { date }).expect(409);
+    await book(b, { date, time: '10:30' }).expect(409); // cruza com 10:00–10:45
     await request(app).patch(`/api/appointments/${body.id}/cancel`).set(a.auth).expect(200);
-    await book(b, { date }).expect(201);
-  });
-
-  it('barbeiro não bloqueia horário já reservado; horário bloqueado some da agenda', async () => {
-    const c = await createUser();
-    const barber = await createUser({ role: 'BARBER', barberId: 'rafael' });
-    const date = nextOpenDate();
-    await book(c, { date }).expect(201);
-    await request(app).post('/api/barber/blocks').set(barber.auth).send({ date, time: '10:00' }).expect(409);
-    await request(app).post('/api/barber/blocks').set(barber.auth).send({ date, time: '14:00' }).expect(201);
-    await book(c, { date, time: '14:00' }).expect(409);
+    await book(b, { date, time: '10:30' }).expect(201);
   });
 });

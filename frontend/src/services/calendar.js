@@ -37,7 +37,8 @@ export const whatsappLink = (phone, message = 'Olá! Gostaria de agendar um hor�
 
 export const formatDateBR = (iso) => {
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+  const s = new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1); // "Sexta-feira, 23 de outubro" (só a primeira letra)
 };
 export const toISODate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

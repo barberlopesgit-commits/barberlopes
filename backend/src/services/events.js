@@ -1,10 +1,11 @@
 import { config } from '../config.js';
 import { longDate } from '../lib/time.js';
 import { notify } from './notify.js';
+import { serviceNames } from '../lib/serialize.js';
 import * as google from './google.js';
 
 const first = (n) => n.split(' ')[0];
-const label = (a) => `${a.service.name} - ${longDate(a.date)} às ${a.time}`;
+const label = (a) => `${serviceNames(a)} - ${longDate(a.date)} às ${a.time}`;
 const log = (rs) => rs.forEach((r) => r.status === 'rejected' && console.error('[events]', r.reason?.message));
 
 // Roda em segundo plano depois da resposta ao cliente (a, com user/barber/service incluídos).
