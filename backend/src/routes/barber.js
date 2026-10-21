@@ -9,6 +9,7 @@ import { signState, verifyState } from '../lib/jwt.js';
 import { appointmentInclude as include, serializeAppointment as ser, serializeBlock } from '../lib/serialize.js';
 import { fromMin, TIME_RE } from '../lib/time.js';
 import { getDay } from '../services/hours.js';
+import { coverageOn, recordUsage } from '../services/vip.js';
 import { createBlock } from '../services/scheduling.js';
 import { afterCancel } from '../services/events.js';
 import * as google from '../services/google.js';
@@ -42,7 +43,14 @@ barberRouter.get('/agenda', validate(z.object({ date }), 'query'), async (req, r
   const hours = day.open
     ? { open: true, openTime: fromMin(day.openMin), closeTime: fromMin(day.closeMin), breakStart: day.breakStartMin != null ? fromMin(day.breakStartMin) : null, breakEnd: day.breakEndMin != null ? fromMin(day.breakEndMin) : null, reason: day.reason ?? null }
     : { open: false, reason: day.reason };
-  res.json({ appointments: appointments.map(ser), blocks: blocks.map(serializeBlock), hours });
+  // Cliente com plano VIP em dia nesse dia: o barbeiro vê quais serviços o plano cobre.
+  const vip = await Promise.all(appointments.map(async (a) => {
+    const cov = await coverageOn(a.userId, d);
+    if (!cov) return null;
+    const ids = new Set(cov.subscription.plan.services.map((s) => s.serviceId));
+    return { plan: cov.subscription.planName, coveredServices: a.services.filter((s) => ids.has(s.serviceId)).map((s) => s.name) };
+  }));
+  res.json({ appointments: appointments.map((a, i) => ({ ...ser(a), vip: vip[i] })), blocks: blocks.map(serializeBlock), hours });
 });
 
 barberRouter.patch('/appointments/:id/status', validate(z.object({ status: z.enum(['completed', 'no_show', 'cancelled']) })), async (req, res) => {
@@ -51,7 +59,10 @@ barberRouter.patch('/appointments/:id/status', validate(z.object({ status: z.enu
   const status = req.valid.body.status.toUpperCase();
   const updated = await prisma.appointment.update({ where: { id: a.id }, data: { status }, include });
   if (status === 'CANCELLED') afterCancel(updated, 'barber');
-  res.json(ser(updated));
+  // Concluído: registra o uso dos serviços cobertos pelo plano VIP (respeita a quantidade do mês; não conta duas vezes).
+  const usages = status === 'COMPLETED' ? await recordUsage(updated.id) : [];
+  const covered = usages.reduce((s, u) => s + u.coveredCents, 0);
+  res.json({ ...ser(updated), vipCovered: covered / 100, toCharge: (updated.priceCents - covered) / 100 });
 });
 
 const time = z.string().regex(TIME_RE, 'Horário inválido');

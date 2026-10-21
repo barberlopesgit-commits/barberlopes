@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, CalendarDays, History, User, Trash2, Smartphone, ShoppingBag } from 'lucide-react';
+import { Camera, CalendarDays, History, User, Trash2, Smartphone, ShoppingBag, Crown } from 'lucide-react';
 import { OrdersList } from './MyOrders';
+import { SubscriptionPanel } from './MySubscription';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { appointmentApi, errorMessage, userApi } from '../services/api';
@@ -14,6 +15,7 @@ const TABS = [
   { id: 'appointments', label: 'Meus agendamentos', icon: CalendarDays },
   { id: 'history', label: 'Histórico de cortes', icon: History },
   { id: 'orders', label: 'Compras', icon: ShoppingBag },
+  { id: 'vip', label: 'Plano VIP', icon: Crown },
   { id: 'profile', label: 'Perfil', icon: User },
 ];
 const MAX_AVATAR = 2 * 1024 * 1024; // mesmo limite do backend
@@ -164,7 +166,7 @@ export default function Dashboard() {
         ))}
       </div>
       <div className="mt-6">
-        {tab === 'orders' ? <OrdersList /> : tab === 'profile' ? <Profile /> : (
+        {tab === 'vip' ? <SubscriptionPanel /> : tab === 'orders' ? <OrdersList /> : tab === 'profile' ? <Profile /> : (
           <>
             {status === 'loading' && <LoadingBlock />}
             {status === 'error' && <ErrorBlock message="Não foi possível carregar seus agendamentos." onRetry={() => { setStatus('loading'); load(); }} />}

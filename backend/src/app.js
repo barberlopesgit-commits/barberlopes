@@ -17,6 +17,7 @@ import { mediaRouter } from './routes/media.js';
 import { adminContentRouter, publicContentRouter } from './routes/content.js';
 import { adminStoreRouter, storeRouter } from './routes/store.js';
 import { adminOrdersRouter, customerOrdersRouter, webhookRouter } from './routes/orders.js';
+import { adminVipRouter, vipRouter } from './routes/vip.js';
 import { serializeAsset } from './services/media.js';
 import { publicSchedule } from './services/hours.js';
 
@@ -66,6 +67,7 @@ api.use('/', publicContentRouter); // GET /api/menu e /api/events
 api.use('/store', storeRouter); // loja: catálogo e carrinho
 api.use('/store', customerOrdersRouter); // compra e pedidos do cliente
 api.use('/webhooks', webhookRouter);
+api.use('/vip', vipRouter);
 api.use('/auth/password', passwordRouter);
 api.use('/auth', authRouter);
 api.use('/auth', socialRouter);
@@ -76,6 +78,7 @@ api.use('/admin', mediaRouter);
 api.use('/admin', adminContentRouter);
 api.use('/admin', adminStoreRouter);
 api.use('/admin', adminOrdersRouter);
+api.use('/admin', adminVipRouter);
 api.use('/', appointmentsRouter);
 
 app.use('/api', api);

@@ -4,11 +4,13 @@ import { prisma } from './db.js';
 import { startReminders } from './services/reminders.js';
 import { startMediaCleanup } from './services/media.js';
 import { startOrderJobs } from './services/orders.js';
+import { startVipJobs } from './services/vip.js';
 
 const server = app.listen(config.PORT, () => console.log(`API em http://localhost:${config.PORT} (${config.NODE_ENV}, whatsapp: ${config.WHATSAPP_PROVIDER})`));
 if (config.REMINDERS_ENABLED) startReminders();
 startMediaCleanup();
 startOrderJobs();
+startVipJobs();
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, async () => { server.close(); await prisma.$disconnect(); process.exit(0); });

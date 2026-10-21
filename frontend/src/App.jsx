@@ -17,6 +17,8 @@ import Cart from "./pages/Cart";
 import Checkout from "./pages/Checkout";
 import Order from "./pages/Order";
 import MyOrders from "./pages/MyOrders";
+import Vip from "./pages/Vip";
+import MySubscription from "./pages/MySubscription";
 
 export default function App() {
   return (
@@ -30,6 +32,7 @@ export default function App() {
           <Route path="/loja" element={<Store />} />
           <Route path="/loja/:id" element={<Product />} />
           <Route path="/carrinho" element={<Cart />} />
+          <Route path="/vip" element={<Vip />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route element={<PrivateRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />
@@ -37,6 +40,7 @@ export default function App() {
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/pedidos" element={<MyOrders />} />
             <Route path="/pedidos/:id" element={<Order />} />
+            <Route path="/minha-assinatura" element={<MySubscription />} />
             <Route element={<RoleRoute role="barber" />}>
               <Route path="/painel" element={<BarberPanel />} />
             </Route>

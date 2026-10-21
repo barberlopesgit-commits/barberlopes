@@ -311,6 +311,26 @@ export const adminOrdersApi = {
   async refresh(id) { return (await http.post(`/admin/orders/${id}/refresh`)).data; },
 };
 
+/* ---------- Plano VIP ---------- */
+export const vipApi = {
+  async plans() { return USE_MOCK ? delay([]) : (await http.get('/vip/plans')).data; },
+  async me() { if (USE_MOCK) return delay({ subscription: null, needsCpf: true, enabled: false }); return (await http.get('/vip/me')).data; },
+  async subscribe({ planId, cpf, phone }) { if (USE_MOCK) noMockPay(); return (await http.post('/vip/subscribe', { planId, cpf: cpf || undefined, phone: phone || undefined })).data; },
+  async refresh() { return (await http.post('/vip/me/refresh')).data; }, // o servidor consulta o Asaas
+  async pix() { return (await http.get('/vip/me/pix')).data; },
+  async cancel() { return (await http.post('/vip/me/cancel')).data; },
+};
+export const adminVipApi = {
+  async plans() { if (USE_MOCK) noMock(); return (await http.get('/admin/vip/plans')).data; },
+  async createPlan(data) { return (await http.post('/admin/vip/plans', data)).data; },
+  async updatePlan(id, data) { return (await http.patch(`/admin/vip/plans/${id}`, data)).data; },
+  async removePlan(id) { return (await http.delete(`/admin/vip/plans/${id}`)).data; },
+  async subscriptions(filters = {}) { return (await http.get('/admin/vip/subscriptions', { params: filters })).data; },
+  async subscription(id) { return (await http.get(`/admin/vip/subscriptions/${id}`)).data; },
+  async refresh(id) { return (await http.post(`/admin/vip/subscriptions/${id}/refresh`)).data; },
+  async cancel(id) { return (await http.post(`/admin/vip/subscriptions/${id}/cancel`)).data; },
+};
+
 /* ---------- Administração ---------- */
 export const adminApi = {
   async overview() {

@@ -51,7 +51,7 @@ export default function BarberPanel() {
   const act = async (key, fn, okMessage) => {
     if (busyKey) return;
     setBusyKey(key);
-    try { await fn(); toast.success(okMessage); await loadAgenda(true); }
+    try { const r = await fn(); toast.success(typeof okMessage === 'function' ? okMessage(r) : okMessage); await loadAgenda(true); }
     catch (err) { toast.error(errorMessage(err)); }
     finally { setBusyKey(null); }
   };

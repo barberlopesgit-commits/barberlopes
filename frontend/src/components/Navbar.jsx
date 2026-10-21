@@ -62,6 +62,7 @@ export default function Navbar() {
 
         <div className="hidden items-center gap-5 lg:flex">
           {sectionLinks('text-zinc-300 transition-colors duration-300 hover:text-gold')}
+          {has.vip && <NavLink to="/vip" className={link}>Plano VIP</NavLink>}
           {isAuthenticated && <NavLink to={homePath(user)} className={link}>{homeLabel(user)}</NavLink>}
           <button className="btn-gold !py-2" onClick={() => navigate('/agendar')}>Agende seu horário</button>
           {cartLink}
@@ -83,6 +84,7 @@ export default function Navbar() {
       {open && (
         <div id="menu-mobile" className="flex max-h-[calc(100vh-4.5rem)] flex-col gap-4 overflow-y-auto border-t border-amber-900/30 px-4 py-4 lg:hidden">
           {sectionLinks('py-1')}
+          {has.vip && <Link to="/vip" onClick={close} className="py-1">Plano VIP</Link>}
           {isAuthenticated && <Link to={homePath(user)} onClick={close}>{homeLabel(user)}</Link>}
           <Link to="/agendar" onClick={close} className="btn-gold">Agende seu horário</Link>
           {isAuthenticated ? <button onClick={() => { logout(); close(); }} className="text-left text-zinc-400">Sair</button> : <Link to="/login" onClick={close}>Entrar</Link>}

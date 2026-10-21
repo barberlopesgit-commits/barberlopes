@@ -5,6 +5,7 @@ import { nowLocal } from '../lib/time.js';
 import { quoteCart } from './catalog.js';
 import { mapStatus, provider } from './paymentProvider.js';
 import { notify } from './notify.js';
+import { recomputeSubscription, refreshByProviderId } from './vip.js';
 
 // Regras do estoque na loja:
 // - reservado (baixado) quando o pedido é criado, com UPDATE condicional: nunca vende o que não tem;
@@ -61,7 +62,7 @@ async function release(tx, orderId) {
 
 /* ---------- Compra ---------- */
 
-async function ensureCustomer(user, cpf, phone) {
+export async function ensureCustomer(user, cpf, phone) {
   if (user.asaasCustomerId) return user.asaasCustomerId;
   if (!cpf) throw new HttpError(400, 'Informe seu CPF para pagar (exigência do meio de pagamento).');
   if (!isValidCpf(cpf)) throw new HttpError(400, 'CPF inválido.');
@@ -133,6 +134,7 @@ export async function syncPayment(providerPaymentId) {
     where: { id: payment.id },
     data: { status, providerStatus: p.status, billingType: p.billingType, netAmountCents: p.netAmountCents, ...(status === 'APPROVED' && !payment.confirmedAt && { confirmedAt: new Date() }) },
   });
+  if (payment.subscriptionId) { await recomputeSubscription(payment.subscriptionId); return status; } // mensalidade VIP
   const order = payment.order;
   if (!order) return status;
 
@@ -223,7 +225,9 @@ export async function receiveWebhook(body) {
   const paymentId = body.payment?.id;
   const run = async () => {
     try {
-      if (paymentId && String(body.event).startsWith('PAYMENT_')) await syncPayment(paymentId);
+      // Cobrança que ainda não conhecemos, de uma assinatura VIP (o Asaas gera a de cada mês): busca as cobranças da assinatura.
+      if (paymentId && String(body.event).startsWith('PAYMENT_') && (await syncPayment(paymentId)) === null && body.payment.subscription) await refreshByProviderId(body.payment.subscription);
+      if (String(body.event).startsWith('SUBSCRIPTION_') && body.subscription?.id) await refreshByProviderId(body.subscription.id);
       await prisma.webhookEvent.update({ where: { id: body.id }, data: { processedAt: new Date() } });
     } catch (e) {
       await prisma.webhookEvent.update({ where: { id: body.id }, data: { error: String(e.message).slice(0, 300) } }).catch(() => {});

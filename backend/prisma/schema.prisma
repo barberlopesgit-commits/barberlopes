@@ -38,6 +38,7 @@ model User {
   barber         Barber?
   passwordResets PasswordReset[]
   orders         Order[]
+  subscriptions  Subscription[]
   asaasCustomerId String? @unique // cliente no Asaas (o CPF fica só lá, não no nosso banco)
 }
 
@@ -93,6 +94,8 @@ model Service {
   sortOrder   Int     @default(0)
 
   appointmentServices AppointmentService[]
+  vipPlans            VipPlanService[]
+  vipUsages           VipUsage[]
 }
 
 model Appointment {
@@ -114,7 +117,8 @@ model Appointment {
   // Trava final contra sobreposição: constraint EXCLUDE "Appointment_no_overlap" (criada em SQL na migration,
   // o Prisma não modela esse tipo): mesmo barbeiro + mesma data + intervalos que se cruzam, exceto cancelados.
 
-  services AppointmentService[]
+  services  AppointmentService[]
+  vipUsages VipUsage[]
 
   @@index([userId, date])
   @@index([barberId, date])
@@ -394,6 +398,8 @@ model Payment {
   providerPaymentId String        @unique
   orderId           String?
   order             Order?        @relation(fields: [orderId], references: [id])
+  subscriptionId    String? // cobrança mensal de uma assinatura VIP
+  subscription      Subscription? @relation(fields: [subscriptionId], references: [id])
   status            PaymentStatus @default(PENDING)
   providerStatus    String // status bruto do provedor (PENDING, RECEIVED, CONFIRMED...)
   billingType       String // UNDEFINED até o cliente escolher; depois PIX, CREDIT_CARD...
@@ -417,4 +423,87 @@ model WebhookEvent {
   receivedAt  DateTime  @default(now())
   processedAt DateTime?
   error       String?
+}
+
+// ---------- Plano VIP (assinatura mensal) ----------
+// Renovação: o Asaas gera a cobrança de cada mês sozinho; o PAGAMENTO é feito pelo cliente (Pix ou cartão na fatura).
+// Não há débito automático neste fluxo (isso exigiria o Checkout recorrente do Asaas, com cartão digitado na página dele).
+
+enum VipPlanStatus {
+  ACTIVE // à venda
+  INACTIVE // fora do site; assinaturas existentes continuam
+  ARCHIVED
+}
+
+model VipPlan {
+  id          String           @id @default(cuid())
+  name        String
+  description String           @default("")
+  priceCents  Int // mensalidade
+  benefits    String[] // lista exibida no site
+  rules       String           @default("") // regras de utilização
+  status      VipPlanStatus    @default(INACTIVE)
+  sortOrder   Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  services    VipPlanService[]
+  subscriptions Subscription[]
+}
+
+// Serviço incluído no plano. quantityPerCycle null = ilimitado no mês.
+model VipPlanService {
+  planId           String
+  plan             VipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  serviceId        String
+  service          Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  quantityPerCycle Int?
+
+  @@id([planId, serviceId])
+}
+
+enum SubscriptionStatus {
+  PENDING // aguardando o pagamento da cobrança (1ª ou do novo mês)
+  ACTIVE // mês atual pago: benefícios liberados
+  OVERDUE // cobrança vencida sem pagamento (inadimplente): benefícios suspensos
+  CANCELLED // encerrada; benefícios valem até o fim do período já pago
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  userId                 String
+  user                   User               @relation(fields: [userId], references: [id])
+  planId                 String
+  plan                   VipPlan            @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planName               String // congelados na adesão
+  priceCents             Int
+  status                 SubscriptionStatus @default(PENDING)
+  providerSubscriptionId String?            @unique
+  paidUntil              String? // YYYY-MM-DD: último dia coberto por pagamento aprovado
+  nextDueDate            String?
+  cancelledAt            DateTime?
+  cancelReason           String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  payments               Payment[]
+  usages                 VipUsage[]
+
+  @@index([userId, status])
+  @@index([planId, status])
+}
+
+// Uso de um benefício (serviço do plano) num atendimento concluído. Um registro por serviço do atendimento.
+model VipUsage {
+  id             String       @id @default(cuid())
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  appointmentId  String
+  appointment    Appointment  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  serviceId      String
+  service        Service      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  periodStart    String // mês do plano em que contou (YYYY-MM-DD do início do período)
+  coveredCents   Int // valor do serviço coberto pelo plano
+  createdAt      DateTime     @default(now())
+
+  @@unique([appointmentId, serviceId])
+  @@index([subscriptionId, periodStart])
 }

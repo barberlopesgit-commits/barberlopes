@@ -3,6 +3,7 @@ import { Lock, Unlock, Check, X, UserX, MessageCircle, Plus } from 'lucide-react
 import Modal from '../ui/Modal';
 import { Spinner } from '../ui/Spinner';
 import { errorMessage } from '../../services/api';
+import { brl } from '../../services/calendar';
 
 const STATUS = {
   confirmed: ['Confirmado', 'text-gold border-gold/50'],
@@ -123,12 +124,13 @@ export default function DayAgenda({ data, user, shopName, step, busyKey, act, on
                 <div>
                   <p className="font-semibold">{a.clientName} <span className={`ml-2 rounded-full border px-2 py-0.5 text-xs ${STATUS[a.status]?.[1]}`}>{STATUS[a.status]?.[0]}</span></p>
                   <p className="text-sm text-zinc-400">{a.serviceName} · {a.duration} min{a.googleSynced ? ' · na sua Google Agenda' : ''}</p>
+                  {a.vip && <p className="text-xs text-gold">★ {a.vip.plan}{a.vip.coveredServices.length ? `: cobre ${a.vip.coveredServices.join(', ')} (até a cota do mês)` : ''}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {a.clientPhone && <a className="btn-outline !px-3 !py-2 text-sm" target="_blank" rel="noreferrer" href={waClient(a.clientPhone, `Olá, ${a.clientName}! Aqui é o ${user.name} da ${shopName}. Seu horário: ${a.time}.`)}><MessageCircle className="h-4 w-4" />Cliente</a>}
                   {a.status === 'confirmed' && (
                     <>
-                      <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`done-${a.id}`, () => actions.setStatus(a.id, 'completed'), 'Atendimento concluído.')}>{busy(`done-${a.id}`) ? <Spinner /> : <Check className="h-4 w-4" />}Concluir</button>
+                      <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`done-${a.id}`, () => actions.setStatus(a.id, 'completed'), (r) => (r?.vipCovered ? `Concluído. Plano VIP cobriu ${brl(r.vipCovered)}; cobrar ${brl(r.toCharge)}.` : 'Atendimento concluído.'))}>{busy(`done-${a.id}`) ? <Spinner /> : <Check className="h-4 w-4" />}Concluir</button>
                       <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`noshow-${a.id}`, () => actions.setStatus(a.id, 'no_show'), 'Falta registrada.')}>{busy(`noshow-${a.id}`) ? <Spinner /> : <UserX className="h-4 w-4" />}Faltou</button>
                       <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => onCancel(a)}><X className="h-4 w-4" />Cancelar</button>
                     </>

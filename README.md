@@ -94,6 +94,20 @@ No site: /loja, carrinho, /checkout, /pedidos. Retirada na barbearia (sem frete)
 
 Testar no sandbox: depois de criar um pedido, simule o pagamento no painel do sandbox (botão "Confirmar pagamento" na cobrança) ou pela rota `POST /v3/sandbox/payment/{id}/confirm` da API do sandbox.
 
+## 5.5 Plano VIP (assinatura mensal no Asaas)
+*Administração > VIP*: planos (mensalidade, serviços incluídos com quantidade por mês ou ilimitado, benefícios, regras, situação) e assinantes (em dia, aguardando, em atraso, cancelados), com mensalidades e serviços usados.
+No site: `/vip` (planos e adesão) e `/minha-assinatura` (também na aba "Plano VIP" de Minha conta).
+
+**Como funciona (confirmado no sandbox)**
+- A adesão cria uma assinatura **mensal** no Asaas (`billingType: UNDEFINED`). A 1ª mensalidade vence no dia; o Asaas gera sozinho a cobrança de cada mês seguinte.
+- **Renovação: o Asaas gera a cobrança, o cliente paga** (Pix pelo QR Code no site ou cartão na página do Asaas). **Não há débito automático** neste fluxo, e o site diz isso ao cliente.
+- Cada mensalidade paga cobre um mês a partir do vencimento (ex.: 21/10 a 20/11). Situação: **ativa** (mês pago), **aguardando** (mensalidade em aberto), **em atraso** (vencida sem pagamento: benefícios suspensos), **cancelada** (benefícios até o fim do período pago).
+- Confirmação igual à da loja: só com dados lidos da API do Asaas (webhook, "já paguei" e rotina a cada 10 min, que também descobre as mensalidades novas).
+- Ao concluir um atendimento, os serviços incluídos no plano são registrados como uso (até a quantidade do mês); o barbeiro vê quanto o plano cobriu e quanto cobrar.
+- Mudar o preço do plano vale para novas adesões; quem já assina mantém o valor. Plano com assinantes é arquivado, não excluído. Uma assinatura em aberto por cliente (trava no banco).
+
+**Débito automático no cartão (não implementado):** exige o Checkout recorrente do Asaas (cartão digitado na página dele) e o endereço completo do cliente. Enviar o cartão pela nossa API está fora de questão (dados de cartão não passam pelo servidor).
+
 ## 6. WhatsApp (avisos simples)
 `WHATSAPP_PROVIDER` em `backend/.env`:
 - `console` (padrão): só escreve a mensagem no log (`docker compose logs -f api`). Ótimo para testar.

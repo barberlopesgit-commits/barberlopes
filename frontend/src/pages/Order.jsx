@@ -1,55 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CheckCircle2, Clock, Copy, ExternalLink, RefreshCw, Store } from 'lucide-react';
+import { CheckCircle2, Clock, ExternalLink, RefreshCw, Store } from 'lucide-react';
 import { errorMessage, ordersApi } from '../services/api';
 import { brl } from '../services/calendar';
 import { useToast } from '../context/ToastContext';
 import { useShop } from '../context/ShopContext';
 import { StatusBadge, PAYMENT_METHOD } from '../components/store/orderStatus';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import PixBox from '../components/store/PixBox';
 import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-
-// Pix na própria página: QR Code (para ler com o app do banco) e "copia e cola" (para pagar no mesmo celular).
-// Carrega sozinho ao abrir o pedido. Se o Asaas não gerar (ex.: conta sem chave Pix), sobra o pagamento pela página do Asaas.
-function PixBox({ orderId, onOrder }) {
-  const toast = useToast();
-  const [pix, setPix] = useState(null);
-  const [state, setState] = useState('loading');
-  const [copied, setCopied] = useState(false);
-  const load = useCallback(() => {
-    setState('loading');
-    ordersApi.pix(orderId).then((p) => { setPix(p); setState('ready'); }).catch((err) => {
-      // 409 com o pedido: a cobrança acabou de ser paga (ou encerrada). Mostra o pedido atualizado, sem erro.
-      if (err.response?.status === 409 && err.response.data?.order) { onOrder(err.response.data.order); return; }
-      setState(errorMessage(err));
-    });
-  }, [orderId, onOrder]);
-  useEffect(() => { load(); }, [load]);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(pix.payload); setCopied(true); toast.success('Código Pix copiado. Cole no app do seu banco, em Pix > Copia e cola.'); setTimeout(() => setCopied(false), 4000); }
-    catch { toast.error('Não foi possível copiar. Toque no código, selecione tudo e copie.'); }
-  };
-  if (state === 'loading') return <p role="status" className="flex items-center justify-center gap-2 py-8 text-sm text-zinc-400"><Spinner />Gerando QR Code do Pix...</p>;
-  if (state !== 'ready') return (
-    <div role="alert" className="space-y-2 text-sm text-amber-300">
-      <p>{state}</p>
-      <button className="text-gold underline" onClick={load}>Tentar gerar o QR Code de novo</button>
-    </div>
-  );
-  return (
-    <div className="space-y-3 text-center">
-      <img src={`data:image/png;base64,${pix.image}`} alt="QR Code Pix para pagamento" className="mx-auto h-56 w-56 rounded-lg bg-white p-2" />
-      <p className="text-sm text-zinc-400">Abra o app do seu banco, escolha <strong>Pix &gt; Ler QR Code</strong> e aponte a câmera.</p>
-      <div className="text-left">
-        <label className="label" htmlFor="pix-payload">Ou use o Pix copia e cola</label>
-        <textarea id="pix-payload" readOnly className="input h-20 resize-none font-mono text-xs" value={pix.payload} onFocus={(e) => e.target.select()} />
-      </div>
-      <button className="btn-gold w-full !py-2" onClick={copy}>{copied ? <><CheckCircle2 className="h-4 w-4" />Código copiado</> : <><Copy className="h-4 w-4" />Copiar código Pix</>}</button>
-    </div>
-  );
-}
 
 export default function Order() {
   const { id } = useParams();
@@ -67,6 +28,9 @@ export default function Order() {
     prev.current = o.status; setOrder(o); setState('ready');
   }, [toast]);
   const load = useCallback(() => ordersApi.get(id).then(apply).catch(() => setState('error')), [id, apply]);
+  const fetchPix = useCallback(() => ordersApi.pix(id), [id]);
+  // 409 com o pedido: a cobrança acabou de ser paga (ou encerrada) — mostra o pedido atualizado.
+  const onStale = useCallback((data) => { if (!data?.order) return false; apply(data.order); return true; }, [apply]);
   useEffect(() => { load(); }, [load]);
   // Enquanto aguarda: relógio do prazo e consulta automática ao servidor (que pergunta ao Asaas) a cada 15 s.
   useEffect(() => {
@@ -101,7 +65,7 @@ export default function Order() {
           <p className="flex items-center gap-2 text-gold" aria-live="polite"><Clock className="h-5 w-5" />{left > 0 ? `Pague em até ${mmss(left)} para garantir os itens.` : 'Prazo encerrado. Verificando...'}</p>
           <section aria-labelledby="pay-pix" className="rounded-lg border border-zinc-800 p-4">
             <h2 id="pay-pix" className="mb-3 text-lg font-semibold">Pagar com Pix</h2>
-            <PixBox orderId={order.id} onOrder={apply} />
+            <PixBox fetchPix={fetchPix} onStale={onStale} />
           </section>
           {order.payment?.invoiceUrl && (
             <section aria-labelledby="pay-card" className="rounded-lg border border-zinc-800 p-4">
