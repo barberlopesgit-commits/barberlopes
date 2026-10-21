@@ -8,6 +8,8 @@
     "dev": "node --watch --env-file=.env src/server.js",
     "start": "node src/server.js",
     "db:seed": "node prisma/seed.js",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
     "barber:link": "node scripts/link-barber.js"
   },
   "dependencies": {

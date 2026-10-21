@@ -1,2 +1,26 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente
 .env
-node_modules
+.env.*
+!.env.example
+
+# Builds
+dist/
+build/
+coverage/
+
+# Uploads locais
+uploads/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Arquivos locais
+.DS_Store
+Thumbs.db
+
+# Backups do banco
+backups/

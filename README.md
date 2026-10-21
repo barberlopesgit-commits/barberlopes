@@ -60,9 +60,19 @@ Mensagens enviadas: aviso ao barbeiro (novo agendamento e cancelamento), confirm
 ## Segurança já incluída
 Senhas com scrypt; JWT (HS256, expira em 12h) com revogação por `tokenVersion`; validação de todas as entradas com zod; helmet; CORS só para o seu front; limite de requisições (geral, login, cadastro, agendamento, upload); proteção contra IDOR (cada rota filtra pelo dono); upload com verificação do conteúdo real da imagem; tokens do Google criptografados (AES-256-GCM); `state` assinado nos fluxos OAuth; token do login social entregue no fragmento da URL; erros internos nunca vazam detalhes; container roda sem root e o Postgres só aceita conexões da sua máquina.
 
+## Banco de dados e migrações
+O schema é versionado em `backend/prisma/migrations` (a `0_init` é a base, idêntica ao banco que existia antes). Ao subir, a API aplica sozinha as migrações pendentes (`prisma migrate deploy`).
+
+Para criar uma migração nova depois de editar `schema.prisma` (fora do Docker, com o banco rodando):
+```
+cd backend
+# DATABASE_URL=postgresql://barbearia:<DB_PASSWORD do .env da raiz>@localhost:5432/barbearia
+npm run db:migrate -- --name descricao_da_mudanca
+```
+Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbearia -d barbearia --no-owner > backups/arquivo.sql` (a pasta `backups/` não vai para o git).
+
 ## Limitações do MVP (próximos passos)
 - Cada agendamento ocupa um horário cheio, mesmo serviços de 75 min.
 - Sem verificação de e-mail e sem "esqueci minha senha".
 - Token fica no localStorage do front (em produção, o ideal é cookie httpOnly + HTTPS).
-- Sem migrações versionadas: o banco é criado com `prisma db push`. Para produção, gere com `npx prisma migrate dev --name init`.
 - Para publicar: HTTPS obrigatório, `TRUST_PROXY` correto e URLs reais em `FRONTEND_URL` e `API_PUBLIC_URL`.
