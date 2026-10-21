@@ -108,6 +108,20 @@ No site: `/vip` (planos e adesão) e `/minha-assinatura` (também na aba "Plano 
 
 **Débito automático no cartão (não implementado):** exige o Checkout recorrente do Asaas (cartão digitado na página dele) e o endereço completo do cliente. Enviar o cartão pela nossa API está fora de questão (dados de cartão não passam pelo servidor).
 
+## 5.6 Financeiro e comissões
+*Administração > Financeiro*: **Resumo** (período, atividade, barbeiro), **Lançamentos** (receitas e despesas) e **Comissões** (regras, pagamentos aos barbeiros). O barbeiro vê as próprias comissões em *Painel > Minhas comissões*.
+
+**De onde vêm os números (cada valor entra uma vez)**
+- Barbearia: atendimento concluído vira "a receber" no valor dos serviços **menos o que o VIP cobriu**; o admin confirma o recebimento (dinheiro, Pix, maquininha).
+- VIP: mensalidade aprovada pelo Asaas (competência = vencimento), com a taxa separada.
+- Loja: pedido pago (competência = data do pagamento), com a taxa separada; estorno cancela o lançamento.
+- Eventos, outras receitas e despesas: lançamentos manuais (a pagar/pago, vencimento, forma).
+- Lançamentos automáticos são únicos por origem; uma rotina (a cada 10 min e ao subir) e o botão "Sincronizar" garantem que nada fica de fora, sem duplicar.
+
+**Indicadores:** faturamento bruto (competência), recebido (caixa no período), a receber, previsto (agendamentos confirmados), taxas, despesas (pagas/a pagar), comissões (pagas/pendentes) e **lucro estimado = faturamento − taxas − despesas − comissões**.
+
+**Comissões:** regra percentual ou valor fixo; vale a mais específica (barbeiro+serviço › barbeiro › serviço › geral). Geradas na conclusão do atendimento, sobre o valor bruto de cada serviço (inclusive coberto pelo VIP), uma por atendimento e serviço. Enquanto não houver nenhuma regra, ficam aguardando (são geradas quando a primeira regra for criada). Regra nova não altera comissão já gerada. Pagamento ao barbeiro: o admin seleciona as pendentes e registra (data, forma); a mesma comissão não pode ser paga duas vezes. Ajuste: cancelar comissão pendente com motivo.
+
 ## 6. WhatsApp (avisos simples)
 `WHATSAPP_PROVIDER` em `backend/.env`:
 - `console` (padrão): só escreve a mensagem no log (`docker compose logs -f api`). Ótimo para testar.

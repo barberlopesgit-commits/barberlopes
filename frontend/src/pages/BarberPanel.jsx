@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Link2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Link2, Wallet } from 'lucide-react';
+import MyCommissions from '../components/barber/MyCommissions';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { useToast } from '../context/ToastContext';
@@ -14,6 +15,7 @@ import DayAgenda from '../components/barber/DayAgenda';
 const NOTIF_STATUS = { sent: ['Enviado', 'text-green-400'], failed: ['Falhou', 'text-red-400'], skipped: ['Sem número', 'text-zinc-500'] };
 const TABS = [
   { id: 'agenda', label: 'Agenda do dia', icon: CalendarDays },
+  { id: 'commissions', label: 'Minhas comissões', icon: Wallet },
   { id: 'notifs', label: 'Avisos', icon: Bell },
   { id: 'google', label: 'Google Agenda', icon: Link2 },
 ];
@@ -112,6 +114,8 @@ export default function BarberPanel() {
             )}
           </>
         )}
+
+        {tab === 'commissions' && <MyCommissions />}
 
         {tab === 'notifs' && (
           <div className="space-y-3">

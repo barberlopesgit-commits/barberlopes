@@ -214,6 +214,11 @@ export const barberApi = {
     if (USE_MOCK) { localStorage.removeItem(gkey(me())); return delay({}); }
     return (await http.delete('/barber/google')).data;
   },
+  // Comissões do próprio barbeiro (só leitura).
+  async commissions(params) {
+    if (USE_MOCK) return delay({ commissions: [], totals: { pending: 0, paid: 0, all: 0 }, period: params });
+    return (await http.get('/barber/commissions', { params })).data;
+  },
 };
 
 /* ---------- Galeria pública ---------- */
@@ -329,6 +334,23 @@ export const adminVipApi = {
   async subscription(id) { return (await http.get(`/admin/vip/subscriptions/${id}`)).data; },
   async refresh(id) { return (await http.post(`/admin/vip/subscriptions/${id}/refresh`)).data; },
   async cancel(id) { return (await http.post(`/admin/vip/subscriptions/${id}/cancel`)).data; },
+};
+
+/* ---------- Financeiro ---------- */
+export const adminFinanceApi = {
+  async summary(params) { if (USE_MOCK) noMock(); return (await http.get('/admin/finance/summary', { params })).data; },
+  async sync() { return (await http.post('/admin/finance/sync')).data; },
+  async entries(params) { return (await http.get('/admin/finance/entries', { params })).data; },
+  async createEntry(data) { return (await http.post('/admin/finance/entries', data)).data; },
+  async updateEntry(id, data) { return (await http.patch(`/admin/finance/entries/${id}`, data)).data; },
+  async cancelEntry(id, reason) { return (await http.post(`/admin/finance/entries/${id}/cancel`, { reason })).data; },
+  async rules() { return (await http.get('/admin/finance/commission-rules')).data; },
+  async saveRule(data) { return (await http.put('/admin/finance/commission-rules', data)).data; },
+  async removeRule(id) { return (await http.delete(`/admin/finance/commission-rules/${id}`)).data; },
+  async commissions(params) { return (await http.get('/admin/finance/commissions', { params })).data; },
+  async payCommissions(data) { return (await http.post('/admin/finance/commissions/pay', data)).data; },
+  async cancelCommission(id, reason) { return (await http.post(`/admin/finance/commissions/${id}/cancel`, { reason })).data; },
+  async payouts() { return (await http.get('/admin/finance/payouts')).data; },
 };
 
 /* ---------- Administração ---------- */

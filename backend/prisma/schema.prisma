@@ -82,6 +82,9 @@ model Barber {
   appointments  Appointment[]
   blocks        Block[]
   notifications Notification[]
+  commissionRules CommissionRule[]
+  commissions   Commission[]
+  payouts       CommissionPayout[]
 }
 
 model Service {
@@ -96,6 +99,8 @@ model Service {
   appointmentServices AppointmentService[]
   vipPlans            VipPlanService[]
   vipUsages           VipUsage[]
+  commissionRules     CommissionRule[]
+  commissions         Commission[]
 }
 
 model Appointment {
@@ -117,8 +122,9 @@ model Appointment {
   // Trava final contra sobreposição: constraint EXCLUDE "Appointment_no_overlap" (criada em SQL na migration,
   // o Prisma não modela esse tipo): mesmo barbeiro + mesma data + intervalos que se cruzam, exceto cancelados.
 
-  services  AppointmentService[]
-  vipUsages VipUsage[]
+  services    AppointmentService[]
+  vipUsages   VipUsage[]
+  commissions Commission[]
 
   @@index([userId, date])
   @@index([barberId, date])
@@ -506,4 +512,114 @@ model VipUsage {
 
   @@unique([appointmentId, serviceId])
   @@index([subscriptionId, periodStart])
+}
+
+// ---------- Financeiro ----------
+// Lançamentos (receitas e despesas). Os automáticos têm sourceType + sourceId únicos: a mesma origem
+// (atendimento, pagamento) nunca gera dois lançamentos, por mais que a sincronização rode.
+
+enum EntryType {
+  INCOME
+  EXPENSE
+}
+
+enum EntryStatus {
+  PENDING // a receber / a pagar
+  SETTLED // recebido / pago
+  CANCELLED // cancelado ou estornado (fora dos totais)
+}
+
+enum Activity {
+  BARBERSHOP
+  VIP
+  STORE
+  EVENTS
+  OTHER
+}
+
+model FinancialEntry {
+  id            String      @id @default(cuid())
+  type          EntryType
+  activity      Activity
+  category      String // ex.: Serviços, Mensalidade VIP, Vendas loja, Aluguel, Produtos
+  description   String
+  amountCents   Int // valor bruto
+  feeCents      Int         @default(0) // taxa do meio de pagamento (receitas)
+  date          String // competência (YYYY-MM-DD)
+  dueDate       String? // vencimento (a pagar / a receber)
+  settledOn     String? // data em que foi recebido/pago
+  status        EntryStatus @default(PENDING)
+  method        String? // PIX, CREDIT_CARD, CASH, DEBIT_CARD, TRANSFER, OTHER
+  notes         String?
+  sourceType    String? // appointment | payment | null (manual)
+  sourceId      String?
+  createdById   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([sourceType, sourceId])
+  @@index([type, date])
+  @@index([activity, date])
+  @@index([status])
+}
+
+// Regra de comissão. barberId/serviceId nulos = vale para todos. Vale a mais específica:
+// barbeiro+serviço > barbeiro > serviço > geral. Percentual em pontos-base (40% = 4000) ou valor fixo.
+model CommissionRule {
+  id         String   @id @default(cuid())
+  barberId   String?
+  barber     Barber?  @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  serviceId  String?
+  service    Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  percentBps Int?
+  fixedCents Int?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([barberId, serviceId])
+}
+
+enum CommissionStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+// Comissão de um serviço num atendimento concluído (uma por atendimento + serviço: nunca duplica).
+model Commission {
+  id              String            @id @default(cuid())
+  appointmentId   String
+  appointment     Appointment       @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  serviceId       String
+  service         Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  barberId        String
+  barber          Barber            @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  date            String // data do atendimento
+  baseCents       Int // valor bruto do serviço
+  commissionCents Int
+  rule            String // descrição da regra aplicada (ex.: "40% (Rafael, Corte)")
+  status          CommissionStatus  @default(PENDING)
+  payoutId        String?
+  payout          CommissionPayout? @relation(fields: [payoutId], references: [id])
+  cancelReason    String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([appointmentId, serviceId])
+  @@index([barberId, date])
+  @@index([status])
+}
+
+// Pagamento de comissões a um barbeiro (agrupa as comissões quitadas de uma vez).
+model CommissionPayout {
+  id          String       @id @default(cuid())
+  barberId    String
+  barber      Barber       @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  totalCents  Int
+  paidOn      String
+  method      String?
+  notes       String?
+  createdById String?
+  createdAt   DateTime     @default(now())
+  commissions Commission[]
 }

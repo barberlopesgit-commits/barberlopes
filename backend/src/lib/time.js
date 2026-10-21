@@ -14,3 +14,5 @@ export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/;
 export const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 export const fromMin = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 export const overlaps = (aStart, aEnd, bStart, bEnd) => aStart < bEnd && bStart < aEnd;
+// Data (YYYY-MM-DD) de um instante no fuso da barbearia.
+export const localDate = (d = new Date()) => new Date(d).toLocaleDateString('sv-SE', { timeZone: config.TZ_SHOP });

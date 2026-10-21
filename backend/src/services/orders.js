@@ -6,6 +6,7 @@ import { quoteCart } from './catalog.js';
 import { mapStatus, provider } from './paymentProvider.js';
 import { notify } from './notify.js';
 import { recomputeSubscription, refreshByProviderId } from './vip.js';
+import { syncPaymentEntry } from './finance.js';
 
 // Regras do estoque na loja:
 // - reservado (baixado) quando o pedido é criado, com UPDATE condicional: nunca vende o que não tem;
@@ -134,6 +135,7 @@ export async function syncPayment(providerPaymentId) {
     where: { id: payment.id },
     data: { status, providerStatus: p.status, billingType: p.billingType, netAmountCents: p.netAmountCents, ...(status === 'APPROVED' && !payment.confirmedAt && { confirmedAt: new Date() }) },
   });
+  await syncPaymentEntry(payment.id); // financeiro: recebido (aprovado) ou cancelado (estorno)
   if (payment.subscriptionId) { await recomputeSubscription(payment.subscriptionId); return status; } // mensalidade VIP
   const order = payment.order;
   if (!order) return status;

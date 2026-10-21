@@ -5,6 +5,7 @@ import { addDays, nowLocal } from '../lib/time.js';
 import { mapStatus, provider } from './paymentProvider.js';
 import { ensureCustomer, MIN_CHARGE_CENTS } from './orders.js';
 import { notify } from './notify.js';
+import { syncPaymentEntry } from './finance.js';
 
 // Regras do plano VIP:
 // - Adesão cria a assinatura MENSAL no Asaas; a cobrança de cada mês é gerada por ele e paga pelo cliente (Pix/cartão).
@@ -69,6 +70,8 @@ export async function refreshSubscription(sub) {
     });
     // confirmedAt só na primeira aprovação
     if (status === 'APPROVED') await prisma.payment.updateMany({ where: { providerPaymentId: p.id, confirmedAt: null }, data: { confirmedAt: new Date() } });
+    const local = await prisma.payment.findUnique({ where: { providerPaymentId: p.id }, select: { id: true } });
+    await syncPaymentEntry(local.id); // financeiro
   }
   return recomputeSubscription(sub.id);
 }

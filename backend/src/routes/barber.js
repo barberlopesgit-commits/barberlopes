@@ -10,6 +10,7 @@ import { appointmentInclude as include, serializeAppointment as ser, serializeBl
 import { fromMin, TIME_RE } from '../lib/time.js';
 import { getDay } from '../services/hours.js';
 import { coverageOn, recordUsage } from '../services/vip.js';
+import { onAppointmentCompleted } from '../services/finance.js';
 import { createBlock } from '../services/scheduling.js';
 import { afterCancel } from '../services/events.js';
 import * as google from '../services/google.js';
@@ -61,6 +62,7 @@ barberRouter.patch('/appointments/:id/status', validate(z.object({ status: z.enu
   if (status === 'CANCELLED') afterCancel(updated, 'barber');
   // Concluído: registra o uso dos serviços cobertos pelo plano VIP (respeita a quantidade do mês; não conta duas vezes).
   const usages = status === 'COMPLETED' ? await recordUsage(updated.id) : [];
+  if (status === 'COMPLETED') await onAppointmentCompleted(updated.id); // receita a receber + comissões
   const covered = usages.reduce((s, u) => s + u.coveredCents, 0);
   res.json({ ...ser(updated), vipCovered: covered / 100, toCharge: (updated.priceCents - covered) / 100 });
 });

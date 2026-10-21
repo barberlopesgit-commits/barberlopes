@@ -21,6 +21,12 @@ describe('permissões', () => {
     expect(body).toMatchObject({ clients: 2, barbers: 2 });
   });
 
+  it('retorno do Google Agenda continua público (o Google redireciona sem o nosso token)', async () => {
+    const r = await request(app).get('/api/barber/google/callback').query({ error: 'access_denied' });
+    expect(r.status).toBe(302);
+    expect(r.headers.location).toContain('/painel?google=error');
+  });
+
   it('painel do barbeiro: cliente e admin não entram', async () => {
     const q = { date: nextOpenDate() };
     await request(app).get('/api/barber/agenda').query(q).set(client.auth).expect(403);
