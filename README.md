@@ -53,6 +53,15 @@ No Google Cloud Console (https://console.cloud.google.com):
 - **Facebook:** developers.facebook.com > criar app > Login do Facebook. Callback: `http://localhost:3333/api/auth/facebook/callback`.
 Preencha as chaves em `backend/.env`. Provedor sem chave mostra um aviso na tela de login.
 
+## 5.1 Recuperação de senha por e-mail (Resend)
+Fluxo: "Esqueci minha senha" no login → e-mail → código de 6 números (vale 15 min, 5 tentativas) → nova senha. Ao trocar, todas as sessões abertas são encerradas e a pessoa já entra com a sessão nova.
+
+`EMAIL_PROVIDER` em `backend/.env`:
+- `console` (padrão): **não envia**; só registra no log que haveria um e-mail (destinatário mascarado, sem o código). Com ele o fluxo não termina, porque o código só existe no e-mail.
+- `resend`: crie a conta em https://resend.com, gere a chave em *API Keys* e preencha `RESEND_API_KEY`. Em *Domains*, verifique o domínio da barbearia (registros DNS) e use um remetente dele em `EMAIL_FROM`, por exemplo `Barbearia Imperial <nao-responda@seudominio.com.br>`. Confira no painel do Resend as regras de envio antes de verificar um domínio. Depois: `docker compose up -d`.
+
+Segurança: o código é gerado com `crypto.randomInt`, guardado só como HMAC (chave do servidor, amarrado à conta), nunca aparece em log/resposta; resposta igual exista ou não o e-mail; 1 código por minuto e 5 por hora por conta, além de limite por IP; o código vira um token de 10 min que só troca a senha daquele pedido.
+
 ## 6. WhatsApp (avisos simples)
 `WHATSAPP_PROVIDER` em `backend/.env`:
 - `console` (padrão): só escreve a mensagem no log (`docker compose logs -f api`). Ótimo para testar.
@@ -98,6 +107,6 @@ A migration `20261021010000_flexible_schedule_multi_services` (horários com min
 Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbearia -d barbearia --no-owner > backups/arquivo.sql` (a pasta `backups/` não vai para o git).
 
 ## Limitações do MVP (próximos passos)
-- Sem verificação de e-mail e sem "esqueci minha senha".
+- Sem verificação de e-mail no cadastro (o e-mail é marcado como verificado quando a pessoa recupera a senha ou entra com Google/GitHub).
 - Token fica no localStorage do front (em produção, o ideal é cookie httpOnly + HTTPS).
 - Para publicar: HTTPS obrigatório, `TRUST_PROXY` correto e URLs reais em `FRONTEND_URL` e `API_PUBLIC_URL`.

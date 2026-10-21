@@ -46,3 +46,16 @@ export function nextClosedDate() {
   while (weekday(d) !== 0) d = addDays(d, 1);
   return d;
 }
+
+// E-mails "enviados" no provedor memory (o envio da recuperação de senha roda em segundo plano).
+export async function waitForEmail(to, { after = 0, timeout = 3000 } = {}) {
+  const { testOutbox } = await import('../src/services/email.js');
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    const found = testOutbox().filter((m) => m.to === to).slice(after);
+    if (found.length) return found[0];
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return null;
+}
+export const codeFrom = (mail) => mail.text.match(/\b(\d{6})\b/)[1];

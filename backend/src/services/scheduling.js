@@ -98,9 +98,10 @@ export async function nextAvailable(barberId = 'any', serviceIds) {
 }
 
 // P2034: conflito de serialização. P2028: nenhuma conexão livre a tempo (pico de acessos).
-// A constraint EXCLUDE "Appointment_no_overlap" vem como erro genérico do Prisma: detectamos pelo nome/SQLSTATE.
-const isOverlapViolation = (e) => /Appointment_no_overlap|23P01/.test(`${e?.message} ${e?.meta?.code ?? ''}`);
-const isRetryable = (e) => ['P2034', 'P2028'].includes(e?.code) || isOverlapViolation(e);
+// Alguns erros do Postgres chegam como erro genérico do Prisma (sem code): detectamos pelo SQLSTATE na mensagem.
+// 23P01: constraint EXCLUDE "Appointment_no_overlap". 40P01: deadlock entre duas reservas que se cruzam
+// (uma espera a outra na checagem da constraint). 40001: falha de serialização.
+const isRetryable = (e) => ['P2034', 'P2028'].includes(e?.code) || /Appointment_no_overlap|23P01|40P01|40001/.test(`${e?.message} ${e?.meta?.code ?? ''}`);
 const TX = { isolationLevel: 'Serializable', maxWait: 5000, timeout: 10000 };
 
 export async function createAppointment(userId, { serviceIds, barberId, date, time }, include) {

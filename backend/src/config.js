@@ -27,10 +27,18 @@ const schema = z.object({
   WHATSAPP_PROVIDER: z.enum(['console', 'zapi', 'cloud']).default('console'),
   ZAPI_INSTANCE_ID: opt, ZAPI_TOKEN: opt, ZAPI_CLIENT_TOKEN: opt,
   WA_CLOUD_TOKEN: opt, WA_CLOUD_PHONE_ID: opt,
+  // E-mail (recuperação de senha). console: não envia nada (só registra que haveria um e-mail, sem o conteúdo).
+  // memory: só para os testes automatizados.
+  EMAIL_PROVIDER: z.enum(['console', 'resend', 'memory']).default('console'),
+  RESEND_API_KEY: opt,
+  EMAIL_FROM: opt, // ex.: "Barbearia Imperial <nao-responda@seudominio.com.br>" (domínio verificado no Resend)
   REMINDERS_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
 });
 
-const parsed = schema.safeParse(process.env);
+const parsed = schema
+  .refine((c) => c.EMAIL_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['EMAIL_PROVIDER'], message: 'memory só pode ser usado nos testes' })
+  .refine((c) => c.EMAIL_PROVIDER !== 'resend' || (c.RESEND_API_KEY && c.EMAIL_FROM), { path: ['EMAIL_PROVIDER'], message: 'resend exige RESEND_API_KEY e EMAIL_FROM' })
+  .safeParse(process.env);
 if (!parsed.success) {
   console.error('Configuração inválida:');
   for (const i of parsed.error.issues) console.error(` - ${i.path.join('.')}: ${i.message}`);

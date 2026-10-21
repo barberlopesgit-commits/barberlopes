@@ -33,6 +33,8 @@ export function AuthProvider({ children }) {
     if (newToken) { localStorage.setItem(TOKEN_KEY, newToken); setToken(newToken); }
     localStorage.setItem(USER_KEY, JSON.stringify(updated)); setUser(updated);
   };
+  // Senha redefinida: o backend já devolve uma sessão nova (as antigas foram encerradas).
+  const resetPassword = async (data) => { const r = await authApi.resetPassword(data); persist(r); return r.user; };
   const completeSocialLogin = async (newToken) => { // volta do login social: token chega pelo fragmento da URL
     localStorage.setItem(TOKEN_KEY, newToken);
     try { const u = await userApi.me(); persist({ token: newToken, user: u }); return u; }
@@ -40,7 +42,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isAuthenticated: !!token, login, register, socialLogin, completeSocialLogin, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, token, isAuthenticated: !!token, login, register, socialLogin, completeSocialLogin, resetPassword, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

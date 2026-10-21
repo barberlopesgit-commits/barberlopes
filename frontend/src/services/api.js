@@ -97,6 +97,19 @@ export const authApi = {
     }
     return (await http.post('/auth/register', { name, email, phone, password })).data;
   },
+  // Recuperação de senha em 3 passos. No modo simulado o código é sempre 123456.
+  async forgotPassword(email) {
+    if (USE_MOCK) return delay({ message: 'Modo simulado: use o código 123456.', expiresInMinutes: 15, resendAfterSeconds: 60 });
+    return (await http.post('/auth/password/forgot', { email })).data; // -> { message, expiresInMinutes, resendAfterSeconds }
+  },
+  async verifyResetCode(email, code) {
+    if (USE_MOCK) { if (code !== '123456') throw new Error('Código inválido ou expirado. Confira o e-mail ou peça um novo código.'); return delay({ resetToken: `mock-${email}` }); }
+    return (await http.post('/auth/password/verify', { email, code })).data; // -> { resetToken }
+  },
+  async resetPassword({ resetToken, password, confirmPassword }) {
+    if (USE_MOCK) return delay({ token: 'mock.jwt.token', user: mockUser(resetToken.replace(/^mock-/, '')) });
+    return (await http.post('/auth/password/reset', { resetToken, password, confirmPassword })).data; // -> { token, user }
+  },
   async social(provider) {
     if (USE_MOCK) return delay({ token: 'mock.jwt.token', user: mockUser(`cliente@${provider}.com`, { name: `Cliente ${provider}` }) });
     window.location.href = `${API_URL}/auth/${provider}`; // OAuth: o backend redireciona de volta para /auth/callback#token=...

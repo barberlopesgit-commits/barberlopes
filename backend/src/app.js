@@ -12,6 +12,7 @@ import { usersRouter, UPLOAD_DIR } from './routes/users.js';
 import { appointmentsRouter } from './routes/appointments.js';
 import { barberRouter } from './routes/barber.js';
 import { adminRouter } from './routes/admin.js';
+import { passwordRouter } from './routes/password.js';
 import { publicSchedule } from './services/hours.js';
 
 export const app = express();
@@ -50,6 +51,7 @@ api.get('/barbers', async (req, res) => {
   const list = await prisma.barber.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
   res.json(list.map((b) => ({ id: b.id, name: b.name, role: b.specialty })));
 });
+api.use('/auth/password', passwordRouter);
 api.use('/auth', authRouter);
 api.use('/auth', socialRouter);
 api.use('/users', usersRouter);

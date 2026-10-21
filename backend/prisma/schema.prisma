@@ -33,9 +33,25 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  social       SocialAccount[]
-  appointments Appointment[]
-  barber       Barber?
+  social         SocialAccount[]
+  appointments   Appointment[]
+  barber         Barber?
+  passwordResets PasswordReset[]
+}
+
+// Recuperação de senha por código enviado por e-mail. O código nunca é guardado: só o HMAC dele.
+model PasswordReset {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0) // tentativas erradas; no limite o código deixa de valer
+  verifiedAt DateTime? // código conferido: libera a troca de senha (token curto)
+  usedAt     DateTime? // senha trocada (ou código invalidado)
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model SocialAccount {
