@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { useLocation, Navigate } from 'react-router-dom';
 import { Facebook, Github } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { errorMessage } from '../services/api';
+import { homePath } from '../routes/PrivateRoute';
+import { Spinner } from '../components/ui/Spinner';
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
@@ -11,9 +14,8 @@ const GoogleIcon = () => (
 
 export default function Login() {
   const { login, register, socialLogin, isAuthenticated, user } = useAuth();
-  const navigate = useNavigate();
   const from = useLocation().state?.from;
-  const home = user?.role === 'barber' ? '/painel' : '/dashboard';
+  const home = homePath(user);
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
   const [error, setError] = useState(new URLSearchParams(window.location.search).get('error') || '');
@@ -25,7 +27,7 @@ export default function Login() {
   const run = async (fn) => {
     setError(''); setLoading(true);
     try { await fn(); }
-    catch (err) { setError(err.response?.data?.message || err.message || 'Não foi possível entrar. Tente novamente.'); }
+    catch (err) { setError(errorMessage(err, 'Não foi possível entrar. Tente novamente.')); }
     finally { setLoading(false); }
   };
   const submit = (e) => { e.preventDefault(); run(() => (mode === 'login' ? login(form) : register(form))); };
@@ -42,8 +44,8 @@ export default function Login() {
         <h1 className="text-3xl font-bold">{mode === 'login' ? 'Entrar na sua conta' : 'Criar conta'}</h1>
         <div className="mt-6 grid grid-cols-3 gap-2">
           {social.map((s) => (
-            <button key={s.id} type="button" onClick={() => run(() => socialLogin(s.id))} aria-label={`Continuar com ${s.label}`}
-              className="flex items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 py-3 text-sm transition-all duration-300 hover:border-gold">
+            <button key={s.id} type="button" onClick={() => run(() => socialLogin(s.id))} disabled={loading} aria-label={`Continuar com ${s.label}`}
+              className="flex items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 py-3 text-sm transition-all duration-300 hover:border-gold disabled:opacity-50">
               {s.icon}<span className="hidden sm:inline">{s.label}</span>
             </button>
           ))}
@@ -60,7 +62,7 @@ export default function Login() {
           <div><label className="label" htmlFor="email">E-mail</label><input id="email" type="email" required className="input" value={form.email} onChange={set('email')} /></div>
           <div><label className="label" htmlFor="password">Senha</label><input id="password" type="password" required minLength={8} className="input" value={form.password} onChange={set('password')} /></div>
           {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-          <button className="btn-gold w-full" disabled={loading}>{loading ? 'Aguarde...' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
+          <button className="btn-gold w-full" disabled={loading}>{loading ? <><Spinner />Aguarde...</> : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
         </form>
 
         <button className="mt-5 w-full text-center text-sm text-zinc-400 transition-colors hover:text-gold" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>

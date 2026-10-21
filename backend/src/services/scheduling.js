@@ -1,14 +1,14 @@
 import { prisma } from '../db.js';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
-import { addDays, isDateStr, nowLocal, slots, weekday } from '../lib/time.js';
+import { addDays, isClosedDay, isDateStr, nowLocal, slots } from '../lib/time.js';
 
 export const slotKey = (barberId, date, time) => `${barberId}|${date}|${time}`;
 
 function assertBookable(date, time) {
   const now = nowLocal();
   if (!isDateStr(date) || !slots().includes(time)) throw new HttpError(400, 'Data ou horário inválido.');
-  if (weekday(date) === 0) throw new HttpError(400, 'A barbearia fecha aos domingos.');
+  if (isClosedDay(date)) throw new HttpError(400, 'A barbearia fecha aos domingos.');
   if (date < now.date || (date === now.date && time <= now.time)) throw new HttpError(400, 'Esse horário já passou.');
   if (date > addDays(now.date, config.BOOKING_WINDOW_DAYS)) throw new HttpError(400, `Agendamentos abertos até ${config.BOOKING_WINDOW_DAYS} dias à frente.`);
 }
@@ -41,7 +41,7 @@ export async function availability(date, barberId) {
   if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
   const now = nowLocal();
   const { busy } = await loadBusy(prisma, date, date, barbers.map((b) => b.id));
-  const open = weekday(date) !== 0 && date >= now.date && date <= addDays(now.date, config.BOOKING_WINDOW_DAYS);
+  const open = !isClosedDay(date) && date >= now.date && date <= addDays(now.date, config.BOOKING_WINDOW_DAYS);
   return slots().map((time) => ({
     time,
     available: open && !(date === now.date && time <= now.time) && barbers.some((b) => !busy.has(slotKey(b.id, date, time))),
@@ -55,7 +55,7 @@ export async function nextAvailable(barberId = 'any') {
   const last = addDays(now.date, config.BOOKING_WINDOW_DAYS);
   const { appts, busy } = await loadBusy(prisma, now.date, addDays(last, 7), barbers.map((b) => b.id));
   for (let d = now.date; d <= last; d = addDays(d, 1)) {
-    if (weekday(d) === 0) continue;
+    if (isClosedDay(d)) continue;
     for (const time of slots()) {
       if (d === now.date && time <= now.time) continue;
       const free = barbers.filter((b) => !busy.has(slotKey(b.id, d, time)));
@@ -66,6 +66,9 @@ export async function nextAvailable(barberId = 'any') {
 }
 
 const MAX_ACTIVE_PER_USER = 5;
+// P2034: conflito de serialização. P2002: UNIQUE do horário. P2028: nenhuma conexão livre a tempo (pico de acessos).
+const RETRYABLE = new Set(['P2034', 'P2002', 'P2028']);
+const TX = { isolationLevel: 'Serializable', maxWait: 5000, timeout: 10000 };
 
 export async function createAppointment(userId, { serviceId, barberId, date, time }, include) {
   assertBookable(date, time);
@@ -93,9 +96,9 @@ export async function createAppointment(userId, { serviceId, barberId, date, tim
           data: { userId, barberId: barber.id, serviceId, date, time, priceCents: service.priceCents, duration: service.duration, activeSlot: slotKey(barber.id, date, time) },
           include,
         });
-      }, { isolationLevel: 'Serializable' });
+      }, TX);
     } catch (e) {
-      if (e.code === 'P2034' || e.code === 'P2002') continue; // corrida com outro cliente: tenta de novo
+      if (RETRYABLE.has(e.code)) continue; // corrida com outro cliente ou pool ocupado: tenta de novo
       throw e;
     }
   }
@@ -109,9 +112,9 @@ export async function createBlock(barberId, { date, time, reason }) {
       if (await tx.appointment.findFirst({ where: { barberId, date, time, activeSlot: { not: null } } }))
         throw new HttpError(409, 'Já existe um agendamento nesse horário. Cancele-o antes de bloquear.');
       return tx.block.create({ data: { barberId, date, time, reason: reason || null } });
-    }, { isolationLevel: 'Serializable' });
+    }, TX);
   } catch (e) {
-    if (e.code === 'P2002' || e.code === 'P2034') throw new HttpError(409, 'Esse horário já está bloqueado ou foi reservado agora.');
+    if (RETRYABLE.has(e.code)) throw new HttpError(409, 'Esse horário já está bloqueado ou foi reservado agora.');
     throw e;
   }
 }

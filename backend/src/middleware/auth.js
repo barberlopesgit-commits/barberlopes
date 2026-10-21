@@ -19,3 +19,9 @@ export function requireBarber(req, res, next) {
   req.barber = req.user.barber;
   next();
 }
+
+// Administrador é um perfil próprio (sem agenda). A checagem vale sempre no servidor, não só no menu do front.
+export function requireAdmin(req, res, next) {
+  if (req.user.role !== 'ADMIN') throw new HttpError(403, 'Acesso restrito ao administrador.');
+  next();
+}

@@ -1,44 +1,59 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, CalendarDays, History, User, Trash2, Check } from 'lucide-react';
+import { Camera, CalendarDays, History, User, Trash2, Smartphone } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { appointmentApi, userApi } from '../services/api';
-import { formatDateBR } from '../services/calendar';
+import { useToast } from '../context/ToastContext';
+import { appointmentApi, errorMessage, userApi } from '../services/api';
+import { formatDateBR, brl } from '../services/calendar';
 import ReminderBanner from '../components/ReminderBanner';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 
-const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const TABS = [
   { id: 'appointments', label: 'Meus agendamentos', icon: CalendarDays },
   { id: 'history', label: 'Histórico de cortes', icon: History },
   { id: 'profile', label: 'Perfil', icon: User },
 ];
+const MAX_AVATAR = 2 * 1024 * 1024; // mesmo limite do backend
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 function Profile() {
   const { user, updateUser } = useAuth();
+  const toast = useToast();
   const [form, setForm] = useState({ name: user.name, email: user.email, phone: user.phone || '', password: '', currentPassword: '' });
   const [avatar, setAvatar] = useState(user.avatar || '');
   const [file, setFile] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   const pick = (e) => {
-    const f = e.target.files?.[0]; if (!f) return;
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (!AVATAR_TYPES.includes(f.type)) { setError('Use uma imagem JPG, PNG ou WEBP.'); return; }
+    if (f.size > MAX_AVATAR) { setError('A imagem precisa ter no máximo 2 MB.'); return; }
+    setError('');
     const reader = new FileReader();
     reader.onload = () => { setAvatar(reader.result); setFile(f); };
     reader.readAsDataURL(f);
   };
   const save = async (e) => {
-    e.preventDefault(); setSaving(true); setSaved(false); setError('');
+    e.preventDefault();
+    if (saving) return;
+    setError('');
     try {
-      let avatarUrl = user.avatar;
-      if (file) avatarUrl = (await userApi.uploadAvatar(file, avatar)).avatar;
+      if (file) {
+        setSaving('Enviando foto...');
+        const { avatar: url } = await userApi.uploadAvatar(file, avatar);
+        setAvatar(url); setFile(null);
+      }
+      setSaving('Salvando...');
       const { password, currentPassword, ...rest } = form;
-      await updateUser({ ...rest, avatar: avatarUrl, ...(password ? { password } : {}), ...(currentPassword ? { currentPassword } : {}) });
-      setForm({ ...form, password: '', currentPassword: '' }); setFile(null); setSaved(true);
-    } catch (err) { setError(err.response?.data?.message || 'Não foi possível salvar.'); }
-    finally { setSaving(false); }
+      await updateUser({ ...rest, ...(password ? { password } : {}), ...(currentPassword ? { currentPassword } : {}) });
+      setForm((f) => ({ ...f, password: '', currentPassword: '' }));
+      toast.success('Perfil atualizado.');
+    } catch (err) { setError(errorMessage(err, 'Não foi possível salvar.')); }
+    finally { setSaving(''); }
   };
 
   return (
@@ -47,29 +62,32 @@ function Profile() {
         <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-gold bg-zinc-800">
           {avatar ? <img src={avatar} alt="Foto de perfil" className="h-full w-full object-cover" /> : <User className="m-6 h-12 w-12 text-zinc-500" />}
         </div>
-        <label className="btn-outline cursor-pointer !py-2"><Camera className="h-4 w-4" />Trocar foto<input type="file" accept="image/*" className="sr-only" onChange={pick} /></label>
+        <label className="btn-outline cursor-pointer !py-2"><Camera className="h-4 w-4" />Trocar foto<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={pick} disabled={!!saving} /></label>
       </div>
+      {file && <p className="text-xs text-zinc-500">Prévia da nova foto. Ela só é enviada quando você salvar.</p>}
       <div><label className="label" htmlFor="pn">Nome</label><input id="pn" className="input" value={form.name} onChange={set('name')} required /></div>
       <div><label className="label" htmlFor="pe">E-mail</label><input id="pe" type="email" className="input" value={form.email} onChange={set('email')} required /></div>
-      <div><label className="label" htmlFor="pp">Celular</label><input id="pp" className="input" placeholder="(11) 99999-9999" value={form.phone} onChange={set('phone')} /></div>
-      <div><label className="label" htmlFor="pw">Nova senha</label><input id="pw" type="password" minLength={8} className="input" placeholder="Deixe em branco para manter a atual" value={form.password} onChange={set('password')} /></div>
+      <div><label className="label" htmlFor="pp">Celular (WhatsApp)</label><input id="pp" className="input" placeholder="(11) 99999-9999" value={form.phone} onChange={set('phone')} /></div>
+      <div><label className="label" htmlFor="pw">Nova senha</label><input id="pw" type="password" minLength={8} className="input" placeholder="Deixe em branco para manter a atual" value={form.password} onChange={set('password')} autoComplete="new-password" /></div>
       {(form.password || form.email !== user.email) && (
-        <div><label className="label" htmlFor="pcw">Senha atual (para confirmar a troca)</label><input id="pcw" type="password" className="input" value={form.currentPassword} onChange={set('currentPassword')} /></div>
+        <div><label className="label" htmlFor="pcw">Senha atual (para confirmar a troca)</label><input id="pcw" type="password" className="input" value={form.currentPassword} onChange={set('currentPassword')} autoComplete="current-password" /></div>
       )}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-      <div className="flex items-center gap-3">
-        <button className="btn-gold" disabled={saving}>{saving ? 'Salvando...' : 'Salvar alterações'}</button>
-        {saved && <span className="flex items-center gap-1 text-sm text-green-400"><Check className="h-4 w-4" />Alterações salvas</span>}
-      </div>
+      <button className="btn-gold" disabled={!!saving}>{saving ? <><Spinner />{saving}</> : 'Salvar alterações'}</button>
     </form>
   );
 }
 
 function Appointments({ items, reload }) {
-  const [confirming, setConfirming] = useState(null);
+  const toast = useToast();
+  const [cancelling, setCancelling] = useState(null);
   const upcoming = items.filter((a) => a.status === 'confirmed');
   const cancelled = items.filter((a) => a.status === 'cancelled');
-  const cancel = async (id) => { await appointmentApi.cancel(id); setConfirming(null); reload(); };
+  const cancel = async () => {
+    await appointmentApi.cancel(cancelling.id); // se falhar, o ConfirmDialog mostra o erro e continua aberto
+    toast.success('Agendamento cancelado.');
+    reload();
+  };
 
   if (!items.length) return <div className="panel"><p>Você ainda não tem agendamentos.</p><Link to="/agendar" className="btn-gold mt-4">Agende seu horário</Link></div>;
   return (
@@ -81,24 +99,20 @@ function Appointments({ items, reload }) {
             <p className="capitalize text-zinc-400">{formatDateBR(a.date)} às {a.time}</p>
             <p className="text-sm text-zinc-500">Com {a.barberName} · {brl(a.price)}</p>
           </div>
-          {confirming === a.id ? (
-            <div className="flex items-center gap-2">
-              <span className="text-sm">Cancelar este horário?</span>
-              <button className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white" onClick={() => cancel(a.id)}>Sim, cancelar</button>
-              <button className="btn-outline !px-3 !py-2 text-sm" onClick={() => setConfirming(null)}>Manter</button>
-            </div>
-          ) : (
-            <button className="btn-outline !py-2" onClick={() => setConfirming(a.id)}><Trash2 className="h-4 w-4" />Cancelar</button>
-          )}
+          <button className="btn-outline !py-2" onClick={() => setCancelling(a)}><Trash2 className="h-4 w-4" />Cancelar</button>
         </div>
       ))}
-      {!upcoming.length && <p className="text-zinc-400">Nenhum horário ativo no momento.</p>}
-      {cancelled.length > 0 && <p className="pt-4 text-sm text-zinc-500">Cancelados: {cancelled.map((a) => `${a.serviceName} (${a.time})`).join(', ')}</p>}
+      {!upcoming.length && <p className="text-zinc-400">Nenhum horário ativo no momento. <Link to="/agendar" className="text-gold hover:underline">Agendar agora</Link></p>}
+      {cancelled.length > 0 && <p className="pt-4 text-sm text-zinc-500">Cancelados: {cancelled.map((a) => `${a.serviceName} (${a.date.split('-').reverse().join('/')} ${a.time})`).join(', ')}</p>}
+      <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} onConfirm={cancel} danger
+        title="Cancelar agendamento?" confirmLabel="Sim, cancelar" cancelLabel="Manter horário"
+        message={cancelling ? `${cancelling.serviceName} com ${cancelling.barberName}, ${formatDateBR(cancelling.date)} às ${cancelling.time}. O horário fica livre para outra pessoa.` : ''} />
     </div>
   );
 }
 
 function CutHistory({ items }) {
+  if (!items.length) return <div className="panel"><p className="text-zinc-400">Seus atendimentos concluídos aparecem aqui.</p></div>;
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((h) => (
@@ -107,7 +121,7 @@ function CutHistory({ items }) {
           <div className="p-4">
             <h3 className="font-semibold">{h.service}</h3>
             <p className="text-sm text-zinc-400">{new Date(h.date + 'T00:00').toLocaleDateString('pt-BR')} · {h.barber} · {brl(h.price)}</p>
-            <p className="mt-2 text-sm text-zinc-500">{h.notes}</p>
+            {h.notes && <p className="mt-2 text-sm text-zinc-500">{h.notes}</p>}
           </div>
         </article>
       ))}
@@ -120,17 +134,25 @@ export default function Dashboard() {
   const [tab, setTab] = useState('appointments');
   const [appts, setAppts] = useState([]);
   const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState('loading');
 
-  const load = async () => {
-    const [a, h] = await Promise.all([appointmentApi.list(), appointmentApi.history()]);
-    setAppts(a); setHistory(h); setLoading(false);
-  };
-  useEffect(() => { load(); }, []);
+  const load = useCallback(async () => {
+    try {
+      const [a, h] = await Promise.all([appointmentApi.list(), appointmentApi.history()]);
+      setAppts(a); setHistory(h); setStatus('ready');
+    } catch { setStatus('error'); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10">
       <h1 className="text-3xl font-bold">Olá, {user.name.split(' ')[0]}</h1>
+      {!user.phone && tab !== 'profile' && (
+        <div className="panel mt-4 flex flex-wrap items-center justify-between gap-3 border-gold/40">
+          <p className="flex items-center gap-2 text-sm"><Smartphone className="h-4 w-4 text-gold" />Cadastre seu celular para receber confirmações e lembretes no WhatsApp.</p>
+          <button className="btn-outline !py-2" onClick={() => setTab('profile')}>Cadastrar celular</button>
+        </div>
+      )}
       <div className="mt-6 flex gap-2 overflow-x-auto border-b border-amber-900/30" role="tablist">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
@@ -140,11 +162,12 @@ export default function Dashboard() {
         ))}
       </div>
       <div className="mt-6">
-        {loading ? <p className="text-zinc-500">Carregando...</p> : (
+        {tab === 'profile' ? <Profile /> : (
           <>
-            {tab === 'appointments' && <><ReminderBanner appointments={appts} phone={user.phone} /><Appointments items={appts} reload={load} /></>}
-            {tab === 'history' && <CutHistory items={history} />}
-            {tab === 'profile' && <Profile />}
+            {status === 'loading' && <LoadingBlock />}
+            {status === 'error' && <ErrorBlock message="Não foi possível carregar seus agendamentos." onRetry={() => { setStatus('loading'); load(); }} />}
+            {status === 'ready' && tab === 'appointments' && <><ReminderBanner appointments={appts} phone={user.phone} /><Appointments items={appts} reload={load} /></>}
+            {status === 'ready' && tab === 'history' && <CutHistory items={history} />}
           </>
         )}
       </div>

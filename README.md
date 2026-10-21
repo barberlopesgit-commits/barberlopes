@@ -27,6 +27,17 @@ docker compose exec api npm run barber:link -- amigo@gmail.com rafael 1199999888
 Barbeiros disponíveis: `rafael`, `bruno`, `diego` (edite em `backend/prisma/seed.js`).
 3. Saia e entre de novo: o menu mostra "Painel".
 
+## 3.1 Administrador
+O administrador é um perfil separado (não pode ser também barbeiro). Crie a conta pelo site e promova:
+```
+docker compose exec api npm run admin:create -- dono@gmail.com
+```
+Saia e entre de novo: o menu mostra "Administração" (`/admin`). Para tirar o acesso: `... admin:create -- dono@gmail.com --remove`.
+As rotas `/api/admin/*` são bloqueadas no servidor para quem não é admin, independentemente do que o front mostra.
+
+## 3.2 Dados da barbearia
+Nome, endereço, horário e WhatsApp do site vêm do `backend/.env` (`SHOP_NAME`, `SHOP_ADDRESS`, `OPEN_HOUR`, `CLOSE_HOUR`, `BOOKING_WINDOW_DAYS`, `SHOP_WHATSAPP`) pela rota pública `GET /api/shop`. Serviços e barbeiros vêm do banco. Sem `SHOP_WHATSAPP` o botão flutuante do WhatsApp não aparece.
+
 ## 4. Google Agenda do barbeiro
 No Google Cloud Console (https://console.cloud.google.com):
 1. Crie um projeto e ative a **Google Calendar API**.
@@ -59,6 +70,14 @@ Mensagens enviadas: aviso ao barbeiro (novo agendamento e cancelamento), confirm
 
 ## Segurança já incluída
 Senhas com scrypt; JWT (HS256, expira em 12h) com revogação por `tokenVersion`; validação de todas as entradas com zod; helmet; CORS só para o seu front; limite de requisições (geral, login, cadastro, agendamento, upload); proteção contra IDOR (cada rota filtra pelo dono); upload com verificação do conteúdo real da imagem; tokens do Google criptografados (AES-256-GCM); `state` assinado nos fluxos OAuth; token do login social entregue no fragmento da URL; erros internos nunca vazam detalhes; container roda sem root e o Postgres só aceita conexões da sua máquina.
+
+## Testes e lint
+```
+cd backend && npm test      # Vitest + Supertest contra o banco barbearia_test (criado/zerado sozinho)
+cd backend && npm run lint
+cd frontend && npm run lint && npm run build
+```
+Os testes precisam do Postgres do Docker rodando. Eles usam um banco separado (`barbearia_test`) e se recusam a rodar em banco cujo nome não termine em `_test`. Para outro servidor, defina `TEST_DATABASE_URL`.
 
 ## Banco de dados e migrações
 O schema é versionado em `backend/prisma/migrations` (a `0_init` é a base, idêntica ao banco que existia antes). Ao subir, a API aplica sozinha as migrações pendentes (`prisma migrate deploy`).

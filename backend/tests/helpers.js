@@ -1,0 +1,44 @@
+import { prisma } from '../src/db.js';
+import { hashPassword } from '../src/lib/crypto.js';
+import { signToken } from '../src/lib/jwt.js';
+import { addDays, isClosedDay, nowLocal } from '../src/lib/time.js';
+
+export const PASSWORD = 'senha-forte-123';
+let hash;
+
+export async function resetDb() {
+  await new Promise((r) => setTimeout(r, 50)); // avisos em segundo plano do teste anterior
+  const tables = await prisma.$queryRaw`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  await prisma.service.createMany({ data: [
+    { id: 'cabelo', name: 'Corte de cabelo', priceCents: 5000, duration: 45, sortOrder: 1 },
+    { id: 'barba', name: 'Barba', priceCents: 4000, duration: 30, sortOrder: 2 },
+  ] });
+  await prisma.barber.createMany({ data: [
+    { id: 'rafael', name: 'Rafael', whatsapp: '5511900000001' },
+    { id: 'bruno', name: 'Bruno' },
+  ] });
+}
+
+let seq = 0;
+export async function createUser({ role = 'CLIENT', barberId, phone = '5511988887777' } = {}) {
+  hash ??= await hashPassword(PASSWORD);
+  const user = await prisma.user.create({
+    data: { name: `Pessoa ${++seq}`, email: `pessoa${seq}@teste.com`, phone, passwordHash: hash, role },
+  });
+  if (barberId) await prisma.barber.update({ where: { id: barberId }, data: { userId: user.id } });
+  const token = signToken(user);
+  return { user, token, auth: { Authorization: `Bearer ${token}` } };
+}
+
+// Próximo dia aberto a partir de depois de amanhã (evita depender da hora em que o teste roda).
+export function nextOpenDate(offset = 2) {
+  let d = addDays(nowLocal().date, offset);
+  while (isClosedDay(d)) d = addDays(d, 1);
+  return d;
+}
+export function nextClosedDate() {
+  let d = addDays(nowLocal().date, 1);
+  while (!isClosedDay(d)) d = addDays(d, 1);
+  return d;
+}

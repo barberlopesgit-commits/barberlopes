@@ -3,14 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node --watch --env-file=.env src/server.js",
     "start": "node src/server.js",
     "db:seed": "node prisma/seed.js",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "barber:link": "node scripts/link-barber.js"
+    "barber:link": "node scripts/link-barber.js",
+    "admin:create": "node scripts/create-admin.js",
+    "test": "vitest run",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -24,5 +29,12 @@
     "multer": "^2.0.1",
     "prisma": "^5.22.0",
     "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0",
+    "supertest": "^7.3.1",
+    "vitest": "^3.2.7"
   }
 }

@@ -11,7 +11,8 @@ import { availability, createAppointment, nextAvailable } from '../services/sche
 import { afterCancel, afterCreate } from '../services/events.js';
 
 export const appointmentsRouter = Router();
-appointmentsRouter.use(requireAuth);
+// Montado na raiz de /api: o login é exigido só nos caminhos deste roteador (o resto segue para o 404).
+appointmentsRouter.use(['/appointments', '/history'], requireAuth);
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
 const barberId = z.string().min(1).max(40).default('any');

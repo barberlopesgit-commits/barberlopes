@@ -10,6 +10,7 @@ if (!email || !barberId) { console.error('Uso: npm run barber:link -- <email> <b
 const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
 const barber = await prisma.barber.findUnique({ where: { id: barberId } });
 if (!user) { console.error('Usuário não encontrado. Peça para ele criar a conta no site primeiro.'); process.exit(1); }
+if (user.role === 'ADMIN') { console.error('Esta conta é de administrador. Use outra conta para o barbeiro.'); process.exit(1); }
 if (!barber) { console.error(`Barbeiro "${barberId}" não existe. Opções: rafael, bruno, diego`); process.exit(1); }
 
 const whatsapp = phoneArg ? normalizePhone(phoneArg) : undefined;

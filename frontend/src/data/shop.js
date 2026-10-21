@@ -1,11 +1,13 @@
-// Dados da barbearia. Quando o backend existir, SERVICES e BARBERS podem vir da API.
+// Dados usados SÓ no modo simulado (VITE_USE_MOCK=true). Com o backend, tudo vem de /api/shop, /api/services e /api/barbers.
 export const SHOP = {
   name: 'Barbearia Imperial',
   address: 'Av. Paulista, 1000 - Bela Vista, São Paulo - SP',
   whatsapp: '5511999999999', // DDI + DDD + número
-  hours: 'Seg a Sáb, 9h às 20h',
   openHour: 9,
   closeHour: 20,
+  closedWeekdays: [0],
+  bookingWindowDays: 30,
+  timezone: 'America/Sao_Paulo',
 };
 
 export const SERVICES = [
@@ -17,12 +19,12 @@ export const SERVICES = [
 ];
 
 export const BARBERS = [
-  { id: 'any', name: 'Sem preferência', role: 'Primeiro disponível' },
   { id: 'rafael', name: 'Rafael', role: 'Degradês e cortes clássicos', whatsapp: '5511999990001' },
   { id: 'bruno', name: 'Bruno', role: 'Barba e navalha', whatsapp: '5511999990002' },
   { id: 'diego', name: 'Diego', role: 'Cortes modernos', whatsapp: '5511999990003' },
 ];
 
+// Galeria ainda estática: vira conteúdo administrável na etapa de imagens/conteúdo.
 const u = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=700&q=70`;
 export const GALLERY = [
   { src: u('photo-1503951914875-452162b0f3f1'), alt: 'Corte degradê' },

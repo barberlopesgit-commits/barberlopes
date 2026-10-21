@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { homePath } from '../routes/PrivateRoute';
 
 // Destino do login social: o backend redireciona para /auth/callback#token=...
 export default function AuthCallback() {
@@ -16,9 +17,9 @@ export default function AuthCallback() {
     window.history.replaceState(null, '', window.location.pathname); // tira o token da barra de endereço
     if (!token) { navigate(`/login?error=${encodeURIComponent('Login social cancelado.')}`, { replace: true }); return; }
     completeSocialLogin(token)
-      .then((u) => navigate(u.role === 'barber' ? '/painel' : '/dashboard', { replace: true }))
+      .then((u) => navigate(homePath(u), { replace: true }))
       .catch(() => setError('Não foi possível concluir o login. Tente novamente.'));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- roda uma única vez, ao voltar do provedor
 
   return <p className="p-16 text-center text-zinc-400">{error || 'Entrando...'}</p>;
 }

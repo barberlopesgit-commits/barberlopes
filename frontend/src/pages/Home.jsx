@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import { Scissors, Clock } from 'lucide-react';
-import { SERVICES, GALLERY, SHOP } from '../data/shop';
+import { GALLERY } from '../data/shop';
+import { useShop } from '../context/ShopContext';
+import { brl } from '../services/calendar';
 import MapSection from '../components/MapSection';
-
-const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+import { ErrorBlock, LoadingBlock } from '../components/ui/Spinner';
 
 export default function Home() {
+  const { services, status, reload } = useShop();
   return (
     <>
       <section className="wood relative overflow-hidden">
@@ -21,7 +23,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="galeria" className="mx-auto max-w-6xl px-4 py-16">
+      <section id="galeria" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
         <h2 className="text-3xl font-bold">Trabalhos recentes</h2>
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3">
           {GALLERY.map((g) => (
@@ -32,22 +34,29 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="servicos" className="wood">
+      <section id="servicos" className="wood scroll-mt-24">
         <div className="mx-auto max-w-4xl px-4 py-16">
           <h2 className="text-3xl font-bold">Serviços e preços</h2>
           <p className="mt-2 text-zinc-400">O pagamento é feito na barbearia, depois do atendimento.</p>
-          <ul className="mt-8 divide-y divide-amber-900/30">
-            {SERVICES.map((s) => (
-              <li key={s.id} className="flex items-start justify-between gap-4 py-5">
-                <div>
-                  <h3 className="text-xl font-semibold">{s.name}</h3>
-                  <p className="mt-1 text-zinc-400">{s.description}</p>
-                  <p className="mt-1 flex items-center gap-1 text-sm text-zinc-500"><Clock className="h-3.5 w-3.5" />{s.duration} min</p>
-                </div>
-                <span className="font-serif text-2xl text-gold">{brl(s.price)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-8">
+            {status === 'loading' && <LoadingBlock label="Carregando serviços..." />}
+            {status === 'error' && <ErrorBlock message="Não foi possível carregar os serviços agora." onRetry={reload} />}
+            {status === 'ready' && !services.length && <p className="text-zinc-400">Nenhum serviço disponível no momento.</p>}
+            {status === 'ready' && services.length > 0 && (
+              <ul className="divide-y divide-amber-900/30">
+                {services.map((s) => (
+                  <li key={s.id} className="flex items-start justify-between gap-4 py-5">
+                    <div>
+                      <h3 className="text-xl font-semibold">{s.name}</h3>
+                      {s.description && <p className="mt-1 text-zinc-400">{s.description}</p>}
+                      <p className="mt-1 flex items-center gap-1 text-sm text-zinc-500"><Clock className="h-3.5 w-3.5" />{s.duration} min</p>
+                    </div>
+                    <span className="font-serif text-2xl text-gold">{brl(s.price)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <Link to="/agendar" className="btn-gold mt-6">Agende seu horário</Link>
         </div>
       </section>

@@ -4,6 +4,7 @@ import Footer from "./components/Footer";
 import WhatsAppButton from "./components/WhatsAppButton";
 import PrivateRoute, { RoleRoute } from "./routes/PrivateRoute";
 import BarberPanel from "./pages/BarberPanel";
+import AdminPanel from "./pages/AdminPanel";
 import AuthCallback from "./pages/AuthCallback";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -24,6 +25,9 @@ export default function App() {
             <Route path="/agendar" element={<Booking />} />
             <Route element={<RoleRoute role="barber" />}>
               <Route path="/painel" element={<BarberPanel />} />
+            </Route>
+            <Route element={<RoleRoute role="admin" />}>
+              <Route path="/admin" element={<AdminPanel />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

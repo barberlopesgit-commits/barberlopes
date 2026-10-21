@@ -14,6 +14,7 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().default(0),
   SHOP_NAME: z.string().default('Barbearia Imperial'),
   SHOP_ADDRESS: z.string().default(''),
+  SHOP_WHATSAPP: z.string().regex(/^\d{12,13}$/, 'SHOP_WHATSAPP: só dígitos com DDI, ex.: 5511999999999').optional().or(z.literal('').transform(() => undefined)),
   OPEN_HOUR: z.coerce.number().int().min(0).max(23).default(9),
   CLOSE_HOUR: z.coerce.number().int().min(1).max(24).default(20),
   BOOKING_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(30),

@@ -9,3 +9,6 @@ export const addDays = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUT
 export const weekday = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
 export const longDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 export const slots = () => Array.from({ length: config.CLOSE_HOUR - config.OPEN_HOUR }, (_, i) => `${String(config.OPEN_HOUR + i).padStart(2, '0')}:00`);
+// Dias fechados (0 = domingo). Por enquanto fixo; vira configuração por dia da semana na etapa de horários.
+export const CLOSED_WEEKDAYS = [0];
+export const isClosedDay = (d) => CLOSED_WEEKDAYS.includes(weekday(d));

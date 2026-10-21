@@ -11,6 +11,8 @@ import { socialRouter } from './routes/social.js';
 import { usersRouter, UPLOAD_DIR } from './routes/users.js';
 import { appointmentsRouter } from './routes/appointments.js';
 import { barberRouter } from './routes/barber.js';
+import { adminRouter } from './routes/admin.js';
+import { CLOSED_WEEKDAYS, slots } from './lib/time.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -30,6 +32,14 @@ app.get('/health', async (req, res) => { await prisma.$queryRaw`SELECT 1`; res.j
 const api = express.Router();
 api.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, message: { message: 'Muitas requisições. Aguarde um pouco.' } }));
 
+// Dados públicos da barbearia: o front lê daqui em vez de manter uma cópia fixa no código.
+api.get('/shop', (req, res) => {
+  res.json({
+    name: config.SHOP_NAME, address: config.SHOP_ADDRESS, whatsapp: config.SHOP_WHATSAPP || null,
+    openHour: config.OPEN_HOUR, closeHour: config.CLOSE_HOUR, closedWeekdays: CLOSED_WEEKDAYS,
+    bookingWindowDays: config.BOOKING_WINDOW_DAYS, timezone: config.TZ_SHOP, slots: slots(),
+  });
+});
 api.get('/services', async (req, res) => {
   const list = await prisma.service.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } });
   res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration })));
@@ -42,6 +52,7 @@ api.use('/auth', authRouter);
 api.use('/auth', socialRouter);
 api.use('/users', usersRouter);
 api.use('/barber', barberRouter);
+api.use('/admin', adminRouter);
 api.use('/', appointmentsRouter);
 
 app.use('/api', api);
