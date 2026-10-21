@@ -1,10 +1,41 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Scissors, Clock } from 'lucide-react';
-import { GALLERY } from '../data/shop';
 import { useShop } from '../context/ShopContext';
 import { brl } from '../services/calendar';
+import { galleryApi } from '../services/api';
 import MapSection from '../components/MapSection';
-import { ErrorBlock, LoadingBlock } from '../components/ui/Spinner';
+import { ErrorBlock, LoadingBlock, Skeleton } from '../components/ui/Spinner';
+
+// Fotos vêm do banco (administráveis no painel). Galeria vazia: a seção não aparece.
+function Gallery() {
+  const [items, setItems] = useState([]);
+  const [state, setState] = useState('loading');
+  const load = useCallback(() => {
+    setState('loading');
+    galleryApi.list().then((g) => { setItems(g); setState('ready'); }).catch(() => setState('error'));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  if (state === 'ready' && !items.length) return null;
+  return (
+    <section id="galeria" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
+      <h2 className="text-3xl font-bold">Trabalhos recentes</h2>
+      <div className="mt-8">
+        {state === 'error' && <ErrorBlock message="Não foi possível carregar as fotos agora." onRetry={load} />}
+        {state !== 'error' && (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+            {state === 'loading' && Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="aspect-square h-auto rounded-xl" />)}
+            {items.map((g) => (
+              <div key={g.id} className="wood aspect-square overflow-hidden rounded-xl border border-amber-900/30">
+                <img src={g.thumbUrl} alt={g.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 hover:scale-110" />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export default function Home() {
   const { services, status, reload } = useShop();
@@ -23,16 +54,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="galeria" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
-        <h2 className="text-3xl font-bold">Trabalhos recentes</h2>
-        <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3">
-          {GALLERY.map((g) => (
-            <div key={g.src} className="wood aspect-square overflow-hidden rounded-xl border border-amber-900/30">
-              <img src={g.src} alt={g.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 hover:scale-110" />
-            </div>
-          ))}
-        </div>
-      </section>
+      <Gallery />
 
       <section id="servicos" className="wood scroll-mt-24">
         <div className="mx-auto max-w-4xl px-4 py-16">

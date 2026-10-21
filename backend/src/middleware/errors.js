@@ -9,7 +9,7 @@ export function errorHandler(err, req, res, next) {
     const i = err.issues[0];
     return res.status(400).json({ message: `Dados inválidos${i?.path?.length ? ` (${i.path.join('.')})` : ''}: ${i?.message}` });
   }
-  if (err?.name === 'MulterError') return res.status(400).json({ message: err.code === 'LIMIT_FILE_SIZE' ? 'Imagem muito grande (máx. 2 MB).' : 'Upload inválido.' });
+  if (err?.name === 'MulterError') return res.status(400).json({ message: err.code === 'LIMIT_FILE_SIZE' ? 'Imagem muito grande para este envio.' : 'Upload inválido.' });
   if (err?.type === 'entity.too.large') return res.status(413).json({ message: 'Requisição grande demais.' });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ message: 'JSON inválido.' });
   console.error(err); // detalhes só no log do servidor

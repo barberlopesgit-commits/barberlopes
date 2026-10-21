@@ -32,11 +32,16 @@ const schema = z.object({
   EMAIL_PROVIDER: z.enum(['console', 'resend', 'memory']).default('console'),
   RESEND_API_KEY: opt,
   EMAIL_FROM: opt, // ex.: "Barbearia Imperial <nao-responda@seudominio.com.br>" (domínio verificado no Resend)
+  // Imagens administráveis (galeria, cardápio, loja, eventos). memory: só para os testes automatizados.
+  MEDIA_PROVIDER: z.enum(['cloudinary', 'memory']).default('cloudinary'),
+  CLOUDINARY_CLOUD_NAME: opt, CLOUDINARY_API_KEY: opt, CLOUDINARY_API_SECRET: opt,
+  CLOUDINARY_FOLDER: z.string().regex(/^[\w-]+$/, 'CLOUDINARY_FOLDER: só letras, números, - e _').default('barbearia'),
   REMINDERS_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
 });
 
 const parsed = schema
   .refine((c) => c.EMAIL_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['EMAIL_PROVIDER'], message: 'memory só pode ser usado nos testes' })
+  .refine((c) => c.MEDIA_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['MEDIA_PROVIDER'], message: 'memory só pode ser usado nos testes' })
   .refine((c) => c.EMAIL_PROVIDER !== 'resend' || (c.RESEND_API_KEY && c.EMAIL_FROM), { path: ['EMAIL_PROVIDER'], message: 'resend exige RESEND_API_KEY e EMAIL_FROM' })
   .safeParse(process.env);
 if (!parsed.success) {

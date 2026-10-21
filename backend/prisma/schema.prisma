@@ -182,3 +182,36 @@ model Notification {
 
   @@index([barberId, createdAt])
 }
+
+// Imagem guardada no provedor de armazenamento (Cloudinary). No banco só os metadados, nunca o arquivo.
+// Uma imagem só é apagada quando nenhum registro a usa (FK com Restrict + rotina de órfãos).
+model MediaAsset {
+  id          String   @id @default(cuid())
+  publicId    String   @unique // identificador no Cloudinary (único por upload: trocar a foto gera outro)
+  url         String // secure_url, já com a versão
+  width       Int
+  height      Int
+  bytes       Int
+  format      String
+  purpose     String // gallery, menu, product, event...
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  galleryItems GalleryItem[]
+
+  @@index([createdAt])
+}
+
+// Galeria "Trabalhos recentes" da página inicial, administrável.
+model GalleryItem {
+  id        String     @id @default(cuid())
+  assetId   String
+  asset     MediaAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  alt       String // texto alternativo (acessibilidade)
+  sortOrder Int        @default(0)
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([active, sortOrder])
+}

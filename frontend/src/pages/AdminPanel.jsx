@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, CalendarClock, Users, Scissors, CheckCircle2, Wallet, LayoutDashboard, Clock } from 'lucide-react';
+import { CalendarDays, CalendarClock, Users, Scissors, CheckCircle2, Wallet, LayoutDashboard, Clock, Images } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { adminApi } from '../services/api';
 import { brl } from '../services/calendar';
 import { ErrorBlock, Skeleton } from '../components/ui/Spinner';
 import ScheduleSettings from '../components/admin/ScheduleSettings';
+import GalleryManager from '../components/admin/GalleryManager';
 
 const TABS = [
   { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
   { id: 'schedule', label: 'Horários', icon: Clock },
+  { id: 'gallery', label: 'Galeria', icon: Images },
 ];
 
 const Stat = ({ icon: Icon, label, value, hint }) => (
@@ -53,6 +55,7 @@ export default function AdminPanel() {
 
       {/* Abas já abertas ficam montadas (só escondidas) para não perder rascunhos ao alternar. */}
       <div className="mt-6" hidden={tab !== 'schedule'}>{visited.schedule && <ScheduleSettings />}</div>
+      <div className="mt-6" hidden={tab !== 'gallery'}>{visited.gallery && <GalleryManager />}</div>
       {tab === 'overview' && <>
       {status === 'loading' && (
         <div role="status" className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><span className="sr-only">Carregando indicadores...</span>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div>

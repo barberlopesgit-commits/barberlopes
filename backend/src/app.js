@@ -13,6 +13,8 @@ import { appointmentsRouter } from './routes/appointments.js';
 import { barberRouter } from './routes/barber.js';
 import { adminRouter } from './routes/admin.js';
 import { passwordRouter } from './routes/password.js';
+import { mediaRouter } from './routes/media.js';
+import { serializeAsset } from './services/media.js';
 import { publicSchedule } from './services/hours.js';
 
 export const app = express();
@@ -43,6 +45,12 @@ api.get('/shop', async (req, res) => {
     week, exceptions,
   });
 });
+// Galeria pública: só fotos ativas, na ordem definida pelo admin. Lida a cada visita (sem republicar o site).
+api.get('/gallery', async (req, res) => {
+  const items = await prisma.galleryItem.findMany({ where: { active: true }, include: { asset: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
+  // id do item (não o da imagem) vem por último para não ser sobrescrito
+  res.set('Cache-Control', 'no-cache').json(items.map((g) => ({ ...serializeAsset(g.asset), id: g.id, alt: g.alt })));
+});
 api.get('/services', async (req, res) => {
   const list = await prisma.service.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } });
   res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration })));
@@ -57,6 +65,7 @@ api.use('/auth', socialRouter);
 api.use('/users', usersRouter);
 api.use('/barber', barberRouter);
 api.use('/admin', adminRouter);
+api.use('/admin', mediaRouter);
 api.use('/', appointmentsRouter);
 
 app.use('/api', api);

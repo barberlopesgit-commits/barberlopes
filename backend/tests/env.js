@@ -24,6 +24,7 @@ export function applyTestEnv() {
     SHOP_NAME: 'Barbearia Teste', SHOP_ADDRESS: 'Rua Teste, 1', SHOP_WHATSAPP: '5511999999999',
     OPEN_HOUR: '9', CLOSE_HOUR: '20', BOOKING_WINDOW_DAYS: '30', TZ_SHOP: 'America/Sao_Paulo',
     WHATSAPP_PROVIDER: 'console', REMINDERS_ENABLED: 'false', EMAIL_PROVIDER: 'memory', RESEND_API_KEY: '', EMAIL_FROM: '',
+    MEDIA_PROVIDER: 'memory', CLOUDINARY_CLOUD_NAME: '', CLOUDINARY_API_KEY: '', CLOUDINARY_API_SECRET: '',
     // Vazios de propósito: impedem que as chaves reais do backend/.env sejam usadas nos testes.
     GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '',
     FACEBOOK_CLIENT_ID: '', FACEBOOK_CLIENT_SECRET: '',

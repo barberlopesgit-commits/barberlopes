@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { SHOP, SERVICES, BARBERS } from '../data/shop';
+import { SHOP, SERVICES, BARBERS, GALLERY } from '../data/shop';
 import { toISODate, formatDateBR } from './calendar';
 
 export const TOKEN_KEY = 'barber_token';
@@ -214,6 +214,35 @@ export const barberApi = {
     if (USE_MOCK) { localStorage.removeItem(gkey(me())); return delay({}); }
     return (await http.delete('/barber/google')).data;
   },
+};
+
+/* ---------- Galeria pública ---------- */
+export const galleryApi = {
+  async list() {
+    if (USE_MOCK) return delay(GALLERY.map((g, i) => ({ id: `g${i}`, alt: g.alt, url: g.src, thumbUrl: g.src })));
+    return (await http.get('/gallery')).data; // -> [{ id, alt, url, thumbUrl, width, height }]
+  },
+};
+
+/* ---------- Imagens e galeria (admin) ---------- */
+const noMock = () => { throw new Error('Envio de imagens não está disponível no modo simulado.'); };
+export const MAX_IMAGE_MB = 5; // mesmo limite do backend
+export const mediaApi = {
+  // onProgress(0..100) durante o envio. Devolve { id, url, thumbUrl, width, height }.
+  async upload(file, purpose, onProgress) {
+    if (USE_MOCK) noMock();
+    const form = new FormData(); form.append('purpose', purpose); form.append('image', file);
+    return (await http.post('/admin/media', form, { timeout: 120000, onUploadProgress: (e) => e.total && onProgress?.(Math.round((e.loaded / e.total) * 100)) })).data;
+  },
+  // Só apaga se nenhum item usa a imagem (o backend confere).
+  async remove(id) { if (USE_MOCK) noMock(); return (await http.delete(`/admin/media/${id}`)).data; },
+};
+export const adminGalleryApi = {
+  async list() { if (USE_MOCK) noMock(); return (await http.get('/admin/gallery')).data; },
+  async create(data) { if (USE_MOCK) noMock(); return (await http.post('/admin/gallery', data)).data; },
+  async update(id, data) { if (USE_MOCK) noMock(); return (await http.patch(`/admin/gallery/${id}`, data)).data; },
+  async remove(id) { if (USE_MOCK) noMock(); return (await http.delete(`/admin/gallery/${id}`)).data; },
+  async reorder(ids) { if (USE_MOCK) noMock(); return (await http.put('/admin/gallery/order', { ids })).data; },
 };
 
 /* ---------- Administração ---------- */

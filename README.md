@@ -62,6 +62,14 @@ Fluxo: "Esqueci minha senha" no login → e-mail → código de 6 números (vale
 
 Segurança: o código é gerado com `crypto.randomInt`, guardado só como HMAC (chave do servidor, amarrado à conta), nunca aparece em log/resposta; resposta igual exista ou não o e-mail; 1 código por minuto e 5 por hora por conta, além de limite por IP; o código vira um token de 10 min que só troca a senha daquele pedido.
 
+## 5.2 Imagens na nuvem (Cloudinary)
+Usado na galeria "Trabalhos recentes" (*Administração > Galeria*) e, depois, em cardápio, loja e eventos.
+1. Crie a conta gratuita em https://cloudinary.com.
+2. No painel, abra **API Keys** e copie *Cloud name*, *API Key* e *API Secret* para `backend/.env` (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`). O secret fica só no backend.
+3. `docker compose up -d --force-recreate api`.
+
+Como funciona: o admin envia a imagem para a API (JPG/PNG/WEBP até 5 MB, conteúdo real conferido), que repassa ao Cloudinary com upload assinado. O banco guarda só os metadados (`MediaAsset`: URL, public_id, dimensões). Cada upload tem um public_id novo, então trocar uma foto muda a URL e o site nunca mostra a imagem antiga em cache; a antiga é apagada do Cloudinary (com invalidação da CDN) quando nenhum item a usa mais. Imagem enviada e não usada (formulário abandonado ou erro ao salvar) é removida por uma rotina a cada hora, depois de 1h. Sem as variáveis, o envio responde "armazenamento não configurado" e o resto do sistema funciona normalmente.
+
 ## 6. WhatsApp (avisos simples)
 `WHATSAPP_PROVIDER` em `backend/.env`:
 - `console` (padrão): só escreve a mensagem no log (`docker compose logs -f api`). Ótimo para testar.
