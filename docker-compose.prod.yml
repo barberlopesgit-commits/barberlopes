@@ -1,0 +1,58 @@
+# Produção (servidor/VPS). Uso: docker compose -f docker-compose.prod.yml up -d --build
+# Passo a passo completo em PRODUCAO.md. Precisa no .env da raiz: DB_PASSWORD, DOMAIN e ACME_EMAIL.
+# Diferenças do docker-compose.yml (desenvolvimento): o banco e a API não ficam expostos para fora;
+# só o Caddy (portas 80/443) recebe acessos, com HTTPS automático.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: barbearia
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Defina DB_PASSWORD no .env da raiz}"
+      POSTGRES_DB: barbearia
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U barbearia"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        format: raw # valores literais (as chaves do Asaas começam com $). Sem aspas no backend/.env.
+    environment:
+      DATABASE_URL: postgresql://barbearia:${DB_PASSWORD}@db:5432/barbearia?schema=public
+      NODE_ENV: production
+      TRUST_PROXY: 1 # o Caddy está na frente: o limite por IP usa o IP real do cliente
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      DOMAIN: "${DOMAIN:?Defina DOMAIN no .env da raiz (ex.: barbeariaimperial.com.br)}"
+      ACME_EMAIL: "${ACME_EMAIL:?Defina ACME_EMAIL no .env da raiz (avisos do certificado HTTPS)}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

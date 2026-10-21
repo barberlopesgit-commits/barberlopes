@@ -39,7 +39,9 @@ app.use('/uploads', (req, res, next) => { res.set('Cross-Origin-Resource-Policy'
 app.get('/health', async (req, res) => { await prisma.$queryRaw`SELECT 1`; res.json({ ok: true }); });
 
 const api = express.Router();
-api.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, message: { message: 'Muitas requisições. Aguarde um pouco.' } }));
+// Limite geral folgado: uma página do site faz ~8 chamadas e o Wi-Fi da barbearia junta vários clientes num IP só.
+// Login, cadastro, agendamento, pagamento e upload têm limites próprios bem mais rígidos.
+api.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 1500, standardHeaders: true, legacyHeaders: false, message: { message: 'Muitas requisições. Aguarde um pouco.' } }));
 
 // Dados públicos da barbearia: o front lê daqui em vez de manter uma cópia fixa no código.
 // Horário por dia da semana e exceções vêm do banco (editáveis no painel do admin).

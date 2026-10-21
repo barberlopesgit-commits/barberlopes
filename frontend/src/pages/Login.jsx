@@ -62,14 +62,14 @@ export default function Login() {
           <div><label className="label" htmlFor="email">E-mail</label><input id="email" type="email" required className="input" value={form.email} onChange={set('email')} /></div>
           <div>
             <div className="flex items-center justify-between"><label className="label" htmlFor="password">Senha</label>
-              {mode === 'login' && <Link to="/recuperar-senha" state={{ email: form.email }} className="mb-1 text-sm text-zinc-400 hover:text-gold">Esqueci minha senha</Link>}</div>
+              {mode === 'login' && <Link to="/recuperar-senha" state={{ email: form.email }} className="mb-1 py-1 text-sm text-zinc-400 hover:text-gold">Esqueci minha senha</Link>}</div>
             <input id="password" type="password" required minLength={8} className="input" value={form.password} onChange={set('password')} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
           </div>
           {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
           <button className="btn-gold w-full" disabled={loading}>{loading ? <><Spinner />Aguarde...</> : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
         </form>
 
-        <button className="mt-5 w-full text-center text-sm text-zinc-400 transition-colors hover:text-gold" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>
+        <button className="mt-4 w-full py-1 text-center text-sm text-zinc-400 transition-colors hover:text-gold" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>
           {mode === 'login' ? 'Ainda não tem conta? Cadastre-se' : 'Já tem conta? Entrar'}
         </button>
         <p className="mt-4 text-center text-xs text-zinc-600">A senha precisa ter 8 ou mais caracteres.</p>

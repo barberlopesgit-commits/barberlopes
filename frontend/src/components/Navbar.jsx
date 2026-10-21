@@ -67,7 +67,7 @@ export default function Navbar() {
           <button className="btn-gold !py-2" onClick={() => navigate('/agendar')}>Agende seu horário</button>
           {cartLink}
           {isAuthenticated ? (
-            <button onClick={logout} aria-label="Sair" title={`Sair (${user?.name})`} className="text-zinc-400 transition-colors hover:text-gold"><LogOut className="h-5 w-5" /></button>
+            <button onClick={logout} aria-label="Sair" title={`Sair (${user?.name})`} className="-m-2 rounded-md p-2 text-zinc-400 transition-colors hover:text-gold"><LogOut className="h-5 w-5" /></button>
           ) : (
             <NavLink to="/login" className={link}>Entrar</NavLink>
           )}

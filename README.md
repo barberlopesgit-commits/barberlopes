@@ -1,5 +1,7 @@
 # Barbearia - Fullstack (React + Node + Prisma + PostgreSQL + Docker)
 
+> Este README cobre o ambiente de desenvolvimento. Para publicar na internet, siga o **[PRODUCAO.md](PRODUCAO.md)**.
+
 ## 1. Subir o backend
 Pré-requisitos: Docker Desktop e Node.js 20+.
 
@@ -129,7 +131,7 @@ No site: `/vip` (planos e adesão) e `/minha-assinatura` (também na aba "Plano 
 - `zapi`: Z-API (https://z-api.io). Conecte o seu WhatsApp por QR Code e preencha `ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN`. O número é o seu, como combinamos. Serviço pago após o teste e não oficial.
 - `cloud`: API oficial da Meta. Preencha `WA_CLOUD_TOKEN` e `WA_CLOUD_PHONE_ID`. Texto livre só funciona para números de teste ou dentro da janela de 24h; para o resto a Meta exige template aprovado.
 
-Mensagens enviadas: aviso ao barbeiro (novo agendamento e cancelamento), confirmação e cancelamento ao cliente, e lembrete até 2h antes do horário.
+Mensagens enviadas: aviso ao barbeiro (novo agendamento e cancelamento), confirmação e cancelamento ao cliente, lembrete até 2h antes do horário, pedido da loja pago e pronto para retirar, e situação da assinatura VIP. Custos e qual provedor escolher: [PRODUCAO.md, seção 6](PRODUCAO.md#6-whatsapp-avisos-automáticos-pago-pelo-dono).
 
 ## Regras de agendamento
 - **Horário de funcionamento** por dia da semana, com intervalo (almoço) opcional, e **exceções** por data (feriado fechado ou horário especial). O admin edita em *Administração > Horários*. `OPEN_HOUR`/`CLOSE_HOUR` só preenchem o horário inicial (seg a sáb) no primeiro start.
@@ -171,4 +173,23 @@ Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbear
 - Sem verificação de e-mail no cadastro (o e-mail é marcado como verificado quando a pessoa recupera a senha ou entra com Google/GitHub).
 - Loja: só retirada na barbearia (sem cálculo de frete/entrega).
 - Token fica no localStorage do front (em produção, o ideal é cookie httpOnly + HTTPS).
-- Para publicar: HTTPS obrigatório, `TRUST_PROXY` correto e URLs reais em `FRONTEND_URL` e `API_PUBLIC_URL`.
+- WhatsApp pela API oficial da Meta (`cloud`) ainda sem modelos de mensagem aprovados: use Z-API (ver PRODUCAO.md).
+- Débito automático no cartão para o VIP não foi ativado (o cliente paga cada mensalidade por Pix ou cartão na fatura do Asaas).
+
+## Colocar no ar
+Passo a passo completo, com o que pedir ao dono em cada serviço (Asaas, WhatsApp, domínio, servidor, e-mail): **[PRODUCAO.md](PRODUCAO.md)**. Em produção usa-se `docker-compose.prod.yml` (Caddy com HTTPS automático na frente, site e API no mesmo domínio, banco sem porta aberta).
+
+## Critérios de aceitação (conferência final, 21/10/2026)
+| # | Critério | Situação |
+|---|---|---|
+| 1 | Admin gerencia produtos, preços, imagens e eventos | Feito. Imagens validadas no Cloudinary real (envio, troca, exclusão). |
+| 2 | Alterações persistem e aparecem no site sem novo deploy | Feito (conteúdo vem da API; o painel recarrega o site na hora). |
+| 3 | Horários com minutos e vários serviços, respeitando a disponibilidade | Feito. Garantido também no banco (`EXCLUDE`), com testes de concorrência. |
+| 4 | Recuperação de senha por código de e-mail, ponta a ponta | Fluxo completo feito e coberto por testes automatizados. A chave do Resend é válida e o sistema chega até ele, mas **a entrega real ainda não foi confirmada**: sem domínio verificado, o Resend só entrega no e-mail de quem criou a conta Resend (recusou um endereço de teste com 403, como esperado). Falta verificar o domínio (PRODUCAO.md, seção 5). |
+| 5 | Financeiro com cálculos consistentes sobre os registros reais | Feito. Testes + conferência com os dados de teste. |
+| 6 | VIP e loja respeitam pagamento, segurança e persistência | Feito e validado no **Asaas sandbox** (Pix com QR/copia e cola, webhook, expiração, assinatura). Na conta de produção do dono ainda não foi testado (PRODUCAO.md, seção 4.5). |
+| 7 | Painel com os módulos integrados e permissões | Feito. Permissões checadas no servidor e cobertas por testes. |
+| 8 | Fluxos existentes continuam funcionando | Suíte completa passando + testes no navegador a cada etapa. |
+| 9 | Testes e verificações executados e documentados | `npm test` (back-end), lint (back e front), build do front, auditoria de acessibilidade/celular em 48 telas, teste com a API fora do ar e teste local do `docker-compose.prod.yml`. |
+
+Ainda **não validado** (depende de contas e dados do dono): Asaas em produção, WhatsApp real (Z-API), e-mail com domínio próprio, login social e Google Agenda com o domínio definitivo.

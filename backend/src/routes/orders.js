@@ -9,6 +9,7 @@ import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { MAX_QTY_PER_LINE } from '../services/catalog.js';
 import { paymentsConfigured, provider } from '../services/paymentProvider.js';
+import { notify } from '../services/notify.js';
 import { cancelUnpaid, checkout, MIN_CHARGE_CENTS, orderInclude, receiveWebhook, serializeOrder, syncPayment } from '../services/orders.js';
 
 // /api/store/... (cliente logado), /api/admin/orders (admin) e /api/webhooks/asaas (provedor).
@@ -102,6 +103,11 @@ adminOrdersRouter.patch('/orders/:id/status', validate(z.object({ status: z.enum
   else {
     const r = await prisma.order.updateMany({ where: { id: o.id, status: o.status }, data: { status: to, ...(to === 'DELIVERED' && { closedAt: new Date() }) } });
     if (!r.count) throw new HttpError(409, 'O pedido mudou agora há pouco. Atualize a lista.');
+    // Cumpre o "avisaremos quando estiver pronto" da mensagem de pagamento confirmado.
+    if (to === 'READY_FOR_PICKUP') {
+      notify({ userId: o.userId, phone: o.user?.phone, message: `Seu pedido #${o.number} está pronto para retirar na ${config.SHOP_NAME}${config.SHOP_ADDRESS ? ` (${config.SHOP_ADDRESS})` : ''}.` })
+        .catch((e) => console.error('[orders] aviso', e.message));
+    }
   }
   res.json(serializeOrder(await prisma.order.findUnique({ where: { id: o.id }, include: orderInclude }), { admin: true }));
 });
