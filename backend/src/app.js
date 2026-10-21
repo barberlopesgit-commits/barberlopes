@@ -19,6 +19,7 @@ import { adminStoreRouter, storeRouter } from './routes/store.js';
 import { adminOrdersRouter, customerOrdersRouter, webhookRouter } from './routes/orders.js';
 import { adminVipRouter, vipRouter } from './routes/vip.js';
 import { adminFinanceRouter, barberFinanceRouter } from './routes/finance.js';
+import { adminManageRouter } from './routes/adminManage.js';
 import { serializeAsset } from './services/media.js';
 import { publicSchedule } from './services/hours.js';
 
@@ -82,6 +83,7 @@ api.use('/admin', adminStoreRouter);
 api.use('/admin', adminOrdersRouter);
 api.use('/admin', adminVipRouter);
 api.use('/admin', adminFinanceRouter);
+api.use('/admin', adminManageRouter);
 api.use('/', appointmentsRouter);
 
 app.use('/api', api);

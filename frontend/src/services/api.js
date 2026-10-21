@@ -353,6 +353,26 @@ export const adminFinanceApi = {
   async payouts() { return (await http.get('/admin/finance/payouts')).data; },
 };
 
+/* ---------- Cadastros do admin ---------- */
+export const adminManageApi = {
+  async services() { if (USE_MOCK) noMock(); return (await http.get('/admin/services')).data; },
+  async createService(data) { return (await http.post('/admin/services', data)).data; },
+  async updateService(id, data) { return (await http.patch(`/admin/services/${id}`, data)).data; },
+  async orderServices(ids) { return (await http.put('/admin/services/order', { ids })).data; },
+  async barbers() { if (USE_MOCK) noMock(); return (await http.get('/admin/barbers')).data; },
+  async createBarber(data) { return (await http.post('/admin/barbers', data)).data; },
+  async updateBarber(id, data) { return (await http.patch(`/admin/barbers/${id}`, data)).data; },
+  async linkAccount(id, email) { return (await http.put(`/admin/barbers/${id}/account`, { email })).data; },
+  async unlinkAccount(id) { return (await http.delete(`/admin/barbers/${id}/account`)).data; },
+  async clients(params) { if (USE_MOCK) noMock(); return (await http.get('/admin/clients', { params })).data; },
+  async client(id) { return (await http.get(`/admin/clients/${id}`)).data; },
+  async appointments(params) { if (USE_MOCK) noMock(); return (await http.get('/admin/appointments', { params })).data; },
+  async cancelAppointment(id) { return (await http.patch(`/admin/appointments/${id}/cancel`)).data; },
+  async admins() { if (USE_MOCK) noMock(); return (await http.get('/admin/team/admins')).data; },
+  async addAdmin(email) { return (await http.post('/admin/team/admins', { email })).data; },
+  async removeAdmin(userId) { return (await http.delete(`/admin/team/admins/${userId}`)).data; },
+};
+
 /* ---------- Administração ---------- */
 export const adminApi = {
   async overview() {

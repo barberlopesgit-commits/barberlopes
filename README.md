@@ -20,23 +20,24 @@ Abra http://localhost:5173. O front já está com `VITE_USE_MOCK=false` (usa o b
 
 ## 3. Virar barbeiro (você ou seu amigo)
 1. Crie a conta pelo site (e-mail e senha, ou login social).
-2. Vincule a conta a um barbeiro e informe o WhatsApp que recebe os avisos:
+2. Em *Administração > Equipe*, cadastre o barbeiro (nome, especialidade, WhatsApp que recebe os avisos) e use **Ligar conta** com o e-mail da conta. Pelo terminal também funciona:
 ```
 docker compose exec api npm run barber:link -- amigo@gmail.com rafael 11999998888
 ```
-Barbeiros disponíveis: `rafael`, `bruno`, `diego` (edite em `backend/prisma/seed.js`).
-3. Saia e entre de novo: o menu mostra "Painel".
+3. Saia e entre de novo: o menu mostra "Painel". **Desligar conta** tira o acesso na hora (a sessão aberta é encerrada); o cadastro e o histórico do barbeiro continuam. Barbeiro com agendamentos futuros não pode ser desativado antes de cancelar ou remarcar.
 
 ## 3.1 Administrador
 O administrador é um perfil separado (não pode ser também barbeiro). Crie a conta pelo site e promova:
 ```
 docker compose exec api npm run admin:create -- dono@gmail.com
 ```
-Saia e entre de novo: o menu mostra "Administração" (`/admin`). Para tirar o acesso: `... admin:create -- dono@gmail.com --remove`.
+Saia e entre de novo: o menu mostra "Administração" (`/admin`). Para tirar o acesso: `... admin:create -- dono@gmail.com --remove`. Depois do primeiro, outros administradores são adicionados e removidos em *Administração > Permissões* (ninguém tira o próprio acesso).
 As rotas `/api/admin/*` são bloqueadas no servidor para quem não é admin, independentemente do que o front mostra.
 
 ## 3.2 Dados da barbearia
-Nome, endereço, horário e WhatsApp do site vêm do `backend/.env` (`SHOP_NAME`, `SHOP_ADDRESS`, `OPEN_HOUR`, `CLOSE_HOUR`, `BOOKING_WINDOW_DAYS`, `SHOP_WHATSAPP`) pela rota pública `GET /api/shop`. Serviços e barbeiros vêm do banco. Sem `SHOP_WHATSAPP` o botão flutuante do WhatsApp não aparece.
+Nome, endereço, horário e WhatsApp do site vêm do `backend/.env` (`SHOP_NAME`, `SHOP_ADDRESS`, `OPEN_HOUR`, `CLOSE_HOUR`, `BOOKING_WINDOW_DAYS`, `SHOP_WHATSAPP`) pela rota pública `GET /api/shop`. Serviços e barbeiros vêm do banco e são editados no painel (*Serviços*: preço, duração em múltiplos de 5 min, ordem, disponível ou não; *Equipe*). Serviços não são excluídos, só desativados, porque fazem parte do histórico. Mudar preço ou duração vale para os próximos agendamentos.
+
+O painel é dividido em **Operação** (visão geral com a lista "Precisa de atenção", agenda geral de todos os barbeiros com cancelamento, clientes com histórico), **Vendas** (pedidos, loja, VIP), **Conteúdo** (cardápio, eventos, galeria) e **Gestão** (financeiro, equipe, serviços, horários, permissões). Sem `SHOP_WHATSAPP` o botão flutuante do WhatsApp não aparece.
 
 ## 4. Google Agenda do barbeiro
 No Google Cloud Console (https://console.cloud.google.com):

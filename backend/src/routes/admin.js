@@ -8,14 +8,41 @@ import { HttpError } from '../lib/errors.js';
 import { addDays, nowLocal, TIME_RE, toMin, weekday } from '../lib/time.js';
 import { serviceNames } from '../lib/serialize.js';
 import { exceptionToApi, fitsDay, getDay, getWeek, weekToApi } from '../services/hours.js';
+import { summary } from '../services/finance.js';
+import { LOW_STOCK } from '../services/catalog.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
 
-// Visão geral com números reais do banco. Os módulos novos (loja, VIP, financeiro) entram aqui conforme forem criados.
+// Visão geral com números reais de todos os módulos + o que precisa de atenção agora.
 adminRouter.get('/overview', async (req, res) => {
   const now = nowLocal();
   const monthStart = `${now.date.slice(0, 7)}-01`;
+  const [finance, ordersByStatus, lowStock, outOfStock, subsByStatus, nextEvents, pendingCommissions, overdueExpenses, receivableOld] = await Promise.all([
+    summary({ from: monthStart, to: now.date }),
+    prisma.order.groupBy({ by: ['status'], _count: true }),
+    prisma.productVariant.count({ where: { active: true, stock: { gt: 0, lte: LOW_STOCK }, product: { status: 'ACTIVE' } } }),
+    prisma.productVariant.count({ where: { active: true, stock: 0, product: { status: 'ACTIVE' } } }),
+    prisma.subscription.groupBy({ by: ['status'], _count: true }),
+    prisma.event.findMany({ where: { status: 'PUBLISHED', date: { gte: now.date } }, orderBy: [{ date: 'asc' }, { startTime: 'asc' }], take: 3, select: { id: true, title: true, date: true, startTime: true } }),
+    prisma.commission.aggregate({ where: { status: 'PENDING' }, _sum: { commissionCents: true }, _count: true }),
+    prisma.financialEntry.aggregate({ where: { type: 'EXPENSE', status: 'PENDING', dueDate: { lt: now.date } }, _sum: { amountCents: true }, _count: true }),
+    prisma.financialEntry.aggregate({ where: { type: 'INCOME', status: 'PENDING', activity: 'BARBERSHOP', date: { lt: addDays(now.date, -1) } }, _sum: { amountCents: true }, _count: true }),
+  ]);
+  const count = (rows, s) => rows.find((r) => r.status === s)?._count ?? 0;
+  const orders = { toSeparate: count(ordersByStatus, 'PAID'), readyForPickup: count(ordersByStatus, 'READY_FOR_PICKUP'), awaitingPayment: count(ordersByStatus, 'PENDING_PAYMENT'), review: count(ordersByStatus, 'PAYMENT_REVIEW') };
+  const vip = { active: count(subsByStatus, 'ACTIVE'), pending: count(subsByStatus, 'PENDING'), overdue: count(subsByStatus, 'OVERDUE') };
+  // Pendências em ordem de gravidade. "area" diz para qual aba do painel levar.
+  const attention = [
+    orders.review && { level: 'critical', area: 'orders', text: `${orders.review} pedido(s) em revisão de pagamento (conferir/estornar no Asaas).` },
+    overdueExpenses._count && { level: 'serious', area: 'finance', text: `${overdueExpenses._count} despesa(s) vencida(s) a pagar: ${(overdueExpenses._sum.amountCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` },
+    orders.toSeparate && { level: 'warning', area: 'orders', text: `${orders.toSeparate} pedido(s) pago(s) para separar.` },
+    vip.overdue && { level: 'warning', area: 'vip', text: `${vip.overdue} assinatura(s) VIP em atraso.` },
+    outOfStock && { level: 'warning', area: 'store', text: `${outOfStock} variação(ões) de produto esgotada(s).` },
+    receivableOld._count && { level: 'warning', area: 'finance', text: `${receivableOld._count} atendimento(s) concluído(s) sem recebimento confirmado no caixa.` },
+    lowStock && { level: 'info', area: 'store', text: `${lowStock} variação(ões) com estoque baixo (até ${LOW_STOCK}).` },
+    pendingCommissions._count && { level: 'info', area: 'finance', text: `${pendingCommissions._count} comissão(ões) pendente(s): ${(pendingCommissions._sum.commissionCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` },
+  ].filter(Boolean);
   const [clients, barbers, today, upcoming, byStatus, revenue] = await Promise.all([
     prisma.user.count({ where: { role: 'CLIENT' } }),
     prisma.barber.count({ where: { active: true } }),
@@ -33,6 +60,8 @@ adminRouter.get('/overview', async (req, res) => {
     },
     completedServicesMonth: (revenue._sum.priceCents ?? 0) / 100,
     period: { from: monthStart, to: now.date },
+    finance: finance.totals, byActivity: finance.byActivity,
+    orders, vip, stock: { low: lowStock, out: outOfStock }, nextEvents, attention,
   });
 });
 
