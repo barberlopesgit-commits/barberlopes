@@ -15,6 +15,7 @@ import { adminRouter } from './routes/admin.js';
 import { passwordRouter } from './routes/password.js';
 import { mediaRouter } from './routes/media.js';
 import { adminContentRouter, publicContentRouter } from './routes/content.js';
+import { adminStoreRouter, storeRouter } from './routes/store.js';
 import { serializeAsset } from './services/media.js';
 import { publicSchedule } from './services/hours.js';
 
@@ -61,6 +62,7 @@ api.get('/barbers', async (req, res) => {
   res.json(list.map((b) => ({ id: b.id, name: b.name, role: b.specialty })));
 });
 api.use('/', publicContentRouter); // GET /api/menu e /api/events
+api.use('/store', storeRouter); // loja: catálogo e carrinho
 api.use('/auth/password', passwordRouter);
 api.use('/auth', authRouter);
 api.use('/auth', socialRouter);
@@ -69,6 +71,7 @@ api.use('/barber', barberRouter);
 api.use('/admin', adminRouter);
 api.use('/admin', mediaRouter);
 api.use('/admin', adminContentRouter);
+api.use('/admin', adminStoreRouter);
 api.use('/', appointmentsRouter);
 
 app.use('/api', api);

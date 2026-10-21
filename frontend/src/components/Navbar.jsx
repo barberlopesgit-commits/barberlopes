@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Scissors, Menu, X, LogOut } from 'lucide-react';
+import { Scissors, Menu, X, LogOut, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { useContent } from '../context/ContentContext';
+import { useCart } from '../context/CartContext';
 import { homeLabel, homePath } from '../routes/PrivateRoute';
 import { Skeleton } from './ui/Spinner';
 
@@ -22,6 +23,7 @@ export default function Navbar() {
   const { isAuthenticated, user, logout } = useAuth();
   const { shop } = useShop();
   const { has } = useContent();
+  const { count } = useCart();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const close = () => setOpen(false);
@@ -31,6 +33,7 @@ export default function Navbar() {
   const sections = [
     { id: 'servicos', label: 'Serviços' },
     has.cardapio && { id: 'cardapio', label: 'Cardápio' },
+    has.loja && { id: 'loja', label: 'Loja' },
     has.eventos && { id: 'eventos', label: 'Eventos' },
     has.galeria && { id: 'galeria', label: 'Galeria' },
     shop?.address && { id: 'localizacao', label: 'Localização' },
@@ -41,6 +44,13 @@ export default function Navbar() {
     close();
     if (pathname === '/' && scrollToSection(id)) { e.preventDefault(); window.history.replaceState(null, '', `#${id}`); }
   };
+  // Carrinho sempre à mão quando tem itens (ou na própria loja).
+  const cartLink = (count > 0 || pathname.startsWith('/loja')) && (
+    <Link to="/carrinho" onClick={close} className="relative text-zinc-300 transition-colors hover:text-gold" aria-label={`Carrinho com ${count} item(ns)`}>
+      <ShoppingBag className="h-6 w-6" />
+      {count > 0 && <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-xs font-bold text-zinc-950">{count}</span>}
+    </Link>
+  );
   const sectionLinks = (cls) => sections.map((s) => <Link key={s.id} to={`/#${s.id}`} onClick={goTo(s.id)} className={cls}>{s.label}</Link>);
 
   return (
@@ -54,6 +64,7 @@ export default function Navbar() {
           {sectionLinks('text-zinc-300 transition-colors duration-300 hover:text-gold')}
           {isAuthenticated && <NavLink to={homePath(user)} className={link}>{homeLabel(user)}</NavLink>}
           <button className="btn-gold !py-2" onClick={() => navigate('/agendar')}>Agende seu horário</button>
+          {cartLink}
           {isAuthenticated ? (
             <button onClick={logout} aria-label="Sair" title={`Sair (${user?.name})`} className="text-zinc-400 transition-colors hover:text-gold"><LogOut className="h-5 w-5" /></button>
           ) : (
@@ -61,9 +72,12 @@ export default function Navbar() {
           )}
         </div>
 
-        <button className="lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open} aria-controls="menu-mobile">
-          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
+        <div className="flex items-center gap-4 lg:hidden">
+          {cartLink}
+          <button onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open} aria-controls="menu-mobile">
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
+        </div>
       </nav>
 
       {open && (

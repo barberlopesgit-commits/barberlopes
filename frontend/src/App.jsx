@@ -11,6 +11,9 @@ import Login from "./pages/Login";
 import ForgotPassword from "./pages/ForgotPassword";
 import Dashboard from "./pages/Dashboard";
 import Booking from "./pages/Booking";
+import Store from "./pages/Store";
+import Product from "./pages/Product";
+import Cart from "./pages/Cart";
 
 export default function App() {
   return (
@@ -21,6 +24,9 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/recuperar-senha" element={<ForgotPassword />} />
+          <Route path="/loja" element={<Store />} />
+          <Route path="/loja/:id" element={<Product />} />
+          <Route path="/carrinho" element={<Cart />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route element={<PrivateRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />

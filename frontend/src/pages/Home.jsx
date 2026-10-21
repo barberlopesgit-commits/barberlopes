@@ -5,20 +5,20 @@ import { useShop } from '../context/ShopContext';
 import { useContent } from '../context/ContentContext';
 import { brl } from '../services/calendar';
 import MapSection from '../components/MapSection';
-import { MenuSection, EventsSection, GallerySection } from '../components/public/PublicSections';
+import { MenuSection, StoreSection, EventsSection, GallerySection } from '../components/public/PublicSections';
 import { ErrorBlock, LoadingBlock } from '../components/ui/Spinner';
 import { scrollToSection } from '../components/Navbar';
 
 export default function Home() {
   const { services, status, reload } = useShop();
-  const { menu, events, gallery } = useContent();
+  const { menu, events, gallery, store } = useContent();
   const { hash } = useLocation();
 
   // Chegando de outra página por um link "/#eventos": rola até a seção quando ela já existir
   // (as seções carregam da API, então tenta de novo quando o conteúdo termina de carregar).
   useEffect(() => {
     if (hash) scrollToSection(hash.slice(1));
-  }, [hash, menu.status, events.status, gallery.status]);
+  }, [hash, menu.status, events.status, gallery.status, store.status]);
 
   return (
     <>
@@ -62,8 +62,9 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Ordem pedida: cardápio, loja (próxima etapa) e eventos. */}
+      {/* Ordem pedida: cardápio, loja e eventos. */}
       <MenuSection />
+      <StoreSection />
       <EventsSection />
       <GallerySection />
       <MapSection />

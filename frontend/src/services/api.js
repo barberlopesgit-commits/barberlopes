@@ -269,6 +269,27 @@ export const adminEventsApi = {
   async remove(id) { return (await http.delete(`/admin/events/${id}`)).data; },
 };
 
+/* ---------- Loja ---------- */
+export const storeApi = {
+  // Modo simulado: loja vazia (sem produtos de exemplo).
+  async products(filters = {}) {
+    if (USE_MOCK) return delay({ products: [], facets: { categories: [], sizes: [], colors: [] } });
+    return (await http.get('/store/products', { params: filters })).data; // -> { products, facets }
+  },
+  async product(id) { if (USE_MOCK) throw new Error('Produto não encontrado.'); return (await http.get(`/store/products/${id}`)).data; },
+  // O servidor recalcula preço e disponibilidade; o navegador só manda variante e quantidade.
+  async quote(items) {
+    if (USE_MOCK) return delay({ lines: items.map((i) => ({ ...i, error: 'Loja indisponível no modo simulado.', maxQty: 0 })), total: 0, ok: false });
+    return (await http.post('/store/cart/quote', { items: items.map(({ variantId, qty }) => ({ variantId, qty })) })).data;
+  },
+};
+export const adminProductsApi = {
+  async list() { if (USE_MOCK) noMock(); return (await http.get('/admin/products')).data; },
+  async create(data) { return (await http.post('/admin/products', data)).data; },
+  async update(id, data) { return (await http.patch(`/admin/products/${id}`, data)).data; },
+  async remove(id) { return (await http.delete(`/admin/products/${id}`)).data; },
+};
+
 /* ---------- Administração ---------- */
 export const adminApi = {
   async overview() {

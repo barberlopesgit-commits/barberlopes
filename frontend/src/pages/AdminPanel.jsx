@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, CalendarClock, Users, Scissors, CheckCircle2, Wallet, LayoutDashboard, Clock, Images, UtensilsCrossed, Mic2 } from 'lucide-react';
+import { CalendarDays, CalendarClock, Users, Scissors, CheckCircle2, Wallet, LayoutDashboard, Clock, Images, UtensilsCrossed, Mic2, Shirt } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { adminApi } from '../services/api';
 import { brl } from '../services/calendar';
@@ -8,11 +8,13 @@ import ScheduleSettings from '../components/admin/ScheduleSettings';
 import GalleryManager from '../components/admin/GalleryManager';
 import MenuManager from '../components/admin/MenuManager';
 import EventsManager from '../components/admin/EventsManager';
+import ProductsManager from '../components/admin/ProductsManager';
 
 const TABS = [
   { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
   { id: 'schedule', label: 'Horários', icon: Clock },
   { id: 'menu', label: 'Cardápio', icon: UtensilsCrossed },
+  { id: 'store', label: 'Loja', icon: Shirt },
   { id: 'events', label: 'Eventos', icon: Mic2 },
   { id: 'gallery', label: 'Galeria', icon: Images },
 ];
@@ -60,6 +62,7 @@ export default function AdminPanel() {
       {/* Abas já abertas ficam montadas (só escondidas) para não perder rascunhos ao alternar. */}
       <div className="mt-6" hidden={tab !== 'schedule'}>{visited.schedule && <ScheduleSettings />}</div>
       <div className="mt-6" hidden={tab !== 'menu'}>{visited.menu && <MenuManager />}</div>
+      <div className="mt-6" hidden={tab !== 'store'}>{visited.store && <ProductsManager />}</div>
       <div className="mt-6" hidden={tab !== 'events'}>{visited.events && <EventsManager />}</div>
       <div className="mt-6" hidden={tab !== 'gallery'}>{visited.gallery && <GalleryManager />}</div>
       {tab === 'overview' && <>

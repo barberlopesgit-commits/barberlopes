@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { contentApi, galleryApi } from '../services/api';
+import { contentApi, galleryApi, storeApi } from '../services/api';
 
 const ContentContext = createContext(null);
 export const useContent = () => useContext(ContentContext);
@@ -21,14 +21,16 @@ export function ContentProvider({ children }) {
   const menu = useResource(contentApi.menu);
   const events = useResource(contentApi.events);
   const gallery = useResource(galleryApi.list);
+  const store = useResource(storeApi.products); // vitrine da página inicial (produtos à venda)
   const value = useMemo(() => ({
-    menu, events, gallery,
+    menu, events, gallery, store,
     // Seção aparece se tem conteúdo (ou se deu erro: aí ela mostra o erro com "tentar de novo").
     has: {
       cardapio: menu.status === 'error' || !!menu.data?.length,
+      loja: store.status === 'error' || !!store.data?.products.length,
       eventos: events.status === 'error' || !!(events.data?.upcoming.length || events.data?.past.length),
       galeria: gallery.status === 'error' || !!gallery.data?.length,
     },
-  }), [menu, events, gallery]);
+  }), [menu, events, gallery, store]);
   return <ContentContext.Provider value={value}>{children}</ContentContext.Provider>;
 }

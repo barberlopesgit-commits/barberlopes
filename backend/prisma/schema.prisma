@@ -198,8 +198,9 @@ model MediaAsset {
   createdAt   DateTime @default(now())
 
   galleryItems GalleryItem[]
-  menuItems    MenuItem[]
-  eventPosters Event[]
+  menuItems     MenuItem[]
+  eventPosters  Event[]
+  productImages ProductImage[]
 
   @@index([createdAt])
 }
@@ -272,4 +273,54 @@ model Event {
   updatedAt   DateTime    @updatedAt
 
   @@index([status, date])
+}
+
+// ---------- Loja de roupas ----------
+
+enum ProductStatus {
+  ACTIVE // à venda no site
+  INACTIVE // fora do site (rascunho ou pausado)
+  ARCHIVED // fora do site e da lista principal do admin (mantido por causa de pedidos antigos)
+}
+
+model Product {
+  id              String           @id @default(cuid())
+  name            String
+  description     String           @default("")
+  category        String // ex.: Camisetas, Bonés, Moletons
+  priceCents      Int
+  promoPriceCents Int? // preço promocional (menor que o normal)
+  status          ProductStatus    @default(INACTIVE)
+  sortOrder       Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  images          ProductImage[]
+  variants        ProductVariant[]
+
+  @@index([status, category])
+}
+
+model ProductImage {
+  id        String     @id @default(cuid())
+  productId String
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  assetId   String     @unique
+  asset     MediaAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  sortOrder Int        @default(0) // a primeira é a foto principal
+
+  @@index([productId, sortOrder])
+}
+
+// Estoque por combinação de tamanho e cor. Nunca negativo (CHECK no banco).
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  size      String // P, M, G, GG, Único...
+  color     String
+  sku       String? @unique
+  stock     Int     @default(0)
+  active    Boolean @default(true)
+
+  @@unique([productId, size, color])
 }

@@ -5,7 +5,7 @@ import { deleteImage, deliveryUrl, uploadImage } from './storage.js';
 
 export const PURPOSES = ['gallery', 'menu', 'product', 'event'];
 // Relações que usam uma imagem. Cada módulo novo com imagem entra nesta lista (e no schema com onDelete: Restrict).
-const USAGE = ['galleryItems', 'menuItems', 'eventPosters'];
+const USAGE = ['galleryItems', 'menuItems', 'eventPosters', 'productImages'];
 export const ORPHAN_GRACE_MS = 60 * 60 * 1000; // upload sem uso por 1h (formulário abandonado, erro ao salvar) é removido
 
 export async function storeUpload(file, purpose, userId) {

@@ -9,3 +9,22 @@ export async function saveWithImage({ file, purpose, onProgress, save }) {
   try { return await save(asset.id); }
   catch (err) { mediaApi.remove(asset.id).catch(() => {}); throw err; }
 }
+
+// Várias imagens: images é a lista final em ordem, misturando já salvas ({ id }) e novas ({ file }).
+// Envia as novas uma a uma (onProgress(feitas, total, %)) e salva com a lista de ids. Se algo falhar, apaga as que acabou de enviar.
+export async function saveWithImages({ images, purpose, onProgress, save }) {
+  const uploaded = [];
+  const total = images.filter((i) => i.file).length;
+  try {
+    const ids = [];
+    for (const img of images) {
+      if (!img.file) { ids.push(img.id); continue; }
+      const asset = await mediaApi.upload(img.file, purpose, (p) => onProgress?.(uploaded.length, total, p));
+      uploaded.push(asset.id); ids.push(asset.id);
+    }
+    return await save(ids);
+  } catch (err) {
+    uploaded.forEach((id) => mediaApi.remove(id).catch(() => {}));
+    throw err;
+  }
+}

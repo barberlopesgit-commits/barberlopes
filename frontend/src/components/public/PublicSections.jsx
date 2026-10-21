@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { CalendarDays, Clock, MapPin, Mic2, Ticket, UtensilsCrossed } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CalendarDays, Clock, MapPin, Mic2, ShoppingBag, Ticket, UtensilsCrossed } from 'lucide-react';
+import ProductCard from '../store/ProductCard';
 import { useContent } from '../../context/ContentContext';
 import { brl, formatDateBR } from '../../services/calendar';
 import { ErrorBlock, Skeleton } from '../ui/Spinner';
@@ -53,6 +55,26 @@ export function MenuSection() {
             ))}
           </ul>
         </>
+      )}
+    </section>
+  );
+}
+
+/* ---------- Loja (vitrine) ---------- */
+export function StoreSection() {
+  const { store, has } = useContent();
+  if (store.status !== 'loading' && !has.loja) return null;
+  const products = (store.data?.products ?? []).slice(0, 8);
+  return (
+    <section id="loja" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionTitle icon={ShoppingBag} sub="Roupas e acessórios com a identidade da casa.">Loja</SectionTitle>
+        {products.length > 0 && <Link to="/loja" className="btn-outline !py-2">Ver loja completa</Link>}
+      </div>
+      {store.status === 'loading' && <GridSkeleton n={4} className="aspect-square h-auto" />}
+      {store.status === 'error' && <div className="mt-8"><ErrorBlock message="Não foi possível carregar a loja agora." onRetry={store.reload} /></div>}
+      {store.status !== 'error' && products.length > 0 && (
+        <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">{products.map((p) => <ProductCard key={p.id} product={p} />)}</div>
       )}
     </section>
   );
