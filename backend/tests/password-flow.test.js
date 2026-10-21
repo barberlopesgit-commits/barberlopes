@@ -17,6 +17,8 @@ describe('recuperação de senha: fluxo completo', () => {
     const b = await post('/forgot', { email: 'ninguem@teste.com' }).expect(202);
     expect(a.body).toEqual(b.body);
     const mail = await waitForEmail(user.email);
+    // Se o e-mail não chegar, mostra o que o servidor registrou (este teste captura o console).
+    expect(mail, `e-mail não chegou. Logs capturados:\n${logs.join('\n').slice(0, 2000)}`).not.toBeNull();
     expect(mail.subject).toContain('código');
     const code = codeFrom(mail);
     expect(JSON.stringify(a.body)).not.toContain(code);

@@ -290,6 +290,27 @@ export const adminProductsApi = {
   async remove(id) { return (await http.delete(`/admin/products/${id}`)).data; },
 };
 
+/* ---------- Compra e pedidos ---------- */
+const noMockPay = () => { throw new Error('Pagamentos não estão disponíveis no modo simulado.'); };
+export const ordersApi = {
+  async checkoutInfo() { if (USE_MOCK) return delay({ enabled: false, needsCpf: true, reservationMinutes: 30 }); return (await http.get('/store/checkout/info')).data; },
+  // idempotencyKey: a mesma tentativa nunca gera dois pedidos (clique duplo, conexão que caiu e voltou).
+  async checkout({ items, idempotencyKey, cpf, phone }) {
+    if (USE_MOCK) noMockPay();
+    return (await http.post('/store/checkout', { items: items.map(({ variantId, qty }) => ({ variantId, qty })), idempotencyKey, cpf: cpf || undefined, phone: phone || undefined })).data;
+  },
+  async list() { if (USE_MOCK) return delay([]); return (await http.get('/store/orders')).data; },
+  async get(id) { if (USE_MOCK) noMockPay(); return (await http.get(`/store/orders/${id}`)).data; },
+  async refresh(id) { return (await http.post(`/store/orders/${id}/refresh`)).data; }, // o servidor consulta o Asaas
+  async pix(id) { return (await http.get(`/store/orders/${id}/pix`)).data; },
+  async cancel(id) { return (await http.post(`/store/orders/${id}/cancel`)).data; },
+};
+export const adminOrdersApi = {
+  async list(status) { if (USE_MOCK) noMockPay(); return (await http.get('/admin/orders', { params: status ? { status } : {} })).data; },
+  async setStatus(id, status) { return (await http.patch(`/admin/orders/${id}/status`, { status })).data; },
+  async refresh(id) { return (await http.post(`/admin/orders/${id}/refresh`)).data; },
+};
+
 /* ---------- Administração ---------- */
 export const adminApi = {
   async overview() {

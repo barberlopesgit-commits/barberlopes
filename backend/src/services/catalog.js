@@ -85,7 +85,7 @@ export async function saveProduct(productId, data) {
       for (const old of current?.variants ?? []) {
         if (keep.includes(old.id)) continue;
         // Variação vendida não pode sumir (histórico de pedidos): é só desativada.
-        const sold = tx.orderItem ? await tx.orderItem.count({ where: { variantId: old.id } }) : 0; // pedidos entram na etapa 6b
+        const sold = await tx.orderItem.count({ where: { variantId: old.id } });
         if (sold) await tx.productVariant.update({ where: { id: old.id }, data: { active: false } });
         else await tx.productVariant.delete({ where: { id: old.id } });
       }

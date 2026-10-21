@@ -37,6 +37,8 @@ model User {
   appointments   Appointment[]
   barber         Barber?
   passwordResets PasswordReset[]
+  orders         Order[]
+  asaasCustomerId String? @unique // cliente no Asaas (o CPF fica só lá, não no nosso banco)
 }
 
 // Recuperação de senha por código enviado por e-mail. O código nunca é guardado: só o HMAC dele.
@@ -322,5 +324,97 @@ model ProductVariant {
   stock     Int     @default(0)
   active    Boolean @default(true)
 
+  orderItems OrderItem[]
+
   @@unique([productId, size, color])
+}
+
+// ---------- Pedidos e pagamentos ----------
+
+enum OrderStatus {
+  PENDING_PAYMENT // estoque reservado, aguardando o pagamento (até expiresAt)
+  PAID // pagamento confirmado pelo provedor
+  READY_FOR_PICKUP // separado, pronto para retirar na barbearia
+  DELIVERED // entregue ao cliente
+  EXPIRED // prazo de pagamento acabou: cobrança cancelada e estoque devolvido
+  CANCELLED // cancelado antes do pagamento (estoque devolvido)
+  REFUNDED // pagamento estornado
+  PAYMENT_REVIEW // pago, mas algo não bate (valor ou estoque): o admin precisa revisar/estornar
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  number         Int         @unique @default(autoincrement()) // número amigável (#1023)
+  userId         String
+  user           User        @relation(fields: [userId], references: [id])
+  status         OrderStatus @default(PENDING_PAYMENT)
+  totalCents     Int
+  stockReserved  Boolean     @default(true) // false depois que o estoque foi devolvido
+  idempotencyKey String // mesma tentativa de compra = mesmo pedido (clique duplo, nova tentativa)
+  expiresAt      DateTime
+  paidAt         DateTime?
+  closedAt       DateTime? // entregue, cancelado, expirado ou estornado
+  note           String? // motivo de cancelamento/revisão
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  items          OrderItem[]
+  payments       Payment[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id             String         @id @default(cuid())
+  orderId        String
+  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId      String
+  variant        ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict) // vendido não some
+  productName    String // dados congelados no momento da compra
+  size           String
+  color          String
+  unitPriceCents Int
+  qty            Int
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  OVERDUE
+  CANCELLED
+  REFUNDED
+}
+
+// Cobrança no provedor. O status só muda com dados lidos da API do provedor (nunca do navegador).
+model Payment {
+  id                String        @id @default(cuid())
+  provider          String        @default("asaas")
+  providerPaymentId String        @unique
+  orderId           String?
+  order             Order?        @relation(fields: [orderId], references: [id])
+  status            PaymentStatus @default(PENDING)
+  providerStatus    String // status bruto do provedor (PENDING, RECEIVED, CONFIRMED...)
+  billingType       String // UNDEFINED até o cliente escolher; depois PIX, CREDIT_CARD...
+  amountCents       Int
+  netAmountCents    Int? // valor líquido depois das taxas do provedor
+  invoiceUrl        String?
+  dueDate           String
+  confirmedAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([status])
+}
+
+// Notificações recebidas do provedor. O id do evento é a chave: o mesmo evento nunca é processado duas vezes.
+model WebhookEvent {
+  id          String    @id // id do evento no provedor (evt_...)
+  provider    String
+  event       String
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
 }

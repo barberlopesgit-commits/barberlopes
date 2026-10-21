@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { storeApi } from '../services/api';
 import { brl } from '../services/calendar';
@@ -7,8 +7,9 @@ import { useCart } from '../context/CartContext';
 import { ErrorBlock, LoadingBlock } from '../components/ui/Spinner';
 
 // Carrinho conferido no servidor a cada mudança: preço atual, esgotados e quantidade máxima.
-export default function Cart({ checkoutSlot = null }) {
+export default function Cart() {
   const { items, setQty, remove } = useCart();
+  const navigate = useNavigate();
   const [quote, setQuote] = useState(null);
   const [state, setState] = useState('idle');
   const key = items.map((i) => `${i.variantId}:${i.qty}`).join(',');
@@ -63,7 +64,8 @@ export default function Cart({ checkoutSlot = null }) {
           <p className="flex justify-between text-lg"><span>Total</span><span className="font-serif text-2xl text-gold">{brl(quote.total)}</span></p>
           <p className="text-sm text-zinc-500">Retirada na barbearia, sem frete. Preços e estoque conferidos agora{state === 'loading' ? ' (atualizando...)' : ''}.</p>
           {!quote.ok && <p role="alert" className="text-sm text-red-400">Ajuste os itens marcados para continuar.</p>}
-          {checkoutSlot ? checkoutSlot(quote) : <p className="text-sm text-zinc-400">O pagamento online (Pix e cartão) entra no próximo passo.</p>}
+          <button className="btn-gold w-full" disabled={!quote.ok || state === 'loading'} onClick={() => navigate('/checkout')}>Finalizar compra</button>
+          <p className="text-xs text-zinc-500">Pagamento por Pix ou cartão. Se ainda não entrou na sua conta, pediremos o login.</p>
         </div>
       )}
       <Link to="/loja" className="mt-6 inline-block text-sm text-zinc-400 hover:text-gold">Continuar comprando</Link>

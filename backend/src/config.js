@@ -36,11 +36,19 @@ const schema = z.object({
   MEDIA_PROVIDER: z.enum(['cloudinary', 'memory']).default('cloudinary'),
   CLOUDINARY_CLOUD_NAME: opt, CLOUDINARY_API_KEY: opt, CLOUDINARY_API_SECRET: opt,
   CLOUDINARY_FOLDER: z.string().regex(/^[\w-]+$/, 'CLOUDINARY_FOLDER: só letras, números, - e _').default('barbearia'),
+  // Pagamentos (loja e, depois, plano VIP). sandbox: testes gratuitos; production: dinheiro real.
+  // memory: provedor falso, só para os testes automatizados.
+  PAYMENT_PROVIDER: z.enum(['asaas', 'memory']).default('asaas'),
+  ASAAS_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+  ASAAS_API_KEY: opt,
+  ASAAS_WEBHOOK_TOKEN: z.string().min(32, 'ASAAS_WEBHOOK_TOKEN precisa ter 32+ caracteres').optional().or(z.literal('').transform(() => undefined)),
+  STORE_RESERVATION_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30), // prazo para pagar antes de devolver o estoque
   REMINDERS_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
 });
 
 const parsed = schema
   .refine((c) => c.EMAIL_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['EMAIL_PROVIDER'], message: 'memory só pode ser usado nos testes' })
+  .refine((c) => c.PAYMENT_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['PAYMENT_PROVIDER'], message: 'memory só pode ser usado nos testes' })
   .refine((c) => c.MEDIA_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['MEDIA_PROVIDER'], message: 'memory só pode ser usado nos testes' })
   .refine((c) => c.EMAIL_PROVIDER !== 'resend' || (c.RESEND_API_KEY && c.EMAIL_FROM), { path: ['EMAIL_PROVIDER'], message: 'resend exige RESEND_API_KEY e EMAIL_FROM' })
   .safeParse(process.env);

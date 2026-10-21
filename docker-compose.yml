@@ -19,7 +19,11 @@ services:
   api:
     build: ./backend
     restart: unless-stopped
-    env_file: ./backend/.env
+    env_file:
+      - path: ./backend/.env
+        # raw: lê os valores literalmente. Sem isso, um "$" (as chaves do Asaas começam com $aact_)
+        # vira referência a variável e o valor chega vazio. Não use aspas nos valores do backend/.env.
+        format: raw
     environment:
       DATABASE_URL: postgresql://barbearia:${DB_PASSWORD}@db:5432/barbearia?schema=public
     depends_on:

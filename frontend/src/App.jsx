@@ -14,6 +14,9 @@ import Booking from "./pages/Booking";
 import Store from "./pages/Store";
 import Product from "./pages/Product";
 import Cart from "./pages/Cart";
+import Checkout from "./pages/Checkout";
+import Order from "./pages/Order";
+import MyOrders from "./pages/MyOrders";
 
 export default function App() {
   return (
@@ -31,6 +34,9 @@ export default function App() {
           <Route element={<PrivateRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/agendar" element={<Booking />} />
+            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/pedidos" element={<MyOrders />} />
+            <Route path="/pedidos/:id" element={<Order />} />
             <Route element={<RoleRoute role="barber" />}>
               <Route path="/painel" element={<BarberPanel />} />
             </Route>

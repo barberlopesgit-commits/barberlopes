@@ -75,6 +75,25 @@ Em *Administração > Cardápio*: categorias (ex.: Espetinhos, Bebidas) e itens 
 Em *Administração > Eventos*: título, data/horário, local, atrações, entrada, descrição e cartaz. Situações: **rascunho** (só o admin vê), **publicado** (no site: próximos e "eventos anteriores") e **arquivado** (fora do site, fica no histórico). Só rascunhos podem ser excluídos.
 A página inicial mostra Serviços, Cardápio, (Loja, na próxima etapa), Eventos, Galeria e Localização; seções vazias somem, assim como o link delas no cabeçalho. Os links levam à seção certa mesmo vindo de outra página, sem o título ficar escondido atrás do cabeçalho fixo.
 
+## 5.4 Loja e pagamentos (Asaas)
+*Administração > Loja*: produtos com fotos, preço/promoção, variações (tamanho e cor) e estoque. *Administração > Pedidos*: acompanhamento (pago, pronto para retirar, entregue).
+No site: /loja, carrinho, /checkout, /pedidos. Retirada na barbearia (sem frete).
+
+**Como o pagamento funciona**
+- Valor mínimo de **R$ 5,00** por compra online (regra do Asaas, conferida no sandbox); abaixo disso o checkout avisa antes de reservar o estoque.
+- Ao finalizar, o estoque é reservado e é criada uma cobrança no Asaas (`billingType: UNDEFINED`): o cliente escolhe Pix ou cartão na página segura do Asaas. Dados de cartão nunca passam pelo nosso servidor. O CPF (exigido pelo Asaas) vai só para o Asaas.
+- O pedido só vira **pago** quando o nosso servidor lê a cobrança na API do Asaas e ela está `CONFIRMED`/`RECEIVED` com o valor e a referência certos. Isso acontece por 3 caminhos: webhook, botão "Já paguei, verificar" e uma rotina a cada minuto (que cobre webhook perdido).
+- Sem pagamento em `STORE_RESERVATION_MINUTES` (padrão 30): a cobrança é cancelada no Asaas e o estoque volta. Pago depois disso: reserva de novo se houver estoque; senão, o pedido fica **Em revisão** para estorno no painel do Asaas.
+- Estorno feito no Asaas marca o pedido como estornado (o estoque não volta sozinho: a peça pode estar com o cliente).
+
+**Configurar (sandbox ou conta real)**
+1. `backend/.env`: `ASAAS_ENV`, `ASAAS_API_KEY` (sem aspas) e `ASAAS_WEBHOOK_TOKEN` (texto aleatório longo). `docker compose up -d --force-recreate api`.
+2. No painel do Asaas, cadastre uma **chave Pix** (pode ser aleatória). Ela fica só no Asaas, **não vai no .env**. Sem chave ativa o Asaas recusa o QR Code ("Você não possui uma chave Pix cadastrada"); com ela, a página do pedido mostra o QR Code e o Pix copia e cola automaticamente. O aviso "Dispositivo Pix não cadastrado" do painel limita transferências e gestão de chaves, não o recebimento de cobranças.
+3. Webhook (Integrações > Webhooks): URL `https://SEU-DOMINIO/api/webhooks/asaas`, token = `ASAAS_WEBHOOK_TOKEN`, eventos de cobrança (`PAYMENT_*`). Precisa de endereço público com HTTPS: em `localhost` o Asaas não alcança, e a confirmação acontece pelo botão/rotina.
+4. Para passar da conta de testes para a do dono: trocar `ASAAS_ENV=production`, a chave e o token, e cadastrar o webhook na conta dele. O código não muda.
+
+Testar no sandbox: depois de criar um pedido, simule o pagamento no painel do sandbox (botão "Confirmar pagamento" na cobrança) ou pela rota `POST /v3/sandbox/payment/{id}/confirm` da API do sandbox.
+
 ## 6. WhatsApp (avisos simples)
 `WHATSAPP_PROVIDER` em `backend/.env`:
 - `console` (padrão): só escreve a mensagem no log (`docker compose logs -f api`). Ótimo para testar.
@@ -121,5 +140,6 @@ Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbear
 
 ## Limitações do MVP (próximos passos)
 - Sem verificação de e-mail no cadastro (o e-mail é marcado como verificado quando a pessoa recupera a senha ou entra com Google/GitHub).
+- Loja: só retirada na barbearia (sem cálculo de frete/entrega).
 - Token fica no localStorage do front (em produção, o ideal é cookie httpOnly + HTTPS).
 - Para publicar: HTTPS obrigatório, `TRUST_PROXY` correto e URLs reais em `FRONTEND_URL` e `API_PUBLIC_URL`.
