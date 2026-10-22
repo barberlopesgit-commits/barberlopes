@@ -51,6 +51,9 @@ const parsed = schema
   .refine((c) => c.PAYMENT_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['PAYMENT_PROVIDER'], message: 'memory só pode ser usado nos testes' })
   .refine((c) => c.MEDIA_PROVIDER !== 'memory' || c.NODE_ENV === 'test', { path: ['MEDIA_PROVIDER'], message: 'memory só pode ser usado nos testes' })
   .refine((c) => c.EMAIL_PROVIDER !== 'resend' || (c.RESEND_API_KEY && c.EMAIL_FROM), { path: ['EMAIL_PROVIDER'], message: 'resend exige RESEND_API_KEY e EMAIL_FROM' })
+  // Chave de um ambiente com o outro ligado (ex.: production com chave de sandbox) não sobe: evita cobrança no lugar errado.
+  .refine((c) => !c.ASAAS_API_KEY || !/^\$aact_(prod|hmlg)_/.test(c.ASAAS_API_KEY) || c.ASAAS_API_KEY.startsWith(c.ASAAS_ENV === 'production' ? '$aact_prod_' : '$aact_hmlg_'),
+    { path: ['ASAAS_API_KEY'], message: 'a chave não é do ambiente em ASAAS_ENV (produção começa com $aact_prod_, sandbox com $aact_hmlg_)' })
   .safeParse(process.env);
 if (!parsed.success) {
   console.error('Configuração inválida:');

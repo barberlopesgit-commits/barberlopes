@@ -1,0 +1,83 @@
+# Render Blueprint: API (Docker) + PostgreSQL. Passo a passo em PRODUCAO.md.
+# Criar: Render Dashboard > New > Blueprint > escolher este repositório.
+# Segredos NÃO ficam aqui: as variáveis com "sync: false" são pedidas no painel na criação.
+services:
+  - type: web
+    name: barbearia-api
+    runtime: docker
+    rootDir: backend
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    plan: 0.5c-512mb # Starter (US$ 7/mês): sempre ligado. O Free "dorme" e pararia lembretes e conferência de pagamentos.
+    region: virginia # não existe região no Brasil; Virginia (EUA, costa leste) é a mais próxima. Não muda depois.
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: barbearia-db
+          property: connectionString # endereço interno (rede privada do Render)
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1" # confira em https://api.SEUDOMINIO/health/ip depois do deploy (PRODUCAO.md, seção 6)
+      - key: JWT_SECRET
+        generateValue: true # 256 bits aleatórios em base64
+      - key: ENCRYPTION_KEY
+        generateValue: true # 32 bytes em base64, o formato exigido. NUNCA troque depois (protege os tokens do Google Agenda)
+      - key: JWT_EXPIRES_IN
+        value: 12h
+      - key: TZ_SHOP
+        value: America/Sao_Paulo
+      - key: FRONTEND_URL
+        sync: false # https://www.seudominio.com.br (exatamente o endereço principal do site, sem barra no fim)
+      - key: API_PUBLIC_URL
+        sync: false # https://api.seudominio.com.br
+      - key: SHOP_NAME
+        sync: false
+      - key: SHOP_ADDRESS
+        sync: false
+      - key: SHOP_WHATSAPP
+        sync: false # só dígitos: 55 + DDD + número
+      - key: ASAAS_ENV
+        value: sandbox # troque para production só no passo do Asaas (PRODUCAO.md, seção 8)
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: console # troque para resend depois de verificar o domínio no Resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        value: barbearia-producao
+      - key: WHATSAPP_PROVIDER
+        value: console # troque para zapi depois de configurar a Z-API
+      - key: ZAPI_INSTANCE_ID
+        sync: false
+      - key: ZAPI_TOKEN
+        sync: false
+      - key: ZAPI_CLIENT_TOKEN
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+databases:
+  - name: barbearia-db
+    plan: 0.1c-256mb # Basic-256mb (US$ 6/mês). O Free expira em 30 dias e não tem backup.
+    region: virginia # mesma região da API (conexão interna)
+    postgresMajorVersion: "16" # a mesma versão usada no desenvolvimento e nos testes
+    databaseName: barbearia
+    user: barbearia
+    diskSizeGB: 1 # o padrão do Basic é 15 GB (US$ 4,50/mês); 1 GB sobra para a barbearia e pode aumentar depois
+    ipAllowList: [] # sem acesso pela internet: só a API (rede interna) conecta

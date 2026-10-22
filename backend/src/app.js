@@ -38,6 +38,9 @@ app.use('/uploads', (req, res, next) => { res.set('Cross-Origin-Resource-Policy'
   express.static(UPLOAD_DIR, { index: false, dotfiles: 'deny', maxAge: '7d' }));
 
 app.get('/health', async (req, res) => { await prisma.$queryRaw`SELECT 1`; res.json({ ok: true }); });
+// Diagnóstico do TRUST_PROXY em produção: devolve a quem chama o próprio IP, como o servidor o vê.
+// Se não bater com o seu IP real (ex.: mostra um IP interno do provedor), ajuste TRUST_PROXY.
+app.get('/health/ip', (req, res) => res.json({ ip: req.ip }));
 
 const api = express.Router();
 // Limite geral folgado: uma página do site faz ~8 chamadas e o Wi-Fi da barbearia junta vários clientes num IP só.

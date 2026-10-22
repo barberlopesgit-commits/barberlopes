@@ -18,7 +18,7 @@ adminRouter.use(requireAuth, requireAdmin);
 adminRouter.get('/overview', async (req, res) => {
   const now = nowLocal();
   const monthStart = `${now.date.slice(0, 7)}-01`;
-  const [finance, ordersByStatus, lowStock, outOfStock, subsByStatus, nextEvents, pendingCommissions, overdueExpenses, receivableOld] = await Promise.all([
+  const [finance, ordersByStatus, lowStock, outOfStock, subsByStatus, nextEvents, pendingCommissions, overdueExpenses, receivableOld, registrationsReview] = await Promise.all([
     summary({ from: monthStart, to: now.date }),
     prisma.order.groupBy({ by: ['status'], _count: true }),
     prisma.productVariant.count({ where: { active: true, stock: { gt: 0, lte: LOW_STOCK }, product: { status: 'ACTIVE' } } }),
@@ -28,6 +28,7 @@ adminRouter.get('/overview', async (req, res) => {
     prisma.commission.aggregate({ where: { status: 'PENDING' }, _sum: { commissionCents: true }, _count: true }),
     prisma.financialEntry.aggregate({ where: { type: 'EXPENSE', status: 'PENDING', dueDate: { lt: now.date } }, _sum: { amountCents: true }, _count: true }),
     prisma.financialEntry.aggregate({ where: { type: 'INCOME', status: 'PENDING', activity: 'BARBERSHOP', date: { lt: addDays(now.date, -1) } }, _sum: { amountCents: true }, _count: true }),
+    prisma.eventRegistration.count({ where: { status: 'PAYMENT_REVIEW' } }),
   ]);
   const count = (rows, s) => rows.find((r) => r.status === s)?._count ?? 0;
   const orders = { toSeparate: count(ordersByStatus, 'PAID'), readyForPickup: count(ordersByStatus, 'READY_FOR_PICKUP'), awaitingPayment: count(ordersByStatus, 'PENDING_PAYMENT'), review: count(ordersByStatus, 'PAYMENT_REVIEW') };
@@ -35,6 +36,7 @@ adminRouter.get('/overview', async (req, res) => {
   // Pendências em ordem de gravidade. "area" diz para qual aba do painel levar.
   const attention = [
     orders.review && { level: 'critical', area: 'orders', text: `${orders.review} pedido(s) em revisão de pagamento (conferir/estornar no Asaas).` },
+    registrationsReview && { level: 'critical', area: 'events', text: `${registrationsReview} inscrição(ões) em evento em revisão de pagamento (conferir/estornar no Asaas).` },
     overdueExpenses._count && { level: 'serious', area: 'finance', text: `${overdueExpenses._count} despesa(s) vencida(s) a pagar: ${(overdueExpenses._sum.amountCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` },
     orders.toSeparate && { level: 'warning', area: 'orders', text: `${orders.toSeparate} pedido(s) pago(s) para separar.` },
     vip.overdue && { level: 'warning', area: 'vip', text: `${vip.overdue} assinatura(s) VIP em atraso.` },

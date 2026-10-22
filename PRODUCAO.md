@@ -1,357 +1,516 @@
-# Colocar a barbearia no ar (produção): passo a passo
+# Colocar a barbearia no ar (produção): Netlify + Render + domínio próprio
 
-Este guia leva o sistema do seu computador (testes) para um servidor na internet, com domínio próprio, HTTPS, pagamentos reais no Asaas, e-mail pelo Resend e avisos por WhatsApp.
+Este guia leva o sistema do seu computador (testes) para a internet:
+
+- **Site (React)** na **Netlify**: `https://www.seudominio.com.br`
+- **API (Node) + banco PostgreSQL** no **Render**: `https://api.seudominio.com.br`
+- **HTTPS (cadeado)** automático e grátis nas duas plataformas
+- Pagamentos reais no **Asaas**, e-mail pelo **Resend**, avisos por **WhatsApp**, imagens no **Cloudinary**
 
 **Regra de ouro:** cada serviço pago fica **no nome e no cartão do dono da barbearia**, não no seu. Você só configura. Assim o dinheiro das vendas cai na conta dele, as mensalidades são dele e, se um dia você sair do projeto, nada para.
 
----
-
-## 0. Resumo: o que pedir ao dono
-
-| Serviço | Para quê | Quem cria a conta | O que você precisa dele | Custo (confirme no site, os preços mudam) |
-|---|---|---|---|---|
-| **Domínio** (registro.br) | endereço do site, ex.: `barbeariaimperial.com.br` | dono (CPF/CNPJ dele) | acesso ao painel do registro.br ou que ele te adicione como contato técnico | ~R$ 40/ano (.com.br) |
-| **Servidor (VPS)** | onde o sistema roda 24h | dono (cartão dele) | acesso SSH (IP + usuário + senha/chave) | ~R$ 30 a 80/mês (2 GB de RAM bastam) |
-| **Asaas** (produção) | receber Pix e cartão da loja e do VIP | **dono** (CPF ou CNPJ dele, documentos dele) | ele gera a chave de API e te passa; ele cadastra a chave Pix | sem mensalidade; paga por cobrança recebida (seção 4) |
-| **Resend** | e-mail de recuperação de senha | dono (ou você, é grátis no começo) | acesso ao DNS do domínio para verificar | grátis até um limite mensal; depois plano pago |
-| **WhatsApp** (Z-API ou Meta) | avisos de agendamento, lembretes, pedidos, VIP | **dono** (cartão dele) | um número de WhatsApp só da barbearia (chip dedicado) e o celular para ler o QR Code | Z-API ~R$ 99/mês fixo; Meta cobra por mensagem (seção 6) |
-| **Cloudinary** | fotos da galeria, cardápio, loja, eventos | dono (ou manter a sua conta) | as 3 chaves | plano grátis atende uma barbearia |
-| **Google** (opcional) | login com Google e Google Agenda dos barbeiros | dono (conta Google da barbearia) | acesso ao Google Cloud Console da conta | grátis |
-
-Dados da barbearia que você precisa para o `.env`: **nome**, **endereço completo**, **WhatsApp público** (botão do site), **horário de funcionamento** (depois ajustado pelo painel), **e-mail do dono** (para virar administrador).
+> Valores e telas conferidos em **22/10/2026** nas páginas oficiais (links em cada seção). Preços mudam: confira antes de contratar.
 
 ---
 
-## 1. Domínio e servidor
+## 1. Diagnóstico: o que o projeto já tinha e o que foi ajustado
 
-### 1.1 Domínio
-1. O dono registra o domínio em https://registro.br (CPF ou CNPJ dele).
-2. Depois que o servidor existir (passo 1.2), no painel do registro.br em **DNS**, crie:
-   - registro **A**: nome vazio (`@`) → IP do servidor;
-   - registro **A**: `www` → mesmo IP.
-3. A propagação leva de minutos a algumas horas. Teste com `ping barbeariaimperial.com.br`: tem que responder o IP do servidor.
-
-### 1.2 Servidor (VPS)
-Qualquer VPS com **Ubuntu 24.04**, **2 GB de RAM** e **20 GB de disco** serve (Hostinger, Contabo, DigitalOcean, Hetzner, Locaweb, Magalu Cloud...). O dono contrata no cartão dele e te passa o IP e o acesso SSH.
-
-No servidor (via `ssh root@IP`):
-```bash
-# Atualiza e instala o Docker
-apt update && apt upgrade -y
-curl -fsSL https://get.docker.com | sh
-
-# Firewall: só SSH, HTTP e HTTPS
-ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
-
-# Código do sistema (do seu repositório Git; se for privado, use uma deploy key ou token)
-git clone <URL-do-seu-repositorio> /opt/barbearia
-cd /opt/barbearia
-```
-
-### 1.3 Gerar os arquivos .env no servidor
-Os segredos (JWT, chave de criptografia, senha do banco) são **gerados de novo no servidor**. Nunca reaproveite os do seu computador.
-```bash
-cd /opt/barbearia
-docker run --rm -v "$PWD":/app -w /app node:20-alpine node setup.mjs
-```
-Isso cria `.env` (raiz) e `backend/.env`. Agora complete o `.env` da raiz:
-```bash
-nano .env
-```
-```
-DB_PASSWORD=(já gerado, não mexa)
-DOMAIN=barbeariaimperial.com.br
-ACME_EMAIL=email-do-dono@gmail.com
-```
-`ACME_EMAIL` recebe avisos do certificado HTTPS (Let's Encrypt). O certificado é gerado e renovado sozinho.
-
-> **Guarde uma cópia dos dois arquivos .env fora do servidor** (gerenciador de senhas do dono). O `ENCRYPTION_KEY` protege os tokens do Google Agenda: se ele se perder ou mudar, os barbeiros precisam conectar o Google de novo.
+| Ponto | Situação |
+|---|---|
+| Site e API em domínios diferentes | **Pronto.** O site chama a API pelo endereço em `VITE_API_URL`; o login usa token no cabeçalho `Authorization` (não depende de cookie entre domínios). O CORS libera só o endereço em `FRONTEND_URL`. É o mesmo modelo do desenvolvimento (porta 5173 → 3333). |
+| Login social (Google/Facebook/GitHub) | **Pronto.** O cookie de segurança do login fica no próprio domínio da API (`SameSite=Lax`), que funciona com o site em outro domínio. |
+| Banco | **Compatível.** PostgreSQL 16 com a extensão `btree_gist` (impede agendamentos sobrepostos), que o Render suporta. As migrations rodam sozinhas a cada deploy. |
+| Rotinas automáticas (lembretes, conferência de pagamentos, expiração, VIP, financeiro) | Rodam **dentro da API**. Exigem a API **sempre ligada** (plano pago Starter) e **uma única instância**. |
+| **Fotos de perfil** | **Ajustado.** Eram gravadas no disco do servidor, que o Render apaga a cada deploy. Agora vão para o Cloudinary (o disco só é usado no desenvolvimento sem Cloudinary). |
+| Build do site sem endereço da API | **Ajustado.** Na Netlify, o build falha com mensagem clara se `VITE_API_URL` faltar ou não for `https` (antes o site sairia apontando para `localhost`). |
+| Chave do Asaas do ambiente errado | **Ajustado.** A API não sobe se `ASAAS_ENV=production` estiver com chave de sandbox (`$aact_hmlg_`) ou o contrário. |
+| IP real do cliente atrás do proxy do Render | **Ajustado.** Nova rota `GET /health/ip` para conferir o `TRUST_PROXY` (limite de tentativas por IP). |
+| Configuração das plataformas | **Novo:** `render.yaml` (cria API + banco no Render) e `netlify.toml` (build, rotas do site, cabeçalhos de segurança e cache). |
+| Segredos no repositório | Conferido: nenhum `.env`, backup ou chave no Git (nem no histórico). Os segredos de produção ficam só nos painéis do Render e da Netlify. |
 
 ---
 
-## 2. O `backend/.env` de produção, linha por linha
+## 2. Custos reais (por mês)
 
-Abra com `nano backend/.env`. **Sem aspas nos valores** (o Docker lê o arquivo literalmente, por causa do `$` das chaves do Asaas).
+### 2.1 Plataformas (você/dono paga em dólar, no cartão)
 
-```
-NODE_ENV=production
-PORT=3333
-JWT_SECRET=(gerado pelo setup, não mexa)
-ENCRYPTION_KEY=(gerado pelo setup, não mexa e guarde cópia)
-JWT_EXPIRES_IN=12h
+| Item | Plano | Preço | Observação |
+|---|---|---|---|
+| API no Render | Web Service **Starter** (512 MB, 0,5 CPU) | **US$ 7,00** | Sempre ligada. O Free “dorme” após 15 min sem acesso e pararia lembretes e a conferência de pagamentos: não serve. |
+| Banco no Render | Postgres **Basic-256mb** (256 MB, 0,1 CPU) | **US$ 6,00** | O Postgres Free **expira em 30 dias** (e é apagado 14 dias depois) e **não tem backup**: não serve. |
+| Disco do banco | 1 GB | **US$ 0,30** | US$ 0,30 por GB. O padrão do Basic é **15 GB (US$ 4,50)**: o `render.yaml` já fixa **1 GB**, que sobra para uma barbearia e pode aumentar depois (não diminui). |
+| Workspace Render | **Hobby** | US$ 0 | Inclui **2 domínios** (usamos 1: `api.`) e **5 GB de tráfego/mês**; acima disso, US$ 0,15/GB. A API só troca dados (as fotos vêm do Cloudinary), então 5 GB dá folga. |
+| Disco persistente no Render | não usado | US$ 0 | Desnecessário depois do ajuste das fotos de perfil (custaria US$ 0,25/GB). |
+| Site na Netlify | **Personal** | **US$ 9,00** | 1.000 créditos/mês. Cada publicação do site gasta 15 créditos; cada GB de tráfego, 20. Ex.: 20 publicações (300) + 35 GB de tráfego (700). O site pesa ~150 KB por visita (as fotos vêm do Cloudinary), então 35 GB são centenas de milhares de visitas. |
+| **Total das plataformas** | | **≈ US$ 22,30/mês** | + IOF de compra internacional no cartão e a variação do dólar. |
 
-# Mesmo domínio para o site e a API (o Caddy separa /api)
-FRONTEND_URL=https://barbeariaimperial.com.br
-API_PUBLIC_URL=https://barbeariaimperial.com.br
-# TRUST_PROXY é definido no docker-compose.prod.yml (1). Não precisa aqui.
+Fontes: [render.com/pricing](https://render.com/pricing), [Render Free](https://render.com/docs/free), [Render custom domains](https://render.com/docs/custom-domains), [netlify.com/pricing](https://www.netlify.com/pricing/), [créditos da Netlify](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/).
 
-SHOP_NAME=Barbearia Imperial
-SHOP_ADDRESS=Rua Exemplo, 123 - Centro, Cidade - UF
-# WhatsApp público (botão flutuante do site): só dígitos, com 55 + DDD
-SHOP_WHATSAPP=5511999999999
-OPEN_HOUR=9
-CLOSE_HOUR=20
-BOOKING_WINDOW_DAYS=30
-SLOT_STEP_MINUTES=15
-TZ_SHOP=America/Sao_Paulo
+**Sobre a Netlify:** o plano **Free** (300 créditos) também teria domínio próprio e HTTPS, mas tem **limite rígido**: se os créditos acabarem, o site sai do ar até o mês virar. O Personal permite **recarga automática** (500 créditos por US$ 5), que vem **desligada**: ligue em *Billing* se quiser garantir que o site nunca pare.
 
-# Login social (seção 8). Vazio = botão some.
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-FACEBOOK_CLIENT_ID=
-FACEBOOK_CLIENT_SECRET=
-GITHUB_CLIENT_ID=
-GITHUB_CLIENT_SECRET=
+### 2.2 Serviços externos (à parte das plataformas)
 
-# WhatsApp (seção 6)
-WHATSAPP_PROVIDER=zapi
-ZAPI_INSTANCE_ID=
-ZAPI_TOKEN=
-ZAPI_CLIENT_TOKEN=
-WA_CLOUD_TOKEN=
-WA_CLOUD_PHONE_ID=
-REMINDERS_ENABLED=true
+| Serviço | Custo | Seção |
+|---|---|---|
+| Domínio `.com.br` (registro.br) | ~R$ 40/ano | 4 |
+| HTTPS / certificado | **grátis** (Netlify e Render emitem e renovam sozinhos). **Não compre certificado SSL.** | 7 |
+| Asaas | sem mensalidade; por cobrança recebida (Pix R$ 1,99; cartão 2,99% + R$ 0,49) | 8 |
+| WhatsApp pela Z-API | ~R$ 99/mês fixo (opcional, mas recomendado) | 10 |
+| Resend (e-mail) | grátis até o limite do plano gratuito | 9 |
+| Cloudinary (imagens) | grátis no plano gratuito | 11 |
+| Google (login e agenda) | grátis | 12 |
 
-# Imagens (seção 7)
-CLOUDINARY_CLOUD_NAME=
-CLOUDINARY_API_KEY=
-CLOUDINARY_API_SECRET=
-CLOUDINARY_FOLDER=barbearia-producao
-
-# Pagamentos (seção 4): production = dinheiro de verdade
-ASAAS_ENV=production
-ASAAS_API_KEY=
-ASAAS_WEBHOOK_TOKEN=
-STORE_RESERVATION_MINUTES=30
-
-# E-mail (seção 5)
-EMAIL_PROVIDER=resend
-RESEND_API_KEY=
-EMAIL_FROM=Barbearia Imperial <nao-responda@barbeariaimperial.com.br>
-```
-
-Gerar o `ASAAS_WEBHOOK_TOKEN` (texto aleatório, **não** é a chave do Asaas):
-```bash
-docker run --rm node:20-alpine node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-Se faltar alguma variável obrigatória ou algum valor estiver errado, a API **não sobe** e mostra o motivo no log (`docker compose -f docker-compose.prod.yml logs api`).
+### 2.3 Limitações a conhecer antes de contratar
+- **Não há servidor do Render no Brasil.** A região mais próxima é **Virginia (EUA)**: cada ação no site tem ~0,1 a 0,2 s a mais de atraso. É imperceptível para agendar e comprar. A região **não muda** depois de criada.
+- **Uma instância só.** As rotinas rodam dentro da API: **não aumente para 2 instâncias** (as rotinas rodariam em dobro). Para crescer, aumente o tamanho (Standard, US$ 25).
+- **Banco pequeno (256 MB de RAM).** Suficiente para uma barbearia; se ficar lento com o tempo, o próximo é o Basic-1gb (US$ 19).
+- **Backup:** o Basic tem recuperação para qualquer momento dos **últimos 3 dias** (no workspace Hobby) e exportações manuais guardadas por 7 dias. Por isso a seção 15 pede uma cópia semanal fora do Render.
+- **Prévias de deploy da Netlify** (deploy previews) não conversam com a API de produção (o CORS só libera o endereço oficial). Isso é proposital.
 
 ---
 
-## 3. Subir o sistema
+## 3. Ordem recomendada (do zero ao ar, com segurança)
 
-```bash
-cd /opt/barbearia
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml logs -f api   # Ctrl+C para sair
-```
-O que acontece:
-- **db**: PostgreSQL, sem porta aberta para a internet.
-- **api**: aplica as migrations sozinho (`migrate deploy`), cria os dados iniciais e inicia as rotinas (lembretes, pedidos, VIP, financeiro).
-- **web** (Caddy): gera o site, pede o certificado HTTPS e serve `https://seu-dominio` (site) e `https://seu-dominio/api` (back-end).
-
-Teste: abra `https://barbeariaimperial.com.br`. O cadeado tem que aparecer.
-
-### 3.1 Primeiro administrador
-1. O dono cria a conta pelo site (com o e-mail dele).
-2. No servidor:
-```bash
-docker compose -f docker-compose.prod.yml exec api npm run admin:create -- email-do-dono@gmail.com
-```
-3. Ele sai e entra de novo: aparece **Administração**. Outros administradores são adicionados em *Administração > Permissões*.
-
-### 3.2 Arrumar os dados iniciais (pelo painel)
-O banco novo vem com **dados de exemplo**: 5 serviços (preços de exemplo) e 3 barbeiros (Rafael, Bruno, Diego).
-- *Gestão > Serviços*: ajuste nomes, preços e durações reais; desative o que não existir.
-- *Gestão > Equipe*: renomeie ou desative os barbeiros de exemplo, cadastre os reais com o WhatsApp de cada um e use **Ligar conta** (cada barbeiro cria a conta dele no site antes).
-- *Gestão > Horários*: horário de cada dia, almoço, feriados.
-- *Conteúdo*: cardápio, eventos, galeria. *Vendas > Loja*: produtos. *Vendas > VIP*: planos.
-- *Gestão > Financeiro > Comissões*: a regra de comissão (sem regra, nenhuma comissão é calculada).
-
-> Comece produção com o **banco limpo**. Não copie o banco de testes: os clientes de lá têm cadastro no Asaas *sandbox*, que não existe no Asaas de produção.
+1. **Contas e domínio:** dono registra o domínio; crie as contas Render e Netlify (com GitHub). *(seções 4 e 5)*
+2. **Render em modo seguro:** cria API + banco pelo `render.yaml` com **Asaas em sandbox**, e-mail e WhatsApp em modo `console`. *(seção 5)*
+3. **Netlify:** publica o site apontando para a API. *(seção 6)*
+4. **DNS e HTTPS:** liga `www.`, a raiz e `api.` ao domínio e confere os cadeados. *(seção 7)*
+5. **Ajustes finais de URL:** `FRONTEND_URL`, `API_PUBLIC_URL`, `VITE_API_URL` com o domínio definitivo; confere `TRUST_PROXY`. *(seções 5.4 e 6.3)*
+6. **Primeiro admin e dados reais** pelo painel. *(seção 13)*
+7. **Teste completo ainda em sandbox:** agendar, comprar (Pix de teste), inscrição em evento. *(seção 14)*
+8. **Cloudinary, Resend, WhatsApp, Google.** *(seções 9 a 12)*
+9. **Asaas de produção** (por último): troca a chave, configura o webhook e faz **uma compra real de R$ 5**, estornada em seguida. *(seção 8)*
+10. **Backups e monitoramento** configurados e testados. *(seções 15 e 16)*
+11. Checklist final e divulgação. *(seção 18)*
 
 ---
 
-## 4. Asaas (pagamentos reais): o que o dono faz e o que você faz
+## 4. O que pedir ao dono
 
-### 4.1 Conta do dono
+| Serviço | Para quê | Quem cria a conta | O que você precisa dele |
+|---|---|---|---|
+| **Domínio** (registro.br) | endereço do site | dono (CPF/CNPJ dele) | acesso ao painel do registro.br (ou ser adicionado como contato técnico) |
+| **Render** | API e banco | dono (cartão dele); você entra como membro, se preferir | acesso ao workspace |
+| **Netlify** | site | dono (cartão dele) | acesso à equipe |
+| **GitHub** | o código que Render e Netlify publicam | você (repositório **privado** recomendado) | — |
+| **Asaas** (produção) | receber Pix e cartão | **dono** (documentos dele) | ele gera a chave de API e cadastra a chave Pix |
+| **Resend** | e-mail de recuperação de senha | dono (ou você) | acesso ao DNS para verificar o domínio |
+| **WhatsApp** (Z-API) | avisos e lembretes | **dono** (cartão dele) | um chip só da barbearia e o celular para ler o QR Code |
+| **Cloudinary** | fotos | dono (ou manter a sua conta) | as 3 chaves |
+| **Google** (opcional) | login com Google e Google Agenda | dono (conta Google da barbearia) | acesso ao Google Cloud Console |
+
+Dados da barbearia: **nome**, **endereço completo**, **WhatsApp público** (botão do site), **horário de funcionamento** (ajustado depois no painel), **e-mail do dono** (para virar administrador).
+
+### 4.1 Domínio
+O dono registra em https://registro.br. Você vai precisar do painel dele na seção 7. **Não aponte nada ainda.**
+
+---
+
+## 5. Render: API e banco
+
+### 5.1 Criar pelo Blueprint
+O arquivo `render.yaml` (na raiz do projeto) descreve tudo: API em Docker (pasta `backend`), plano Starter, região Virginia, verificação de saúde em `/health`, banco Postgres 16 Basic-256mb com **1 GB** e **sem acesso pela internet** (só a API conecta, pela rede interna).
+
+1. Envie o código para o GitHub (repositório privado).
+2. https://dashboard.render.com → **New → Blueprint** → conecte o GitHub e escolha o repositório.
+3. O Render lê o `render.yaml` e mostra o que vai criar: **barbearia-api** (Web Service) e **barbearia-db** (Postgres). Confira os planos (Starter e Basic-256mb) antes de confirmar.
+4. Ele pede os valores das variáveis marcadas como “sync: false”. Preencha agora só o essencial (o resto pode ficar vazio e ser preenchido depois em *Environment*):
+
+| Variável | Valor agora | Observação |
+|---|---|---|
+| `FRONTEND_URL` | `https://www.seudominio.com.br` | **exatamente** o endereço principal do site (seção 7.1), sem barra no fim. Até o domínio existir, use o endereço `https://NOME.netlify.app` e troque depois. |
+| `API_PUBLIC_URL` | `https://api.seudominio.com.br` | até o domínio existir, use `https://barbearia-api.onrender.com` (o endereço que o Render mostrar) |
+| `SHOP_NAME`, `SHOP_ADDRESS` | dados da barbearia | |
+| `SHOP_WHATSAPP` | `5511999999999` | só dígitos, 55 + DDD + número; vazio esconde o botão do WhatsApp |
+| `ASAAS_API_KEY` | chave **de sandbox** (`$aact_hmlg_...`) | o `render.yaml` já põe `ASAAS_ENV=sandbox`; produção só na seção 8 |
+| `ASAAS_WEBHOOK_TOKEN` | texto aleatório (veja abaixo) | **não** é a chave do Asaas |
+| `CLOUDINARY_*` | as 3 chaves | sem elas o admin não envia fotos |
+| demais | vazio | preenchidos nas seções 9 a 12 |
+
+Gerar o `ASAAS_WEBHOOK_TOKEN` (no seu computador; copie direto para o Render, não salve em arquivo):
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+`JWT_SECRET` e `ENCRYPTION_KEY` são **gerados pelo próprio Render** (`generateValue`). Depois do primeiro deploy, abra *barbearia-api → Environment*, revele o `ENCRYPTION_KEY` e **guarde uma cópia no gerenciador de senhas do dono**: ele protege os tokens do Google Agenda e **nunca deve mudar**.
+
+> O Render lê os valores literalmente: o `$` das chaves do Asaas não precisa de aspas nem escape (diferente do `docker-compose`).
+
+### 5.2 Primeiro deploy
+O Render constrói a imagem (`backend/Dockerfile`) e, ao iniciar: aplica as migrations, cria os dados iniciais (5 serviços e 3 barbeiros de exemplo, ajustados no painel depois) e liga as rotinas.
+
+Confira:
+- *barbearia-api → Logs*: deve aparecer `Seed ok` e `API em ... (production, whatsapp: console)`.
+- Se a configuração estiver errada, a API **não sobe** e o log diz qual variável (ex.: `ASAAS_API_KEY: a chave não é do ambiente em ASAAS_ENV`).
+- Abra `https://barbearia-api.onrender.com/health` → `{"ok":true}` (testa API e banco).
+
+### 5.3 Shell (comandos na API)
+Planos pagos têm a aba **Shell** no serviço. É ali que se rodam os comandos do projeto, por exemplo o primeiro administrador (seção 13):
+```bash
+npm run admin:create -- email-do-dono@gmail.com
+```
+
+### 5.4 Conferir o `TRUST_PROXY` (limite de tentativas por IP)
+O Render fica na frente da API. Com o valor errado, todos os clientes pareceriam o mesmo IP (e um bloquearia o outro no limite de tentativas de login).
+1. Descubra seu IP (pesquise “meu ip” no Google).
+2. Abra `https://api.seudominio.com.br/health/ip` (ou o `.onrender.com`).
+3. **Bateu com o seu IP** → está certo (o `render.yaml` já usa `1`).
+4. **Mostrou outro IP** (ex.: começando com `10.`) → em *Environment*, mude `TRUST_PROXY` para `2`, salve (o Render refaz o deploy) e confira de novo. Use o menor número que mostre o seu IP real.
+
+### 5.5 Mudar variáveis depois
+*barbearia-api → Environment → Edit*. Ao salvar, o Render publica de novo com o valor novo (cerca de 2 a 5 minutos, sem tirar o site do ar).
+
+---
+
+## 6. Netlify: o site
+
+### 6.1 Criar o site
+1. https://app.netlify.com → **Add new project → Import an existing project → GitHub** → escolha o repositório.
+2. A Netlify lê o `netlify.toml` (na raiz): pasta `frontend`, comando `npm run build`, publica `dist`, Node 20. Não precisa mudar nada nessa tela.
+3. Antes do primeiro deploy, em **Environment variables**, crie:
+
+| Variável | Valor |
+|---|---|
+| `VITE_API_URL` | `https://api.seudominio.com.br/api` (até o domínio existir: `https://barbearia-api.onrender.com/api`) |
+
+`VITE_API_URL` não é segredo (vai dentro do site), mas precisa estar certo: **sem ele, o build falha de propósito** com a mensagem “Defina VITE_API_URL na Netlify...”.
+
+### 6.2 O que o `netlify.toml` já faz
+- Todas as rotas (`/loja`, `/inscricoes/...`, `/admin`) abrem o site (aplicativo de página única).
+- Cabeçalhos de segurança (HSTS, `nosniff`, bloqueio de iframe, etc.).
+- Cache longo para os arquivos com hash do Vite; o `index.html` sempre atualizado.
+
+### 6.3 Depois de trocar o domínio
+Sempre que mudar `VITE_API_URL`, faça **Deploys → Trigger deploy → Deploy site**: o valor entra no site na hora do build.
+
+---
+
+## 7. Domínio, DNS e HTTPS (passo a passo)
+
+### 7.1 Estrutura recomendada
+
+| Endereço | Onde roda | Papel |
+|---|---|---|
+| `www.seudominio.com.br` | Netlify | **endereço principal do site** |
+| `seudominio.com.br` (sem www) | Netlify | redireciona para o `www` |
+| `api.seudominio.com.br` | Render | API (o cliente nunca digita) |
+
+**Por que o `www` como principal (e não o domínio sem www):** a documentação da Netlify recomenda um subdomínio como principal quando o DNS fica fora dela, porque o domínio “pelado” só pode apontar para um IP fixo e não usa o roteamento da rede de distribuição deles. O DNS do registro.br não oferece o tipo de registro (ALIAS/ANAME) que resolveria isso. Quem digitar sem `www` chega do mesmo jeito (redirecionamento automático).
+
+> Prefere o domínio sem `www` como principal? Use a **Opção B** abaixo (DNS na Netlify), que suporta isso bem. Nesse caso troque `www.seudominio.com.br` por `seudominio.com.br` em `FRONTEND_URL` e no Asaas.
+
+### 7.2 Escolha onde ficará o DNS
+
+| | **Opção A: DNS no registro.br** (recomendada) | **Opção B: DNS na Netlify** |
+|---|---|---|
+| O que muda no registro.br | só cria registros na zona DNS | troca os **servidores DNS** do domínio para os da Netlify |
+| Onde ficam os registros da API e do Resend | no registro.br | no painel de DNS da Netlify |
+| Domínio sem www como principal | funciona, mas por IP fixo | funciona plenamente |
+| Risco | baixo; tudo continua onde está | se o dono já usa e-mail no domínio (ex.: Google Workspace), os registros de e-mail precisam ser recriados na Netlify **antes** da troca |
+
+Siga **uma** das duas.
+
+### 7.3 Opção A: DNS no registro.br
+
+**1. Na Netlify (site):** *Domain management → Add a domain* → digite `www.seudominio.com.br` → confirme. A Netlify adiciona também o domínio sem www e mostra **“Pending DNS verification”** com os valores exatos para copiar:
+- o **CNAME** do `www` (algo como `NOME-DO-SITE.netlify.app`);
+- o registro **A** do domínio sem www (o IP do balanceador da Netlify; copie o que o painel mostrar).
+
+**2. No Render (API):** *barbearia-api → Settings → Custom Domains → + Add Custom Domain* → `api.seudominio.com.br` → *Save*. O Render mostra o **CNAME** para copiar (o endereço `....onrender.com` do serviço).
+
+**3. No registro.br:** *Domínios → seu domínio → DNS → Configurar zona DNS* (ou *Editar zona*) e crie:
+
+| Tipo | Nome | Valor (copie do painel) | Vem de |
+|---|---|---|---|
+| `A` | *(vazio / raiz)* | IP mostrado pela Netlify | Netlify |
+| `CNAME` | `www` | `NOME-DO-SITE.netlify.app` mostrado pela Netlify | Netlify |
+| `CNAME` | `api` | `barbearia-api.onrender.com` (ou o que o Render mostrar) | Render |
+
+Cuidados:
+- **Apague registros `AAAA`** que existirem na raiz, no `www` ou no `api` (o Render pede isso, e um IPv6 antigo atrapalha a emissão do certificado).
+- Se a zona tiver registros **CAA**, inclua `letsencrypt.org` (Netlify e Render) e `pki.goog` (Render). Sem registros CAA, não precisa fazer nada.
+- **Não** coloque `https://` nem barra no valor dos registros.
+
+**4. Verificar:** aguarde a propagação (de minutos a algumas horas) e:
+- Netlify: o aviso “Pending DNS verification” some e, em *Domain management → HTTPS*, aparece o certificado emitido.
+- Render: clique em **Verify** ao lado do domínio; depois aparece **Certificate Issued**. (Um erro 502 logo após verificar é normal por alguns minutos.)
+
+### 7.4 Opção B: DNS na Netlify
+1. Netlify: *Domains → Add or register domain* → `seudominio.com.br` → siga até **“Set up Netlify DNS”**. A Netlify mostra **4 servidores de nomes** (copie do painel).
+2. Antes de trocar: se o domínio tiver e-mail (MX) ou outros registros no registro.br, recrie-os no painel de DNS da Netlify.
+3. registro.br: *Domínios → seu domínio → DNS → Alterar servidores DNS* → cole os 4 servidores da Netlify. A troca pode levar até 24 h (o registro.br avisa no painel).
+4. Netlify: no site, *Domain management → Add a domain* → `seudominio.com.br` (os registros da Netlify são criados sozinhos).
+5. Render: adicione `api.seudominio.com.br` (como em 7.3, passo 2) e, no **painel de DNS da Netlify** (*Domains → seudominio.com.br → Add new record*), crie o `CNAME` `api` → valor mostrado pelo Render. Depois, **Verify** no Render.
+6. Os registros do Resend (seção 9) também vão no painel de DNS da Netlify.
+
+### 7.5 HTTPS: o que esperar e como conferir
+- **Não é preciso comprar nem instalar certificado.** Netlify (Let's Encrypt) e Render (Let's Encrypt ou Google Trust Services) emitem e **renovam sozinhos**, de graça, assim que o DNS aponta para eles.
+- O Render **redireciona HTTP → HTTPS** sozinho. A Netlify também redireciona assim que o certificado está ativo; confira com o teste abaixo.
+- O `netlify.toml` envia o cabeçalho **HSTS** (o navegador passa a usar só HTTPS). Não use `preload` sem certeza: é difícil de desfazer.
+
+Testes (no Git Bash ou no PowerShell do Windows, use `curl.exe` no lugar de `curl`):
+```bash
+# DNS apontando certo
+nslookup www.seudominio.com.br
+nslookup api.seudominio.com.br
+
+# Redirecionamentos (esperado: 301/308 com Location em https://www...)
+curl -sI http://seudominio.com.br | grep -iE "^HTTP|^location"
+curl -sI https://seudominio.com.br | grep -iE "^HTTP|^location"
+curl -sI http://api.seudominio.com.br/health | grep -iE "^HTTP|^location"
+
+# Certificado válido (mostra emissor e validade)
+curl -svI https://www.seudominio.com.br 2>&1 | grep -iE "issuer|expire|subject:"
+curl -svI https://api.seudominio.com.br/health 2>&1 | grep -iE "issuer|expire|subject:"
+
+# API e banco respondendo pelo domínio
+curl -s https://api.seudominio.com.br/health    # {"ok":true}
+```
+No navegador: clique no cadeado → *Conexão segura → Certificado válido*: confira o domínio e a data de validade (renovação automática antes de vencer).
+
+### 7.6 Depois que os cadeados aparecerem
+1. Render → *Environment*: `FRONTEND_URL=https://www.seudominio.com.br` e `API_PUBLIC_URL=https://api.seudominio.com.br`.
+2. Netlify → `VITE_API_URL=https://api.seudominio.com.br/api` → *Trigger deploy*.
+3. Confira o `TRUST_PROXY` (seção 5.4).
+4. Abra o site, entre e navegue: se aparecer erro de CORS no console do navegador (F12), o `FRONTEND_URL` não bate exatamente com o endereço da barra (www, https, sem barra no fim).
+
+---
+
+## 8. Asaas (pagamentos reais): por último
+
+Até aqui tudo roda em **sandbox** (dinheiro de mentira). Só passe para produção depois do teste completo da seção 14.
+
+### 8.1 Conta do dono
 1. O dono cria a conta em https://www.asaas.com com o **CPF ou CNPJ dele** (CNPJ/MEI é o recomendado para loja).
-2. Envia os documentos que o Asaas pedir (documento com foto, selfie, comprovante; para CNPJ, contrato social ou CCMEI) e aguarda a aprovação. **Sem conta aprovada, as cobranças não são liberadas.**
+2. Envia os documentos que o Asaas pedir e aguarda a aprovação. **Sem conta aprovada, as cobranças não são liberadas.**
 3. Cadastra a **conta bancária** dele para transferir o dinheiro recebido.
-4. Em **Pix > Minhas chaves**, cadastra uma **chave Pix** (pode ser a aleatória). Sem chave Pix ativa o Asaas não gera QR Code. A chave **não vai no .env**.
-5. Em **Minha conta > Informações**, coloca o **site** da barbearia (`https://barbeariaimperial.com.br`). Isso libera o redirecionamento do cliente de volta ao site depois de pagar.
+4. Em **Pix → Minhas chaves**, cadastra uma **chave Pix** (pode ser a aleatória). Sem chave Pix ativa o Asaas não gera QR Code. A chave **não vai em variável de ambiente**.
+5. Em **Minha conta → Informações**, coloca o **site**: `https://www.seudominio.com.br`. Isso libera o retorno do cliente ao site depois de pagar.
 
-### 4.2 Chave de API (o dono gera e te passa)
-1. **Integrações > Chaves de API > Gerar chave** (produção).
-2. A chave começa com `$aact_prod_...` e **aparece uma vez só**. O dono copia e te passa por um canal seguro (gerenciador de senhas, nunca grupo de WhatsApp).
-3. Você coloca em `ASAAS_API_KEY=` (sem aspas) e `ASAAS_ENV=production`.
+### 8.2 Chave de API (o dono gera e te passa)
+1. **Integrações → Chaves de API → Gerar chave** (na conta de produção).
+2. Começa com `$aact_prod_...` e **aparece uma vez só**. O dono te passa por canal seguro (gerenciador de senhas, nunca grupo de WhatsApp).
+3. No Render → *Environment*: `ASAAS_API_KEY` = a chave de produção **e** `ASAAS_ENV=production`, **juntos** na mesma edição. Se um dos dois ficar para trás, a API recusa subir (proteção contra cobrança no ambiente errado) e o log explica.
 
-### 4.3 Webhook (avisa o sistema quando um pagamento entra)
-Em **Integrações > Webhooks > Adicionar**:
+### 8.3 Webhook (avisa o sistema quando um pagamento entra)
+Em **Integrações → Webhooks → Adicionar**:
+
 | Campo | Valor |
 |---|---|
 | Nome | Site barbearia |
-| URL | `https://barbeariaimperial.com.br/api/webhooks/asaas` |
+| URL | `https://api.seudominio.com.br/api/webhooks/asaas` |
 | E-mail para avisos de falha | e-mail do dono ou o seu |
 | Versão da API | v3 |
-| Token de autenticação | **o mesmo valor** do `ASAAS_WEBHOOK_TOKEN` |
+| Token de autenticação | **o mesmo valor** de `ASAAS_WEBHOOK_TOKEN` no Render |
 | Fila de sincronização | ativada |
 | Tipo de envio | sequencial |
 | Eventos | **Cobranças** (todos os `PAYMENT_*`) e **Assinaturas** (todos os `SUBSCRIPTION_*`) |
 
-Se o webhook falhar (servidor fora do ar), o sistema **não perde pagamento**: a cada poucos minutos ele confere no Asaas as cobranças pendentes. O webhook só deixa a confirmação instantânea.
+Como o sistema trata os pagamentos (já implementado e testado):
+- O webhook só é aceito com o token certo no cabeçalho `asaas-access-token`.
+- Cada evento é gravado pelo id: o mesmo evento repetido é ignorado (idempotência).
+- **O sistema nunca confia no que o webhook ou o navegador dizem**: ele consulta a cobrança na API do Asaas com a chave dele antes de marcar como pago. Voltar para a página de “sucesso” não confirma nada.
+- Se o webhook falhar (ex.: API fora do ar), **nenhum pagamento se perde**: a cada minuto o sistema confere no Asaas as cobranças pendentes.
 
-### 4.4 Depois de mudar o .env
-```bash
-docker compose -f docker-compose.prod.yml up -d api
-```
+### 8.4 Teste real (com autorização do dono, valor pequeno)
+1. Crie um produto de **R$ 5,00** (mínimo do Asaas) e compre pagando com Pix.
+2. O pedido muda sozinho para **Pago** em segundos e aparece no *Financeiro*.
+3. Estorne no painel do Asaas: o pedido muda para **Estornado** sozinho.
+4. (Se for usar) faça o mesmo com uma inscrição paga de evento: estornada, a vaga volta.
 
-### 4.5 Teste real (com dinheiro de verdade, valor pequeno)
-1. Crie um produto de **R$ 5,00** (mínimo do Asaas) e compre pelo site pagando com Pix.
-2. O pedido tem que mudar sozinho para **Pago** em segundos (webhook) e aparecer no *Financeiro*.
-3. No painel do Asaas, estorne a cobrança se quiser o dinheiro de volta.
-
-### 4.6 Taxas do Asaas (pagas pelo dono, descontadas de cada venda)
-Tabela oficial: https://www.asaas.com/precos-e-taxas. Em outubro de 2026 a página mostrava:
+### 8.5 Taxas do Asaas (descontadas de cada venda)
+Tabela oficial: https://www.asaas.com/precos-e-taxas. Em outubro de 2026:
 - **Pix:** R$ 1,99 por cobrança recebida (R$ 0,99 nos 3 primeiros meses).
-- **Cartão à vista:** 2,99% + R$ 0,49 (1,99% nos 3 primeiros meses). Parcelado tem percentual maior. O cartão cai na conta em ~30 dias (antecipação é paga à parte).
-- **Sem mensalidade.** Transferência Pix para a conta do dono: grátis para pessoa física; para CNPJ, 30 grátis por mês.
-- **Notificações do Asaas** (e-mail, SMS, WhatsApp, R$ 0,55 a R$ 0,99): o sistema **já desliga** isso ao cadastrar cada cliente (`notificationDisabled`). Os avisos saem do nosso WhatsApp. Não reative no painel, ou o dono paga duas vezes.
-
-As taxas reais do contrato dele ficam em **Menu do usuário > Taxas**, dentro do Asaas.
+- **Cartão de crédito à vista:** 2,99% + R$ 0,49 (1,99% nos 3 primeiros meses). Cai na conta em ~30 dias.
+- **Cartão de débito:** o Asaas **não oferece** débito em cobranças online (só Pix, cartão de crédito e boleto), por isso o site não oferece débito.
+- **Notificações do Asaas** (e-mail, SMS, WhatsApp, R$ 0,55 a R$ 0,99): o sistema **já desliga** ao cadastrar cada cliente. Não reative no painel, ou o dono paga duas vezes.
 
 ---
 
-## 5. E-mail (Resend): recuperação de senha
+## 9. E-mail (Resend): recuperação de senha
+1. Conta em https://resend.com.
+2. **Domains → Add domain**: `seudominio.com.br`. O Resend mostra os registros DNS (TXT e MX para SPF e DKIM). Copie-os **exatamente** para onde está o seu DNS: registro.br (Opção A) ou painel DNS da Netlify (Opção B). Aguarde **Verified**.
+3. **API Keys → Create** (*Sending access*).
+4. No Render: `RESEND_API_KEY`, `EMAIL_FROM=Barbearia Imperial <nao-responda@seudominio.com.br>` e `EMAIL_PROVIDER=resend`.
+5. Teste em *Entrar → Esqueci minha senha* com um e-mail seu.
 
-1. Conta em https://resend.com (do dono, ou a sua no começo).
-2. **Domains > Add domain**: `barbeariaimperial.com.br`. O Resend mostra 3 ou 4 registros DNS (TXT/MX para SPF e DKIM).
-3. No **registro.br > DNS**, crie exatamente esses registros. Aguarde o Resend mostrar **Verified**.
-4. **API Keys > Create**: permissão *Sending access*. Coloque em `RESEND_API_KEY=`.
-5. `EMAIL_FROM=Barbearia Imperial <nao-responda@barbeariaimperial.com.br>` (tem que ser do domínio verificado; `onboarding@resend.dev` só envia para o seu próprio e-mail de teste).
-6. `EMAIL_PROVIDER=resend` e reinicie a API. Teste em *Entrar > Esqueci minha senha*.
-
-Custo: o plano grátis tem limite mensal e diário de envios (confira em https://resend.com/pricing). Recuperação de senha gasta pouquíssimo.
+Sem domínio verificado o Resend só entrega no e-mail de quem criou a conta Resend (`onboarding@resend.dev`). Preço: https://resend.com/pricing.
 
 ---
 
-## 6. WhatsApp: avisos automáticos (pago pelo dono)
+## 10. WhatsApp: avisos automáticos (pago pelo dono)
 
-### O que o sistema envia
-- Para o **barbeiro**: novo agendamento e cancelamento.
-- Para o **cliente**: confirmação, **lembrete antes do horário**, cancelamento pela barbearia, pedido da loja pago e pronto para retirar, situação do VIP.
+**O que o sistema envia:** ao barbeiro (novo agendamento e cancelamento); ao cliente (confirmação, lembrete antes do horário, cancelamento pela barbearia, pedido pago e pronto para retirar, inscrição em evento confirmada, situação do VIP). Cerca de 3 a 4 mensagens por agendamento. Toda mensagem fica registrada, e uma falha de WhatsApp **nunca** cancela agendamento, pedido ou inscrição.
 
-Estimativa: **~3 a 4 mensagens por agendamento**. Uma barbearia com 300 atendimentos por mês envia por volta de 1.000 mensagens.
-
-Toda mensagem fica registrada (enviada, falhou ou pulada por falta de telefone). Uma falha de WhatsApp **nunca** cancela agendamento nem pedido.
-
-### Qual usar
-
-| | **Z-API** (recomendado para começar) | **API oficial da Meta (Cloud API)** |
+| | **Z-API** (recomendado) | **API oficial da Meta** |
 |---|---|---|
-| Como funciona | conecta um WhatsApp comum ou Business lendo um QR Code (como o WhatsApp Web) | WhatsApp Business Platform, número registrado na Meta |
-| Custo | **mensalidade fixa por número** (~R$ 99/mês; confira em https://www.z-api.io), mensagens ilimitadas | **por mensagem**, preço por categoria e país; tabela oficial: https://developers.facebook.com/docs/whatsapp/pricing |
-| Burocracia | baixa: cria a instância, lê o QR Code e pronto | alta: Meta Business verificado, número dedicado, **modelos de mensagem aprovados** |
-| Risco | é uma API **não oficial**: se o número mandar muita mensagem ou receber denúncias, o WhatsApp pode bloqueá-lo. Use um **chip só para a barbearia** | oficial, sem risco de bloqueio por uso de API |
-| Situação no sistema | **implementado**; falta configurar e validar com o número real | **parcial**: o sistema envia texto livre. A Meta só aceita texto livre até 24 h depois de o cliente mandar mensagem; lembretes e avisos fora dessa janela exigem **modelos aprovados**, que ainda não estão implementados |
+| Custo | ~R$ 99/mês por número, ilimitado (https://www.z-api.io) | por mensagem (https://developers.facebook.com/docs/whatsapp/pricing) |
+| Burocracia | baixa: lê um QR Code | alta: Meta Business verificado e modelos aprovados |
+| Risco | não oficial: use um **chip só da barbearia** | oficial |
+| No sistema | **implementado**; falta validar com o número real | **parcial**: lembretes e avisos exigem modelos aprovados, ainda não implementados |
 
-**Recomendação:** começar com a **Z-API**, num número exclusivo da barbearia. Se o volume crescer ou o dono quiser a via oficial, eu implemento os modelos da Meta (é uma etapa à parte).
+### 10.1 Configurar a Z-API
+1. O dono cria a conta e assina o plano.
+2. **Instâncias → Nova instância**; no celular da barbearia: *WhatsApp → Aparelhos conectados → Conectar aparelho* → lê o QR Code.
+3. No Render: `ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN` (em *Segurança* da conta Z-API) e `WHATSAPP_PROVIDER=zapi`.
+4. Teste com um agendamento usando o seu número. Falhas aparecem em *barbearia-api → Logs* (procure `[notify]`).
 
-### 6.1 Configurar a Z-API (o dono paga, você configura)
-1. O dono cria a conta em https://www.z-api.io e assina o plano (cartão dele).
-2. **Instâncias > Nova instância**. Com o celular da barbearia: *WhatsApp > Aparelhos conectados > Conectar aparelho* e lê o QR Code da instância.
-3. Na instância, copie o **ID da instância** e o **Token** → `ZAPI_INSTANCE_ID` e `ZAPI_TOKEN`.
-4. Em **Segurança** (conta), ative e copie o **Client-Token** → `ZAPI_CLIENT_TOKEN`.
-5. `WHATSAPP_PROVIDER=zapi` e reinicie a API.
-6. Teste: faça um agendamento com o seu número no cadastro. Você e o barbeiro devem receber a mensagem. Se falhar, o motivo aparece em `docker compose -f docker-compose.prod.yml logs api | grep notify`.
-
-Cuidados: o celular conectado pode ficar desligado (a Z-API mantém a sessão), mas **não desconecte** o aparelho em "Aparelhos conectados". Se desconectar, leia o QR Code de novo.
-
-### 6.2 Telefones
-O sistema guarda os números como `55 + DDD + número`. Cada barbeiro tem o WhatsApp dele cadastrado em *Equipe* (é para lá que vão os avisos). O cliente informa o celular no cadastro.
+Não desconecte o aparelho em “Aparelhos conectados”; se acontecer, leia o QR Code de novo.
 
 ---
 
-## 7. Imagens (Cloudinary)
-- Pode continuar a sua conta atual ou criar uma no nome do dono (https://cloudinary.com, plano grátis). Se trocar de conta, as imagens de teste não vão junto (o que é bom: em produção o conteúdo é cadastrado do zero).
-- Use outra pasta para não misturar com os testes: `CLOUDINARY_FOLDER=barbearia-producao`.
-- As 3 chaves ficam em *Settings > API Keys*.
+## 11. Imagens (Cloudinary)
+- Pode manter a sua conta ou criar uma no nome do dono (plano grátis): https://cloudinary.com.
+- `CLOUDINARY_FOLDER=barbearia-producao` (já no `render.yaml`) separa as imagens de produção das de teste.
+- As 3 chaves ficam em *Settings → API Keys*.
+- Fotos do admin (galeria, cardápio, loja, eventos) e, agora, as **fotos de perfil** ficam lá. Nada depende do disco do Render.
 
 ---
 
-## 8. Login social e Google Agenda (opcional)
-Endereços de retorno para cadastrar em cada provedor (troque o domínio):
+## 12. Login social e Google Agenda (opcional)
+Com a API em `api.`, os endereços de retorno são:
+
 | Provedor | URL de retorno (redirect URI) |
 |---|---|
-| Google (login) | `https://barbeariaimperial.com.br/api/auth/google/callback` |
-| Google Agenda (barbeiros) | `https://barbeariaimperial.com.br/api/barber/google/callback` |
-| Facebook | `https://barbeariaimperial.com.br/api/auth/facebook/callback` |
-| GitHub | `https://barbeariaimperial.com.br/api/auth/github/callback` |
+| Google (login) | `https://api.seudominio.com.br/api/auth/google/callback` |
+| Google Agenda (barbeiros) | `https://api.seudominio.com.br/api/barber/google/callback` |
+| Facebook | `https://api.seudominio.com.br/api/auth/facebook/callback` |
+| GitHub | `https://api.seudominio.com.br/api/auth/github/callback` |
 
-**Google** (https://console.cloud.google.com, com a conta Google da barbearia):
-1. Crie um projeto. Em **APIs e serviços**, ative a **Google Calendar API**.
-2. **Tela de consentimento OAuth**: externo, nome da barbearia, e-mail do dono, domínio autorizado `barbeariaimperial.com.br`. Escopos: `openid`, `email`, `profile` e `calendar.events`.
-3. **Publique o app** (status *Em produção*). Em modo *Teste*, o acesso ao Google Agenda expira a cada 7 dias. Como a agenda é um escopo sensível, o Google mostra o aviso "app não verificado" até passar pela verificação dele; para poucos barbeiros dá para seguir clicando em *Avançado > Continuar*.
-4. **Credenciais > Criar ID do cliente OAuth > Aplicativo da Web**, com as duas URLs do Google da tabela. Copie o ID e a chave secreta → `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
+**Google** (https://console.cloud.google.com, conta Google da barbearia):
+1. Crie um projeto e ative a **Google Calendar API**.
+2. **Tela de consentimento OAuth**: externo, nome da barbearia, e-mail do dono, domínio autorizado `seudominio.com.br`. Escopos: `openid`, `email`, `profile`, `calendar.events`.
+3. **Publique o app** (*Em produção*). Em modo *Teste*, o acesso ao Google Agenda expira a cada 7 dias. Até a verificação do Google, aparece o aviso “app não verificado” (para poucos barbeiros, dá para seguir em *Avançado → Continuar*).
+4. **Credenciais → ID do cliente OAuth → Aplicativo da Web** com as duas URLs do Google. No Render: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
 
-**Facebook** exige app em modo *Live* e verificação da empresa. Se não for usar, deixe vazio: o botão some.
-
----
-
-## 9. Backups (obrigatório)
-Backup automático do banco todo dia às 3h, mantendo 14 dias:
-```bash
-mkdir -p /opt/barbearia/backups
-crontab -e
-```
-Adicione a linha:
-```
-0 3 * * * cd /opt/barbearia && docker compose -f docker-compose.prod.yml exec -T db pg_dump -U barbearia -d barbearia --no-owner | gzip > backups/barbearia-$(date +\%F).sql.gz && find backups -name '*.sql.gz' -mtime +14 -delete
-```
-**Copie os backups para fora do servidor** de vez em quando (Google Drive do dono, por exemplo): se o servidor sumir, o backup some junto.
-
-Restaurar (cuidado, substitui os dados):
-```bash
-gunzip -c backups/barbearia-AAAA-MM-DD.sql.gz | docker compose -f docker-compose.prod.yml exec -T db psql -U barbearia -d barbearia
-```
+Facebook e GitHub não estão no `render.yaml`; se for usar, crie as variáveis `FACEBOOK_*`/`GITHUB_*` em *Environment*. Vazio = botão some.
 
 ---
 
-## 10. Atualizar o sistema depois
-```bash
-cd /opt/barbearia
-docker compose -f docker-compose.prod.yml exec -T db pg_dump -U barbearia -d barbearia --no-owner | gzip > backups/antes-update-$(date +%F).sql.gz
-git pull
-docker compose -f docker-compose.prod.yml up -d --build
-```
-As migrations do banco rodam sozinhas ao iniciar a API.
+## 13. Primeiro administrador e dados reais
+1. O dono cria a conta pelo site.
+2. Render → *barbearia-api → Shell*:
+   ```bash
+   npm run admin:create -- email-do-dono@gmail.com
+   ```
+3. Ele sai e entra de novo: aparece **Administração**. Outros admins: *Administração → Permissões*.
+4. Pelo painel: serviços e preços reais; barbeiros de exemplo renomeados/desativados e os reais com WhatsApp e conta ligada (*Equipe*); horários e feriados; cardápio, loja, eventos, galeria, VIP; regra de comissão.
+
+**Nunca rode `npm run demo:data` em produção.** Ele já se recusa com `ASAAS_ENV=production`, mas também não deve ser rodado em sandbox no servidor oficial (encheria o site de exemplos). Banco de produção começa limpo: **não copie o banco de testes** (os clientes de lá têm cadastro no Asaas sandbox).
 
 ---
 
-## 11. Checklist final antes de divulgar
-- [ ] `https://seu-dominio` abre com cadeado; `http://` e `www.` redirecionam.
-- [ ] Dono é administrador; barbeiros de exemplo renomeados ou desativados; serviços e preços reais.
-- [ ] Nenhum dado de exemplo (selo "Exemplo") no site. Se rodou `demo:data` antes de ligar o Asaas de produção: `docker compose -f docker-compose.prod.yml exec api npm run demo:data -- --remove`.
-- [ ] Cada barbeiro com conta ligada e WhatsApp cadastrado em *Equipe*.
-- [ ] Horários, almoço e feriados conferidos.
+## 14. Testes de funcionamento (antes de divulgar)
+Ainda com **Asaas em sandbox**:
+- [ ] `https://seudominio.com.br` e `http://...` levam a `https://www.seudominio.com.br` com cadeado.
+- [ ] `https://api.seudominio.com.br/health` → `{"ok":true}`; `/health/ip` mostra o seu IP.
+- [ ] Criar conta, entrar, sair; *Esqueci minha senha* (depois do Resend).
+- [ ] Agendar com vários serviços; o horário some para outra pessoa; cancelar libera.
+- [ ] Loja: carrinho → checkout → QR Code Pix aparece → pague no sandbox (painel do Asaas sandbox → cobrança → *Confirmar pagamento*) → o pedido vira **Pago** sozinho em até 1 minuto.
+- [ ] Inscrição em evento: gratuita (confirma na hora) e paga (mesmo fluxo do Pix).
+- [ ] Foto de perfil: enviar, fazer um novo deploy no Render, a foto continua lá.
+- [ ] Admin: painel completo abre; usuário comum **não** acessa `/admin` (redireciona) nem a API de admin (403).
+- [ ] Celular: navegar pelo site inteiro sem rolagem lateral.
+
+Depois, o teste real do Asaas (seção 8.4).
+
+---
+
+## 15. Backups e recuperação
+
+### 15.1 O que o Render já faz (Postgres pago)
+- **Recuperação para um momento (PITR):** qualquer instante dos **últimos 3 dias** (workspace Hobby; 7 dias no Pro).
+- **Exportação lógica manual:** *barbearia-db → Recovery → Create export*; fica disponível para download por **7 dias** (arquivo `.dir.tar.gz`).
+
+Fonte: https://render.com/docs/postgresql-backups
+
+### 15.2 O que você faz (cópia fora do Render)
+Toda **semana** (e antes de qualquer atualização grande): *Recovery → Create export* → baixe o arquivo → guarde no Google Drive do dono, numa pasta “Backups barbearia”, mantendo pelo menos as últimas 8 semanas. Se o Render tiver um problema sério ou a conta for perdida, essa cópia é o que salva os dados.
+
+### 15.3 Restaurar
+**Erro recente (até 3 dias), ex.: algo apagado por engano:**
+1. *barbearia-db → Recovery → Point-in-time recovery* → escolha o horário **antes** do erro. O Render cria um **banco novo** com o estado daquele momento (o original não é tocado).
+2. Confira o banco novo (*Shell* da API apontando para ele, ou com a URL externa e um IP liberado).
+3. Se estiver certo: em *barbearia-api → Environment*, troque o `DATABASE_URL` pela **Internal Database URL** do banco novo e salve. Depois de conferir o site, apague o banco antigo para não pagar dois.
+
+**A partir de uma exportação baixada (desastre ou mais de 3 dias):**
+1. Crie um Postgres novo no Render (mesmo plano, região Virginia, versão 16).
+2. Em *Access Control* do banco novo, libere **temporariamente** o seu IP.
+3. No seu computador (com Docker):
+   ```bash
+   tar -xzf export.dir.tar.gz            # gera uma pasta
+   docker run --rm -v "$PWD":/backup postgres:16 \
+     pg_restore --no-owner --no-acl -d "URL_EXTERNA_DO_BANCO_NOVO" /backup/NOME_DA_PASTA
+   ```
+   (A URL externa fica em *barbearia-db novo → Connect → External*. Não salve essa URL em arquivo.)
+4. Remova o seu IP do *Access Control* e aponte o `DATABASE_URL` da API para o banco novo (Internal URL).
+
+**Treine a restauração uma vez** (num banco de teste) antes de precisar dela.
+
+### 15.4 Outros dados
+- **Imagens:** ficam no Cloudinary (não estão no banco).
+- **Variáveis de ambiente:** guarde uma cópia no gerenciador de senhas do dono, principalmente `ENCRYPTION_KEY`, `JWT_SECRET` e `ASAAS_WEBHOOK_TOKEN`.
+
+---
+
+## 16. Monitoramento
+- **Saúde da API:** o Render chama `/health` sozinho; se falhar, reinicia a API e mostra o evento em *Events*.
+- **Logs:** *barbearia-api → Logs* (erros de pagamento aparecem com `[orders]`, `[webhook]`, `[inscricao]`, `[vip]`; WhatsApp com `[notify]`).
+- **Avisos por e-mail:** no Render, nas configurações do workspace, em *Notifications* (falha de deploy ou serviço caído). Na Netlify, em *Project configuration* (ou *Site configuration*) → *Notifications* → aviso de deploy com falha.
+- **Asaas:** *Integrações → Webhooks → Logs* mostra se as entregas estão falhando; o e-mail cadastrado no webhook recebe avisos.
+- **No próprio sistema:** a *Visão geral* do admin lista “Precisa de atenção” (pedidos em revisão, inscrições em revisão, despesas vencidas, VIP em atraso, estoque).
+- **Créditos da Netlify:** *Billing* mostra o consumo do mês.
+- (Opcional) Um monitor externo gratuito (ex.: UptimeRobot) chamando `https://api.seudominio.com.br/health` a cada 5 minutos avisa por e-mail se o site cair.
+
+---
+
+## 17. Atualizar o sistema depois
+1. Faça uma exportação do banco (seção 15.2) antes de mudanças grandes.
+2. `git push` na branch principal: o Render e a Netlify publicam sozinhos (`autoDeployTrigger: commit`).
+3. As migrations rodam ao iniciar a API. O Render só troca para a versão nova depois que `/health` responder; se a nova versão falhar, a antiga continua no ar.
+4. Confira os logs do Render e abra o site.
+
+---
+
+## 18. Checklist final antes de divulgar
+- [ ] Cadeado em `www.`, na raiz (redireciona) e em `api.`; `http://` redireciona para `https://`.
+- [ ] `FRONTEND_URL`, `API_PUBLIC_URL` e `VITE_API_URL` com o domínio definitivo; `TRUST_PROXY` conferido.
+- [ ] Dono é administrador; barbeiros e serviços de exemplo ajustados; horários conferidos.
+- [ ] Nenhum dado de exemplo (selo “Exemplo”) no site.
+- [ ] Cada barbeiro com conta ligada e WhatsApp em *Equipe*.
 - [ ] Agendamento de teste: cliente e barbeiro receberam o WhatsApp.
-- [ ] *Esqueci minha senha* chegou por e-mail (remetente do domínio).
-- [ ] Compra de R$ 5 com Pix confirmada sozinha (webhook) e estornada.
-- [ ] Inscrição paga de teste num evento (valor mínimo R$ 5) confirmada e estornada: a vaga volta sozinha.
-- [ ] Assinatura VIP de teste criada e cancelada (se for oferecer VIP).
+- [ ] *Esqueci minha senha* chegou por e-mail do domínio.
+- [ ] Asaas em produção: `ASAAS_ENV=production` + chave `$aact_prod_`, webhook com a URL `api.` e o token certo; compra de R$ 5 confirmada sozinha e estornada.
+- [ ] Inscrição paga de teste confirmada e estornada (se usar eventos pagos).
+- [ ] Assinatura VIP de teste criada e cancelada (se oferecer VIP).
 - [ ] Regra de comissão cadastrada.
-- [ ] Backup diário configurado e um backup copiado para fora do servidor.
-- [ ] Cópia dos dois `.env` guardada com o dono.
-- [ ] (Recomendado) Página de política de privacidade: o site guarda nome, e-mail e celular dos clientes (LGPD).
+- [ ] Primeira exportação do banco baixada e guardada fora do Render.
+- [ ] Cópia das variáveis de ambiente (principalmente `ENCRYPTION_KEY`) com o dono.
+- [ ] Repositório do GitHub **privado**.
+- [ ] (Recomendado) Página de política de privacidade (LGPD): o site guarda nome, e-mail e celular.
 
-## Problemas comuns
+---
+
+## 19. Problemas comuns
+
 | Sintoma | Causa provável |
 |---|---|
-| Site sem cadeado / erro de certificado | DNS ainda não aponta para o servidor, ou portas 80/443 fechadas no firewall do provedor |
-| API não sobe | variável inválida no `backend/.env`: `docker compose -f docker-compose.prod.yml logs api` mostra qual |
-| Pix sem QR Code | conta Asaas sem chave Pix ativa, ou conta ainda não aprovada |
-| Pagamento não confirma na hora | webhook com URL ou token errado (confere em *Integrações > Webhooks > Logs*); a rotina confirma em poucos minutos de qualquer jeito |
-| Ninguém recebe WhatsApp | instância Z-API desconectada (ler o QR Code de novo) ou mensalidade vencida |
+| Build da Netlify falha com “Defina VITE_API_URL” | variável ausente ou sem `https://` na Netlify |
+| Site abre mas nada carrega; console (F12) mostra **CORS** | `FRONTEND_URL` no Render diferente do endereço da barra (www, https, barra no fim) |
+| Site carrega, mas a API dá **erro de rede** | `VITE_API_URL` errado, ou faltou *Trigger deploy* depois de mudar |
+| Rota como `/loja` dá **404** ao recarregar | `netlify.toml` não está na raiz do repositório |
+| Sem cadeado / “Pending DNS verification” | DNS ainda propagando, registro errado, `AAAA` antigo ou `CAA` sem `letsencrypt.org`/`pki.goog` |
+| Erro 502 logo depois de verificar o domínio no Render | normal por alguns minutos (roteamento atualizando) |
+| API não sobe (Render mostra *Deploy failed*) | variável inválida: o log diz qual (ex.: chave do Asaas de outro ambiente) |
+| “Muitas tentativas” para todo mundo ao mesmo tempo | `TRUST_PROXY` errado (seção 5.4) |
+| Pix sem QR Code | conta Asaas sem chave Pix ativa ou ainda não aprovada |
+| Pagamento não confirma na hora | webhook com URL ou token errado (*Webhooks → Logs*); a rotina confirma em até 1 minuto de qualquer jeito |
+| Ninguém recebe WhatsApp | instância Z-API desconectada ou mensalidade vencida; `WHATSAPP_PROVIDER` ainda `console` |
 | E-mail não chega | domínio não verificado no Resend ou `EMAIL_FROM` de outro domínio |
-| Barbeiro perdeu o Google Agenda | app do Google em modo *Teste* (expira em 7 dias) ou `ENCRYPTION_KEY` trocado |
+| Barbeiro perdeu o Google Agenda | app do Google em modo *Teste* ou `ENCRYPTION_KEY` trocado |
+| Site fora do ar no fim do mês | créditos da Netlify acabaram: ligue a recarga automática |
+
+---
+
+## Apêndice: alternativa com servidor próprio (VPS)
+O projeto ainda tem `docker-compose.prod.yml`, `deploy/Caddyfile` e `frontend/Dockerfile` para rodar tudo num servidor Linux próprio (site e API no mesmo domínio, HTTPS pelo Caddy). **Não são usados** na arquitetura Netlify + Render. Se um dia quiser esse caminho: VPS Ubuntu com Docker, `node setup.mjs`, `DOMAIN` e `ACME_EMAIL` no `.env` da raiz, DNS `A` da raiz e do `www` para o IP do servidor, e `docker compose -f docker-compose.prod.yml up -d --build`. Nesse modelo `FRONTEND_URL` e `API_PUBLIC_URL` são o mesmo domínio, e os backups ficam por sua conta (`pg_dump` agendado).

@@ -182,7 +182,7 @@ Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbear
 - Débito automático no cartão para o VIP não foi ativado (o cliente paga cada mensalidade por Pix ou cartão na fatura do Asaas).
 
 ## Colocar no ar
-Passo a passo completo, com o que pedir ao dono em cada serviço (Asaas, WhatsApp, domínio, servidor, e-mail): **[PRODUCAO.md](PRODUCAO.md)**. Em produção usa-se `docker-compose.prod.yml` (Caddy com HTTPS automático na frente, site e API no mesmo domínio, banco sem porta aberta).
+Passo a passo completo, com custos, DNS, HTTPS e o que pedir ao dono em cada serviço: **[PRODUCAO.md](PRODUCAO.md)**. Arquitetura: site na **Netlify** (`netlify.toml`) em `www.seudominio.com.br` e API + PostgreSQL no **Render** (`render.yaml`) em `api.seudominio.com.br`, com HTTPS automático nas duas. `docker-compose.prod.yml` fica como alternativa para servidor próprio.
 
 ## Critérios de aceitação (conferência final, 21/10/2026)
 | # | Critério | Situação |

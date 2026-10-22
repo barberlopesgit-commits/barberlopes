@@ -15,6 +15,7 @@ import { signToken } from '../lib/jwt.js';
 import { phoneSchema } from '../lib/phone.js';
 import { serializeUser } from '../lib/serialize.js';
 import { detectImage } from '../lib/images.js';
+import { deleteImage, storageConfigured, uploadImage } from '../services/storage.js';
 
 export const usersRouter = Router();
 export const UPLOAD_DIR = path.resolve('uploads');
@@ -56,6 +57,15 @@ usersRouter.post('/me/avatar', uploadLimiter, upload.single('avatar'), async (re
   if (!req.file) throw new HttpError(400, 'Envie uma imagem.');
   const ext = detectImage(req.file.buffer); // confere o conteúdo real, não o nome/mime enviado
   if (!ext) throw new HttpError(400, 'Formato inválido. Use JPG, PNG ou WEBP.');
+  // Com Cloudinary (produção): a foto fica na nuvem. Servidores como o Render apagam o disco a cada deploy,
+  // então gravar em uploads/ só serve para o desenvolvimento sem Cloudinary.
+  if (storageConfigured()) {
+    const up = await uploadImage(req.file.buffer, { purpose: 'avatar', ext });
+    const old = cloudinaryAvatarId(req.user.avatarUrl);
+    await prisma.user.update({ where: { id: req.user.id }, data: { avatarUrl: up.url } });
+    if (old) deleteImage(old).catch((e) => console.error('[avatar] foto antiga não apagada:', e.message));
+    return res.json({ avatar: up.url });
+  }
   await mkdir(UPLOAD_DIR, { recursive: true });
   const name = `${req.user.id}-${randomBytes(8).toString('hex')}.${ext}`;
   await writeFile(path.join(UPLOAD_DIR, name), req.file.buffer);
@@ -65,3 +75,9 @@ usersRouter.post('/me/avatar', uploadLimiter, upload.single('avatar'), async (re
   await prisma.user.update({ where: { id: req.user.id }, data: { avatarUrl: avatar } });
   res.json({ avatar });
 });
+
+// public_id da foto antiga, só se for uma foto de perfil nossa no Cloudinary (a do login com Google não é apagada).
+function cloudinaryAvatarId(url) {
+  const m = url?.match(/\/image\/upload\/(?:v\d+\/)?(.+)\.\w+$/);
+  return m && m[1].startsWith(`${config.CLOUDINARY_FOLDER}/avatar/`) ? m[1] : null;
+}

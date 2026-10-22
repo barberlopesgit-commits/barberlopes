@@ -38,7 +38,8 @@ export async function uploadImage(buffer, { purpose, ext }) {
   if (!storageConfigured()) throw new HttpError(503, 'O armazenamento de imagens ainda não foi configurado no servidor (Cloudinary).');
   const publicId = `${config.CLOUDINARY_FOLDER}/${purpose}/${randomBytes(12).toString('hex')}`;
   if (config.MEDIA_PROVIDER === 'memory') {
-    const asset = { publicId, url: `https://media.test/${publicId}.${ext}`, width: 800, height: 600, bytes: buffer.length, format: ext };
+    // URL no mesmo formato do Cloudinary (.../image/upload/v1/<public_id>.<ext>)
+    const asset = { publicId, url: `https://media.test/image/upload/v1/${publicId}.${ext}`, width: 800, height: 600, bytes: buffer.length, format: ext };
     memory.uploads.push(asset);
     return asset;
   }

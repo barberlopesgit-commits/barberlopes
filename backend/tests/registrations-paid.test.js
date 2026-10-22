@@ -90,6 +90,8 @@ describe('inscrição paga: cobrança e confirmação pelo provedor', () => {
     pay.status = 'RECEIVED'; pay.value = 5;
     await request(app).post(`/api/admin/event-registrations/${r.id}/refresh`).set(admin.auth).expect(200);
     expect((await prisma.eventRegistration.findUnique({ where: { id: r.id } })).status).toBe('PAYMENT_REVIEW');
+    const { body: ov } = await request(app).get('/api/admin/overview').set(admin.auth).expect(200);
+    expect(ov.attention).toContainEqual(expect.objectContaining({ level: 'critical', area: 'events', text: expect.stringContaining('1 inscrição') }));
 
     const e2 = await makeEvent(admin, { fee: 10 });
     const { body: r2 } = await registerAs(u, e2.id).expect(201);
