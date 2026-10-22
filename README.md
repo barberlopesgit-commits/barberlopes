@@ -61,7 +61,7 @@ Fluxo: "Esqueci minha senha" no login → e-mail → código de 6 números (vale
 
 `EMAIL_PROVIDER` em `backend/.env`:
 - `console` (padrão): **não envia**; só registra no log que haveria um e-mail (destinatário mascarado, sem o código). Com ele o fluxo não termina, porque o código só existe no e-mail.
-- `resend`: crie a conta em https://resend.com, gere a chave em *API Keys* e preencha `RESEND_API_KEY`. Em *Domains*, verifique o domínio da barbearia (registros DNS) e use um remetente dele em `EMAIL_FROM`, por exemplo `Barbearia Imperial <nao-responda@seudominio.com.br>`. Confira no painel do Resend as regras de envio antes de verificar um domínio. Depois: `docker compose up -d`.
+- `resend`: crie a conta em https://resend.com, gere a chave em *API Keys* e preencha `RESEND_API_KEY`. Em *Domains*, verifique o domínio da barbearia (registros DNS) e use um remetente dele em `EMAIL_FROM`, por exemplo `Barbearia Lopes <nao-responda@seudominio.com.br>`. Confira no painel do Resend as regras de envio antes de verificar um domínio. Depois: `docker compose up -d`.
 
 Segurança: o código é gerado com `crypto.randomInt`, guardado só como HMAC (chave do servidor, amarrado à conta), nunca aparece em log/resposta; resposta igual exista ou não o e-mail; 1 código por minuto e 5 por hora por conta, além de limite por IP; o código vira um token de 10 min que só troca a senha daquele pedido.
 

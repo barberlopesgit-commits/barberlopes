@@ -7,9 +7,13 @@ import DemoBadge, { isDemo } from '../ui/DemoBadge';
 import RegistrationModal, { feeText, spotsText } from '../events/RegistrationModal';
 
 // Em página própria (/cardapio, /eventos) o título é o h1 da página.
-const SectionTitle = ({ icon: Icon, children, sub, as: H = 'h2' }) => (
+// logo: [arquivo, texto alternativo, largura, altura] no lugar do ícone (ex.: Espetinhos Lopes no cardápio).
+const SectionTitle = ({ icon: Icon, logo, children, sub, as: H = 'h2' }) => (
   <div>
-    <H className="flex items-center gap-3 text-3xl font-bold">{Icon && <Icon className="h-7 w-7 text-gold" aria-hidden="true" />}{children}</H>
+    <H className="flex items-center gap-4 text-3xl font-bold">
+      {logo ? <img src={logo[0]} alt={logo[1]} width={logo[2]} height={logo[3]} className="h-20 w-auto" /> : Icon && <Icon className="h-7 w-7 text-gold" aria-hidden="true" />}
+      <span>{children}</span>
+    </H>
     {sub && <p className="mt-2 text-zinc-400">{sub}</p>}
   </div>
 );
@@ -27,7 +31,7 @@ export function MenuSection() {
   const current = cats.find((c) => c.id === tab) ?? cats[0];
   return (
     <section id="cardapio" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
-      <SectionTitle as="h1" icon={UtensilsCrossed} sub="Espetinhos, lanches e bebidas para acompanhar o corte ou o evento. Peça no balcão: o pagamento é feito na barbearia.">Cardápio</SectionTitle>
+      <SectionTitle as="h1" logo={['/brand/espetinhos-lopes.webp', 'Espetinhos Lopes', 320, 317]} sub="Espetinhos, lanches e bebidas para acompanhar o corte ou o evento. Peça no balcão: o pagamento é feito na barbearia.">Cardápio</SectionTitle>
       {menu.status === 'loading' && <GridSkeleton n={6} className="h-28" />}
       {menu.status === 'error' && <div className="mt-8"><ErrorBlock message="Não foi possível carregar o cardápio agora." onRetry={menu.reload} /></div>}
       {menu.status === 'ready' && !has.cardapio && <Empty>O cardápio ainda está sendo preparado. Volte em breve!</Empty>}
@@ -133,10 +137,11 @@ export function EventsSection() {
   );
 }
 
-/* ---------- Galeria ---------- */
+/* ---------- Galeria: trabalhos recentes ---------- */
 export function GallerySection() {
   const { gallery, has } = useContent();
   if (gallery.status !== 'loading' && !has.galeria) return null;
+  const works = (gallery.data ?? []).filter((g) => (g.kind ?? 'work') === 'work');
   return (
     <section id="galeria" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
       <SectionTitle>Trabalhos recentes</SectionTitle>
@@ -144,13 +149,43 @@ export function GallerySection() {
       {gallery.status !== 'error' && (
         <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3">
           {gallery.status === 'loading' && Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="aspect-square h-auto rounded-xl" />)}
-          {(gallery.data ?? []).map((g) => (
+          {works.map((g) => (
             <div key={g.id} className="wood aspect-square overflow-hidden rounded-xl border border-amber-900/30">
               <img src={g.thumbUrl} alt={g.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 hover:scale-110" />
             </div>
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+/* ---------- Nosso espaço (ambiente) ---------- */
+// Fotos padrão do espaço (otimizadas em /public). Valem até o admin cadastrar fotos do tipo "Nosso espaço".
+const SPACE_DEFAULT = [
+  ['salao-1', 'Salão da Barbearia Lopes com as cadeiras e o teto de luzes'],
+  ['galeria-1', 'Galeria Lopes: roupas à venda, mesa de sinuca e grafite na parede'],
+  ['mural', 'Mural da favela ao lado da parede de tijolos'],
+  ['salao-2', 'Outro ângulo do salão, com as bancadas vermelhas e os quadros'],
+  ['galeria-2', 'Entrada com o grafite "O Rei Cartola", a sinuca e as roupas'],
+  ['sofa', 'Espaço de espera com sofá de couro e grafite'],
+].map(([n, alt]) => ({ id: n, alt, src: `/img/espaco/${n}-1280.webp`, srcSet: `/img/espaco/${n}-640.webp 640w, /img/espaco/${n}-1280.webp 1280w` }));
+
+export function SpaceSection() {
+  const { gallery } = useContent();
+  const mine = (gallery.data ?? []).filter((g) => g.kind === 'space').map((g) => ({ id: g.id, alt: g.alt, src: g.url, srcSet: `${g.thumbUrl} 600w, ${g.url} 1600w` }));
+  const photos = mine.length ? mine : SPACE_DEFAULT;
+  return (
+    <section id="espaco" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
+      <SectionTitle sub="Barbearia, espetinho e a Galeria Lopes no mesmo lugar: chega mais.">Nosso espaço</SectionTitle>
+      <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3">
+        {photos.map((p, i) => (
+          <figure key={p.id} className={`wood overflow-hidden rounded-xl border border-amber-900/30 ${i === 0 ? 'col-span-2 aspect-video md:row-span-2 md:aspect-auto' : 'aspect-[4/3]'}`}>
+            <img src={p.src} srcSet={p.srcSet} sizes={i === 0 ? '(min-width: 768px) 66vw, 100vw' : '(min-width: 768px) 33vw, 50vw'}
+              alt={p.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" />
+          </figure>
+        ))}
+      </div>
     </section>
   );
 }

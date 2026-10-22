@@ -30,7 +30,7 @@ export function ContentProvider({ children }) {
       cardapio: menu.status === 'error' || !!menu.data?.length,
       loja: store.status === 'error' || !!store.data?.products.length,
       eventos: events.status === 'error' || !!(events.data?.upcoming.length || events.data?.past.length),
-      galeria: gallery.status === 'error' || !!gallery.data?.length,
+      galeria: gallery.status === 'error' || !!gallery.data?.some((g) => (g.kind ?? 'work') === 'work'), // trabalhos (cortes)
       vip: !!vip.data?.length,
     },
   }), [menu, events, gallery, store, vip]);

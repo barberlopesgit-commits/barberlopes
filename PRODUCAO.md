@@ -332,7 +332,7 @@ Tabela oficial: https://www.asaas.com/precos-e-taxas. Em outubro de 2026:
 1. Conta em https://resend.com.
 2. **Domains → Add domain**: `seudominio.com.br`. O Resend mostra os registros DNS (TXT e MX para SPF e DKIM). Copie-os **exatamente** para onde está o seu DNS: registro.br (Opção A) ou painel DNS da Netlify (Opção B). Aguarde **Verified**.
 3. **API Keys → Create** (*Sending access*).
-4. No Render: `RESEND_API_KEY`, `EMAIL_FROM=Barbearia Imperial <nao-responda@seudominio.com.br>` e `EMAIL_PROVIDER=resend`.
+4. No Render: `RESEND_API_KEY`, `EMAIL_FROM=Barbearia Lopes <nao-responda@seudominio.com.br>` e `EMAIL_PROVIDER=resend`.
 5. Teste em *Entrar → Esqueci minha senha* com um e-mail seu.
 
 Sem domínio verificado o Resend só entrega no e-mail de quem criou a conta Resend (`onboarding@resend.dev`). Preço: https://resend.com/pricing.

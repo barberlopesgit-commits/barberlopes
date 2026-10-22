@@ -24,3 +24,6 @@ Thumbs.db
 
 # Backups do banco
 backups/
+
+# Originais das fotos e logos (o site usa as versões otimizadas em frontend/public)
+frontend/fotos-barbearia-lopes/

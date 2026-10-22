@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Scissors, Clock } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { useContent } from '../context/ContentContext';
 import { brl } from '../services/calendar';
 import MapSection from '../components/MapSection';
-import { GallerySection } from '../components/public/PublicSections';
+import { GallerySection, SpaceSection } from '../components/public/PublicSections';
 import { ErrorBlock, LoadingBlock } from '../components/ui/Spinner';
 import { scrollToSection } from '../components/Navbar';
 
@@ -26,21 +26,20 @@ export default function Home() {
 
   return (
     <>
-      <section className="wood relative overflow-hidden">
-        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=1600&q=60')] bg-cover bg-center opacity-20" />
-        <div className="relative mx-auto max-w-6xl px-4 py-28 md:py-40">
-          <Scissors className="h-8 w-8 text-gold" />
-          <h1 className="mt-6 max-w-2xl text-4xl font-extrabold leading-tight md:text-6xl">Tradição na navalha, precisão em cada corte.</h1>
-          <p className="mt-6 max-w-xl text-lg text-zinc-300">Escolha o serviço, o barbeiro e o horário em menos de um minuto. Sem filas e sem espera.</p>
-          <div className="mt-8 flex flex-wrap gap-4">
+      <section className="relative overflow-hidden bg-black">
+        {/* Foto real do salão, escurecida para o texto ficar legível. */}
+        <img src="/img/espaco/salao-1-1280.webp" srcSet="/img/espaco/salao-1-640.webp 640w, /img/espaco/salao-1-1280.webp 1280w" sizes="100vw"
+          alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-black/40 to-black/60" />
+        <div className="relative mx-auto flex max-w-6xl flex-col items-center px-4 py-20 text-center md:py-28">
+          <h1><img src="/brand/barbearia-lopes.webp" alt="Barbearia Lopes: premium na periferia" width="560" height="343" className="h-auto w-72 md:w-[26rem]" /></h1>
+          <p className="mt-6 max-w-xl text-lg text-zinc-200">Corte, barba e um espaço feito pra você ficar à vontade. Escolha o serviço, o barbeiro e o horário em menos de um minuto.</p>
+          <div className="mt-8 flex flex-wrap justify-center gap-4">
             <Link to="/agendar" className="btn-gold text-lg">Agende seu horário</Link>
             <a href="#servicos" className="btn-outline text-lg">Ver serviços e preços</a>
           </div>
         </div>
       </section>
-
-      {/* Página inicial só da barbearia: trabalhos recentes, serviços e preços, e o mapa logo acima do rodapé. */}
-      <GallerySection />
 
       <section id="servicos" className="wood scroll-mt-24">
         <div className="mx-auto max-w-4xl px-4 py-16">
@@ -69,6 +68,9 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Página inicial só da barbearia: serviços e preços, o espaço, trabalhos recentes e o mapa logo acima do rodapé. */}
+      <SpaceSection />
+      <GallerySection />
       <MapSection />
     </>
   );

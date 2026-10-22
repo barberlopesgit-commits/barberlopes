@@ -12,7 +12,7 @@ const schema = z.object({
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
   API_PUBLIC_URL: z.string().url().default('http://localhost:3333'),
   TRUST_PROXY: z.coerce.number().default(0),
-  SHOP_NAME: z.string().default('Barbearia Imperial'),
+  SHOP_NAME: z.string().default('Barbearia Lopes'),
   SHOP_ADDRESS: z.string().default(''),
   SHOP_WHATSAPP: z.string().regex(/^\d{12,13}$/, 'SHOP_WHATSAPP: só dígitos com DDI, ex.: 5511999999999').optional().or(z.literal('').transform(() => undefined)),
   OPEN_HOUR: z.coerce.number().int().min(0).max(23).default(9),
@@ -31,7 +31,7 @@ const schema = z.object({
   // memory: só para os testes automatizados.
   EMAIL_PROVIDER: z.enum(['console', 'resend', 'memory']).default('console'),
   RESEND_API_KEY: opt,
-  EMAIL_FROM: opt, // ex.: "Barbearia Imperial <nao-responda@seudominio.com.br>" (domínio verificado no Resend)
+  EMAIL_FROM: opt, // ex.: "Barbearia Lopes <nao-responda@seudominio.com.br>" (domínio verificado no Resend)
   // Imagens administráveis (galeria, cardápio, loja, eventos). memory: só para os testes automatizados.
   MEDIA_PROVIDER: z.enum(['cloudinary', 'memory']).default('cloudinary'),
   CLOUDINARY_CLOUD_NAME: opt, CLOUDINARY_API_KEY: opt, CLOUDINARY_API_SECRET: opt,

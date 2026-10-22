@@ -1,0 +1,14 @@
+{
+  "name": "Barbearia Lopes",
+  "short_name": "Lopes",
+  "description": "Agende seu corte na Barbearia Lopes.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

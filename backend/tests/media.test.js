@@ -112,3 +112,18 @@ describe('galeria administrável', () => {
     await request(app).put('/api/admin/gallery/order').set(admin.auth).send({ ids: ['x'] }).expect(400);
   });
 });
+
+describe('galeria: trabalhos x ambiente', () => {
+  it('padrão é "work"; o admin marca "space" (Nosso espaço) e o site recebe o tipo', async () => {
+    const work = await addPhoto('Degradê navalhado');
+    expect(work.kind).toBe('work');
+    const { body: img } = await upload(admin).expect(201);
+    const { body: space } = await request(app).post('/api/admin/gallery').set(admin.auth).send({ assetId: img.id, alt: 'Salão com as cadeiras', kind: 'space' }).expect(201);
+    expect(space.kind).toBe('space');
+    await request(app).post('/api/admin/gallery').set(admin.auth).send({ assetId: img.id, alt: 'x x', kind: 'outro' }).expect(400);
+    const { body: changed } = await request(app).patch(`/api/admin/gallery/${work.id}`).set(admin.auth).send({ kind: 'space' }).expect(200);
+    expect(changed.kind).toBe('space');
+    const { body: pub } = await request(app).get('/api/gallery').expect(200);
+    expect(pub.map((g) => g.kind).sort()).toEqual(['space', 'space']);
+  });
+});

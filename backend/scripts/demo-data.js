@@ -48,7 +48,7 @@ const menu = [
   ]],
 ];
 const products = [
-  ['demo-prod-camiseta-preta', 'Camiseta Imperial preta', 'Camisetas', 7990, null, ['P', 'M', 'G', 'GG'], 'Preto', '1583743814966-8936f5b7be1a'],
+  ['demo-prod-camiseta-preta', 'Camiseta Lopes preta', 'Camisetas', 7990, null, ['P', 'M', 'G', 'GG'], 'Preto', '1583743814966-8936f5b7be1a'],
   ['demo-prod-camiseta-branca', 'Camiseta básica branca', 'Camisetas', 5990, 4990, ['P', 'M', 'G'], 'Branco', '1521572163474-6864f9cf17ab'],
   ['demo-prod-camisa', 'Camisa jeans', 'Camisas', 14990, null, ['M', 'G'], 'Azul', '1596755094514-f87e34085b2c'],
   ['demo-prod-calca', 'Calça jeans', 'Calças', 15990, null, ['38', '40', '42', '44'], 'Azul', '1542272604-787c3835535d'],

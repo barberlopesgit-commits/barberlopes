@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Scissors, Menu, X, LogOut, ShoppingBag } from 'lucide-react';
+import { Menu, X, LogOut, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { useContent } from '../context/ContentContext';
 import { useCart } from '../context/CartContext';
 import { homeLabel, homePath } from '../routes/PrivateRoute';
-import { Skeleton } from './ui/Spinner';
 
 // Rola até a seção da página inicial. O deslocamento do cabeçalho fixo vem do scroll-margin (scroll-mt-24) de cada seção;
 // a rolagem suave é desligada para quem prefere menos movimento.
@@ -33,7 +32,8 @@ export default function Navbar() {
   // Só aparecem os links do que tem conteúdo.
   const sections = [
     { id: 'servicos', label: 'Serviços' },
-    has.galeria && { id: 'galeria', label: 'Galeria' },
+    { id: 'espaco', label: 'Nosso espaço' },
+    has.galeria && { id: 'galeria', label: 'Trabalhos' },
     shop?.address && { id: 'localizacao', label: 'Localização' },
   ].filter(Boolean);
   const pages = [
@@ -63,7 +63,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-40 border-b border-amber-900/30 bg-zinc-950/90 backdrop-blur">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4" aria-label="Principal">
         <Link to="/" onClick={close} className="flex items-center gap-2 font-serif text-xl font-bold text-zinc-50">
-          <Scissors className="h-5 w-5 text-gold" /> {shop ? shop.name : <Skeleton className="h-5 w-40" />}
+          <img src="/brand/barbearia-lopes-sm.webp" alt={shop?.name ?? 'Barbearia Lopes'} width="240" height="147" className="h-10 w-auto" />
         </Link>
 
         <div className="hidden items-center gap-5 lg:flex">

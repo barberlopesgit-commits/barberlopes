@@ -62,7 +62,7 @@ api.get('/shop', async (req, res) => {
 api.get('/gallery', async (req, res) => {
   const items = await prisma.galleryItem.findMany({ where: { active: true }, include: { asset: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
   // id do item (não o da imagem) vem por último para não ser sobrescrito
-  res.set('Cache-Control', 'no-cache').json(items.map((g) => ({ ...serializeAsset(g.asset), id: g.id, alt: g.alt })));
+  res.set('Cache-Control', 'no-cache').json(items.map((g) => ({ ...serializeAsset(g.asset), id: g.id, alt: g.alt, kind: g.kind.toLowerCase() })));
 });
 api.get('/services', async (req, res) => {
   const list = await prisma.service.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } });

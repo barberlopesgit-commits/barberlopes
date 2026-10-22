@@ -224,6 +224,7 @@ model GalleryItem {
   assetId   String
   asset     MediaAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
   alt       String // texto alternativo (acessibilidade)
+  kind      String     @default("WORK") // WORK = trabalhos (cortes) | SPACE = o ambiente da barbearia
   sortOrder Int        @default(0)
   active    Boolean    @default(true)
   createdAt DateTime   @default(now())

@@ -33,7 +33,9 @@ mediaRouter.delete('/media/:id', async (req, res) => {
 /* ---------- Galeria da página inicial ---------- */
 
 const galleryInclude = { asset: true };
-const serializeItem = (g) => ({ id: g.id, alt: g.alt, active: g.active, sortOrder: g.sortOrder, image: serializeAsset(g.asset) });
+const serializeItem = (g) => ({ id: g.id, alt: g.alt, kind: g.kind.toLowerCase(), active: g.active, sortOrder: g.sortOrder, image: serializeAsset(g.asset) });
+// work = trabalhos (cortes) | space = o ambiente (seção "Nosso espaço" da página inicial)
+const kind = z.enum(['work', 'space']).transform((k) => k.toUpperCase());
 const alt = z.string().trim().min(2, 'Descreva a foto (texto alternativo).').max(120);
 
 
@@ -42,7 +44,7 @@ mediaRouter.get('/gallery', async (req, res) => {
   res.json(items.map(serializeItem));
 });
 
-mediaRouter.post('/gallery', validate(z.object({ assetId: z.string().min(1).max(40), alt, active: z.boolean().default(true) })), async (req, res) => {
+mediaRouter.post('/gallery', validate(z.object({ assetId: z.string().min(1).max(40), alt, kind: kind.default('work'), active: z.boolean().default(true) })), async (req, res) => {
   const { assetId, ...data } = req.valid.body;
   await assertFreeAsset(assetId, 'gallery');
   const last = await prisma.galleryItem.aggregate({ _max: { sortOrder: true } });
@@ -51,7 +53,7 @@ mediaRouter.post('/gallery', validate(z.object({ assetId: z.string().min(1).max(
 });
 
 // Editar texto, ativar/desativar ou trocar a foto. Ao trocar, a antiga é apagada do Cloudinary (se não estiver em uso).
-mediaRouter.patch('/gallery/:id', validate(z.object({ alt: alt.optional(), active: z.boolean().optional(), assetId: z.string().min(1).max(40).optional() })), async (req, res) => {
+mediaRouter.patch('/gallery/:id', validate(z.object({ alt: alt.optional(), kind: kind.optional(), active: z.boolean().optional(), assetId: z.string().min(1).max(40).optional() })), async (req, res) => {
   const current = await prisma.galleryItem.findUnique({ where: { id: req.params.id } });
   if (!current) throw new HttpError(404, 'Foto não encontrada.');
   const b = req.valid.body;
