@@ -4,7 +4,7 @@ import { HttpError } from '../lib/errors.js';
 import { nowLocal } from '../lib/time.js';
 import { provider } from './paymentProvider.js';
 import { notify } from './notify.js';
-import { ensureCustomer, MIN_CHARGE_CENTS } from './orders.js';
+import { ensureCustomer, MIN_CHARGE_CENTS, refundProviderPayment } from './orders.js';
 
 // Inscrições em eventos. Mesmas regras da loja, com "vaga" no lugar de "estoque":
 // - a vaga é segurada quando a inscrição é criada (UPDATE condicional: nunca passa do limite);
@@ -188,6 +188,16 @@ export async function cancelRegistration(reg, note, sync) {
     await provider().cancelPayment(pay.providerPaymentId);
   }
   if (!await closeUnpaid(reg.id, 'CANCELLED', note)) throw new HttpError(409, 'Esta inscrição não está mais aguardando pagamento.');
+}
+
+// Estorno pela barbearia (paga e confirmada, ou em revisão). A vaga volta quando o Asaas confirma o estorno.
+export async function refundRegistration(reg) {
+  const pay = reg.payments?.[0];
+  if (!pay || reg.amountCents === 0 || !['CONFIRMED', 'PAYMENT_REVIEW'].includes(reg.status)) throw new HttpError(409, 'Só inscrições pagas podem ser estornadas.');
+  const status = await refundProviderPayment(pay.providerPaymentId, `Estorno da inscrição #${reg.number} - ${reg.eventTitle}`);
+  if (status !== 'REFUNDED') throw new HttpError(409, 'O Asaas ainda não confirmou o estorno. Confira no painel do Asaas e use "Conferir no Asaas".');
+  notify({ userId: reg.userId, phone: reg.phone, message: `O pagamento da inscrição #${reg.number} (${reg.eventTitle}) foi estornado e a vaga foi liberada. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis. - ${config.SHOP_NAME}` })
+    .catch((e) => console.error('[inscricao] aviso', e.message));
 }
 
 // Rotina: inscrições com prazo vencido. Antes de expirar, confere se não foram pagas (webhook perdido).

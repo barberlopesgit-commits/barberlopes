@@ -1,24 +1,28 @@
 import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Scissors, Clock } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { useContent } from '../context/ContentContext';
 import { brl } from '../services/calendar';
 import MapSection from '../components/MapSection';
-import { MenuSection, StoreSection, EventsSection, GallerySection } from '../components/public/PublicSections';
+import { GallerySection } from '../components/public/PublicSections';
 import { ErrorBlock, LoadingBlock } from '../components/ui/Spinner';
 import { scrollToSection } from '../components/Navbar';
 
 export default function Home() {
   const { services, status, reload } = useShop();
-  const { menu, events, gallery, store } = useContent();
+  const { gallery } = useContent();
   const { hash } = useLocation();
+  const navigate = useNavigate();
 
-  // Chegando de outra página por um link "/#eventos": rola até a seção quando ela já existir
+  // Chegando de outra página por um link "/#servicos": rola até a seção quando ela já existir
   // (as seções carregam da API, então tenta de novo quando o conteúdo termina de carregar).
+  // Cardápio, loja e eventos agora têm página própria: links antigos (/#eventos) levam até ela.
   useEffect(() => {
-    if (hash) scrollToSection(hash.slice(1));
-  }, [hash, menu.status, events.status, gallery.status, store.status]);
+    const moved = { '#cardapio': '/cardapio', '#loja': '/loja', '#eventos': '/eventos' }[hash];
+    if (moved) navigate(moved, { replace: true });
+    else if (hash) scrollToSection(hash.slice(1));
+  }, [hash, gallery.status, navigate]);
 
   return (
     <>
@@ -35,7 +39,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Trabalhos recentes antes dos preços: depois da tabela vêm só cardápio, loja e eventos, e o mapa fecha a página. */}
+      {/* Página inicial só da barbearia: trabalhos recentes, serviços e preços, e o mapa logo acima do rodapé. */}
       <GallerySection />
 
       <section id="servicos" className="wood scroll-mt-24">
@@ -65,10 +69,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Ordem pedida: preços, cardápio, loja, eventos e, por último, o mapa (logo acima do rodapé). */}
-      <MenuSection />
-      <StoreSection />
-      <EventsSection />
       <MapSection />
     </>
   );

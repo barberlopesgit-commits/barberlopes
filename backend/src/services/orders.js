@@ -196,6 +196,39 @@ export async function cancelUnpaid(order, note) {
   if (!await closeUnpaid(order.id, 'CANCELLED', note)) throw new HttpError(409, 'Este pedido não está mais aguardando pagamento.');
 }
 
+/* ---------- Estorno (pedido pela barbearia no painel) ---------- */
+
+export const REFUNDABLE_METHODS = ['PIX', 'CREDIT_CARD'];
+const METHOD_NAME = { BOLETO: 'boleto', DEBIT_CARD: 'cartão de débito', UNDEFINED: 'forma ainda não identificada' };
+
+// Pede ao provedor o estorno integral e aplica lendo a cobrança de volta (como na confirmação: nada de
+// marcar "estornado" sem o provedor dizer). Usado por pedidos e inscrições.
+export async function refundProviderPayment(providerPaymentId, description) {
+  if ((await syncPayment(providerPaymentId)) === 'REFUNDED') return 'REFUNDED'; // já estornado (ex.: pelo painel do Asaas)
+  // O Asaas só estorna pela API o que foi pago com Pix ou cartão de crédito (testado no sandbox). Boleto e débito: pelo painel.
+  const { billingType } = await prisma.payment.findUnique({ where: { providerPaymentId }, select: { billingType: true } });
+  if (!REFUNDABLE_METHODS.includes(billingType)) throw new HttpError(409, `Pago com ${METHOD_NAME[billingType] ?? billingType}: o Asaas só estorna automaticamente Pix e cartão de crédito. Faça a devolução pelo painel do Asaas; quando ele registrar o estorno, o sistema atualiza sozinho.`);
+  try { await provider().refundPayment(providerPaymentId, { description }); }
+  catch (e) {
+    if (e.status === 400) throw new HttpError(409, `O Asaas recusou o estorno: ${e.providerErrors?.[0]?.description ?? e.message}`);
+    console.error('[estorno]', e.message);
+    throw new HttpError(502, 'O meio de pagamento não respondeu. Confira no Asaas se o estorno foi feito antes de tentar de novo.');
+  }
+  return syncPayment(providerPaymentId);
+}
+
+const REFUNDABLE_ORDER = ['PAID', 'READY_FOR_PICKUP', 'DELIVERED', 'PAYMENT_REVIEW'];
+// restock: as peças voltam ao estoque (ex.: o cliente devolveu ou nem retirou). Sem isso, o estoque fica como está.
+export async function refundOrder(order, { restock = false } = {}) {
+  const pay = order.payments?.[0];
+  if (!REFUNDABLE_ORDER.includes(order.status) || !pay) throw new HttpError(409, 'Só pedidos pagos podem ser estornados.');
+  const status = await refundProviderPayment(pay.providerPaymentId, `Estorno do pedido #${order.number} - ${config.SHOP_NAME}`);
+  if (status !== 'REFUNDED') throw new HttpError(409, 'O Asaas ainda não confirmou o estorno. Confira no painel do Asaas e use "Conferir no Asaas".');
+  if (restock) await prisma.$transaction((tx) => release(tx, order.id)); // devolve uma vez só (stockReserved)
+  notify({ userId: order.userId, phone: order.user?.phone, message: `O pagamento do pedido #${order.number} na ${config.SHOP_NAME} foi estornado. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis para aparecer na fatura.` })
+    .catch((e) => console.error('[estorno] aviso', e.message));
+}
+
 // Rotina: pedidos com prazo vencido. Antes de expirar, confere se não foram pagos (webhook perdido).
 export async function expireOrders() {
   const due = await prisma.order.findMany({ where: { status: 'PENDING_PAYMENT', expiresAt: { lt: new Date() } }, include: { payments: true }, take: 50 });

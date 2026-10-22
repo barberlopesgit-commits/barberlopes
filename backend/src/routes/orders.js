@@ -10,7 +10,7 @@ import { HttpError } from '../lib/errors.js';
 import { MAX_QTY_PER_LINE } from '../services/catalog.js';
 import { paymentsConfigured, provider } from '../services/paymentProvider.js';
 import { notify } from '../services/notify.js';
-import { cancelUnpaid, checkout, MIN_CHARGE_CENTS, orderInclude, receiveWebhook, serializeOrder, syncPayment } from '../services/orders.js';
+import { cancelUnpaid, checkout, MIN_CHARGE_CENTS, orderInclude, receiveWebhook, refundOrder, serializeOrder, syncPayment } from '../services/orders.js';
 
 // /api/store/... (cliente logado), /api/admin/orders (admin) e /api/webhooks/asaas (provedor).
 export const customerOrdersRouter = Router();
@@ -109,6 +109,14 @@ adminOrdersRouter.patch('/orders/:id/status', validate(z.object({ status: z.enum
         .catch((e) => console.error('[orders] aviso', e.message));
     }
   }
+  res.json(serializeOrder(await prisma.order.findUnique({ where: { id: o.id }, include: orderInclude }), { admin: true }));
+});
+
+// Estorno integral pelo Asaas. restock: as peças voltam ao estoque.
+adminOrdersRouter.post('/orders/:id/refund', validate(z.object({ restock: z.boolean().default(false) })), async (req, res) => {
+  const o = await prisma.order.findUnique({ where: { id: req.params.id }, include: orderInclude });
+  if (!o) throw new HttpError(404, 'Pedido não encontrado.');
+  await refundOrder(o, req.valid.body);
   res.json(serializeOrder(await prisma.order.findUnique({ where: { id: o.id }, include: orderInclude }), { admin: true }));
 });
 

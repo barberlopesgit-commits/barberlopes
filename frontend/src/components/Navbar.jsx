@@ -29,15 +29,21 @@ export default function Navbar() {
   const close = () => setOpen(false);
   const link = ({ isActive }) => `transition-colors duration-300 hover:text-gold ${isActive ? 'text-gold' : 'text-zinc-300'}`;
 
-  // Só aparecem os links de seções que existem na página (cardápio/eventos/galeria somem se estiverem vazios).
+  // Seções da página inicial (só a barbearia) e páginas próprias de cardápio, loja e eventos.
+  // Só aparecem os links do que tem conteúdo.
   const sections = [
     { id: 'servicos', label: 'Serviços' },
-    has.cardapio && { id: 'cardapio', label: 'Cardápio' },
-    has.loja && { id: 'loja', label: 'Loja' },
-    has.eventos && { id: 'eventos', label: 'Eventos' },
     has.galeria && { id: 'galeria', label: 'Galeria' },
     shop?.address && { id: 'localizacao', label: 'Localização' },
   ].filter(Boolean);
+  const pages = [
+    has.cardapio && { to: '/cardapio', label: 'Cardápio' },
+    has.loja && { to: '/loja', label: 'Loja' },
+    has.eventos && { to: '/eventos', label: 'Eventos' },
+  ].filter(Boolean);
+  const pageLinks = (mobile) => pages.map((p) => (mobile
+    ? <NavLink key={p.to} to={p.to} onClick={close} className={({ isActive }) => `py-1 ${isActive ? 'text-gold' : ''}`}>{p.label}</NavLink>
+    : <NavLink key={p.to} to={p.to} className={link}>{p.label}</NavLink>));
 
   // Na página inicial rola direto (mesmo clicando de novo no mesmo link); em outra página, navega para "/#id".
   const goTo = (id) => (e) => {
@@ -62,6 +68,7 @@ export default function Navbar() {
 
         <div className="hidden items-center gap-5 lg:flex">
           {sectionLinks('text-zinc-300 transition-colors duration-300 hover:text-gold')}
+          {pageLinks(false)}
           {has.vip && <NavLink to="/vip" className={link}>Plano VIP</NavLink>}
           {isAuthenticated && <NavLink to={homePath(user)} className={link}>{homeLabel(user)}</NavLink>}
           <button className="btn-gold !py-2" onClick={() => navigate('/agendar')}>Agende seu horário</button>
@@ -84,6 +91,7 @@ export default function Navbar() {
       {open && (
         <div id="menu-mobile" className="flex max-h-[calc(100vh-4.5rem)] flex-col gap-4 overflow-y-auto border-t border-amber-900/30 px-4 py-4 lg:hidden">
           {sectionLinks('py-1')}
+          {pageLinks(true)}
           {has.vip && <Link to="/vip" onClick={close} className="py-1">Plano VIP</Link>}
           {isAuthenticated && <Link to={homePath(user)} onClick={close}>{homeLabel(user)}</Link>}
           <Link to="/agendar" onClick={close} className="btn-gold">Agende seu horário</Link>

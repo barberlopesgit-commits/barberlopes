@@ -54,6 +54,7 @@ api.get('/shop', async (req, res) => {
   res.json({
     name: config.SHOP_NAME, address: config.SHOP_ADDRESS, whatsapp: config.SHOP_WHATSAPP || null,
     bookingWindowDays: config.BOOKING_WINDOW_DAYS, timezone: config.TZ_SHOP, stepMinutes: config.SLOT_STEP_MINUTES,
+    cancelLimitMinutes: config.CLIENT_CANCEL_MIN_MINUTES, // cliente cancela pelo site até esse prazo antes do horário
     week, exceptions,
   });
 });

@@ -44,6 +44,8 @@ const schema = z.object({
   ASAAS_WEBHOOK_TOKEN: z.string().min(32, 'ASAAS_WEBHOOK_TOKEN precisa ter 32+ caracteres').optional().or(z.literal('').transform(() => undefined)),
   STORE_RESERVATION_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30), // prazo para pagar antes de devolver o estoque
   REMINDERS_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  // O cliente cancela pelo site até X minutos antes do horário (padrão 2 h). Depois disso, só falando com a barbearia.
+  CLIENT_CANCEL_MIN_MINUTES: z.coerce.number().int().min(0).max(7 * 24 * 60).default(120),
 });
 
 const parsed = schema

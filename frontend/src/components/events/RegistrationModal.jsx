@@ -79,7 +79,7 @@ export default function RegistrationModal({ event: e, onClose }) {
       <button key="close" type="button" className="btn-outline !py-2" onClick={onClose}>Fechar</button>
       {canRegister && (isAuthenticated
         ? <button key="go-form" type="button" className="btn-gold !py-2" onClick={() => setStep('form')}>Quero me inscrever</button>
-        : <Link to="/login" state={{ from: '/#eventos' }} className="btn-gold !py-2" onClick={onClose}>Entrar para se inscrever</Link>)}
+        : <Link to="/login" state={{ from: '/eventos' }} className="btn-gold !py-2" onClick={onClose}>Entrar para se inscrever</Link>)}
     </>,
     form: <>
       <button key="back-details" type="button" className="btn-outline !py-2" onClick={() => { setError(''); setStep('details'); }}>Voltar</button>
@@ -141,7 +141,7 @@ export default function RegistrationModal({ event: e, onClose }) {
               <div className="rounded-lg border border-zinc-800 p-4 text-sm">
                 <p className="mb-2 font-semibold">Formas de pagamento</p>
                 <p className="flex items-center gap-2 text-zinc-300"><QrCode className="h-4 w-4 text-gold" aria-hidden="true" />Pix: QR Code ou copia e cola, aqui no site.</p>
-                <p className="mt-1 flex items-center gap-2 text-zinc-300"><CreditCard className="h-4 w-4 text-gold" aria-hidden="true" />Cartão de crédito: na página segura do Asaas.</p>
+                <p className="mt-1 flex items-center gap-2 text-zinc-300"><CreditCard className="h-4 w-4 text-gold" aria-hidden="true" />Cartão e outras formas: na página segura do Asaas.</p>
                 <p className="mt-2 text-xs text-zinc-500">Você escolhe na próxima tela. A vaga fica reservada por alguns minutos enquanto aguarda o pagamento.</p>
               </div>
               {info.needsCpf && (

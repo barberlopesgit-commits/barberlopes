@@ -69,9 +69,9 @@ export default function Order() {
           </section>
           {order.payment?.invoiceUrl && (
             <section aria-labelledby="pay-card" className="rounded-lg border border-zinc-800 p-4">
-              <h2 id="pay-card" className="mb-1 text-lg font-semibold">Pagar com cartão de crédito</h2>
-              <p className="mb-3 text-sm text-zinc-400">Abre a página segura do Asaas. Os dados do cartão não passam pelo nosso site.</p>
-              <a className="btn-outline w-full" href={order.payment.invoiceUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-5 w-5" />Pagar com cartão</a>
+              <h2 id="pay-card" className="mb-1 text-lg font-semibold">Pagar com cartão ou outra forma</h2>
+              <p className="mb-3 text-sm text-zinc-400">Abre a página segura do Asaas, com as formas disponíveis (ex.: cartão de crédito ou débito). Os dados do cartão não passam pelo nosso site.</p>
+              <a className="btn-outline w-full" href={order.payment.invoiceUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-5 w-5" />Abrir página de pagamento</a>
             </section>
           )}
           <button className="btn-outline w-full" onClick={check} disabled={checking}>{checking ? <><Spinner />Verificando...</> : <><RefreshCw className="h-4 w-4" />Já paguei, verificar</>}</button>

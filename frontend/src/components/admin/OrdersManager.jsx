@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, PackageCheck, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, PackageCheck, RefreshCw, Undo2, X } from 'lucide-react';
 import { adminOrdersApi, errorMessage } from '../../services/api';
 import { brl } from '../../services/calendar';
 import { useToast } from '../../context/ToastContext';
@@ -9,6 +9,9 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
 
 // Filtros na ordem do dia a dia: o que precisa de ação primeiro.
+const REFUNDABLE = ['paid', 'ready_for_pickup', 'delivered', 'payment_review'];
+// O Asaas só estorna pela API Pix e cartão de crédito; boleto e débito, pelo painel dele.
+const AUTO_REFUND = ['PIX', 'CREDIT_CARD'];
 const FILTERS = ['paid', 'ready_for_pickup', 'pending_payment', 'payment_review', 'delivered', 'expired', 'cancelled', 'refunded'];
 
 export default function OrdersManager() {
@@ -19,6 +22,8 @@ export default function OrdersManager() {
   const [filter, setFilter] = useState('paid');
   const [busy, setBusy] = useState(null);
   const [cancelling, setCancelling] = useState(null);
+  const [refunding, setRefunding] = useState(null);
+  const [restock, setRestock] = useState(false);
 
   const load = useCallback(async () => {
     try { setAll(await adminOrdersApi.list()); setState('ready'); } catch { setState('error'); }
@@ -74,10 +79,17 @@ export default function OrdersManager() {
               {['paid', 'ready_for_pickup'].includes(o.status) && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => act(o, () => adminOrdersApi.setStatus(o.id, 'delivered'), (u) => `Pedido #${u.number} entregue.`)}><CheckCircle2 className="h-4 w-4" />Entregue</button>}
               {['pending_payment', 'payment_review'].includes(o.status) && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => act(o, () => adminOrdersApi.refresh(o.id), (u) => (u.status === o.status ? 'Sem mudanças no pagamento.' : 'Pagamento atualizado.'))}><RefreshCw className="h-4 w-4" />Verificar pagamento</button>}
               {o.status === 'pending_payment' && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => setCancelling(o)}><X className="h-4 w-4" />Cancelar</button>}
+              {REFUNDABLE.includes(o.status) && !AUTO_REFUND.includes(o.payment?.method) && <p className="self-center text-xs text-zinc-500">Estorno de {PAYMENT_METHOD[o.payment?.method] ?? 'outra forma'}: pelo painel do Asaas (o pedido atualiza sozinho).</p>}
+              {REFUNDABLE.includes(o.status) && AUTO_REFUND.includes(o.payment?.method) && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => { setRestock(o.status !== 'delivered'); setRefunding(o); }}><Undo2 className="h-4 w-4" />Estornar</button>}
             </div>
           </li>
         ))}
       </ul>
+      <ConfirmDialog open={!!refunding} onClose={() => setRefunding(null)} danger title={refunding ? `Estornar o pedido #${refunding.number}?` : ''} confirmLabel="Estornar" cancelLabel="Voltar"
+        message={refunding ? `${brl(refunding.total)} voltam para ${refunding.customer?.name} pelo Asaas (Pix na hora; cartão em até 10 dias úteis). O valor sai do saldo da conta Asaas e as taxas não são devolvidas. O cliente é avisado.` : ''}
+        onConfirm={async () => { const u = await adminOrdersApi.refund(refunding.id, restock); setAll((xs) => xs.map((x) => (x.id === u.id ? u : x))); toast.success(`Pedido #${u.number} estornado.`); if (restock) store.reload(); }}>
+        <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} />Devolver as peças ao estoque (cliente devolveu ou não retirou)</label>
+      </ConfirmDialog>
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} danger title="Cancelar pedido?" confirmLabel="Cancelar pedido" cancelLabel="Voltar"
         message={cancelling ? `Pedido #${cancelling.number}: a cobrança é cancelada no Asaas e os itens voltam ao estoque.` : ''}
         onConfirm={async () => { const u = await adminOrdersApi.setStatus(cancelling.id, 'cancelled'); setAll((xs) => xs.map((x) => (x.id === u.id ? u : x))); toast.success('Pedido cancelado.'); store.reload(); }} />

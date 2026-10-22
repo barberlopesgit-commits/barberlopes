@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { RefreshCw, Undo2, X } from 'lucide-react';
 import { adminRegistrationsApi, errorMessage } from '../../services/api';
 import { brl } from '../../services/calendar';
 import { useToast } from '../../context/ToastContext';
@@ -17,6 +17,7 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(null);
   const [cancelling, setCancelling] = useState(null);
+  const [refunding, setRefunding] = useState(null);
   const load = useCallback(() => {
     setState('loading');
     adminRegistrationsApi.list(event.id, status).then((d) => { setData(d); setState('ready'); }).catch(() => setState('error'));
@@ -58,15 +59,19 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
                   </div>
                   <div className="flex gap-2">
                     {r.payment && <button className="btn-outline !px-3 !py-1.5 text-xs" disabled={!!busy} onClick={() => check(r)}>{busy === r.id ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}Conferir no Asaas</button>}
+                    {r.amount > 0 && ['confirmed', 'payment_review'].includes(r.status) && ['PIX', 'CREDIT_CARD'].includes(r.payment?.method) && <button className="btn-outline !px-3 !py-1.5 text-xs" disabled={!!busy} onClick={() => setRefunding(r)}><Undo2 className="h-3.5 w-3.5" />Estornar</button>}
                     {(r.status === 'pending_payment' || (r.status === 'confirmed' && r.amount === 0)) && <button className="btn-outline !px-3 !py-1.5 text-xs" onClick={() => setCancelling(r)}><X className="h-3.5 w-3.5" />Cancelar</button>}
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-zinc-500">Inscrição paga e confirmada não é cancelada aqui: estorne no painel do Asaas e ela muda sozinha para “Estornada”, liberando a vaga.</p>
+          <p className="text-xs text-zinc-500">Inscrição paga se cancela com <strong>Estornar</strong> (Pix e cartão de crédito): o valor volta pelo Asaas e a vaga é liberada. Pagamentos por boleto ou débito são devolvidos pelo painel do Asaas; o estorno aparece aqui sozinho.</p>
         </div>
       )}
+      <ConfirmDialog open={!!refunding} onClose={() => setRefunding(null)} danger title="Estornar inscrição?" confirmLabel="Estornar" cancelLabel="Voltar"
+        message={refunding ? `#${refunding.number} ${refunding.participantName}: ${brl(refunding.amount)} voltam pelo Asaas (Pix na hora; cartão em até 10 dias úteis) e a vaga fica livre. O valor sai do saldo da conta Asaas e as taxas não são devolvidas. A pessoa é avisada.` : ''}
+        onConfirm={async () => { await adminRegistrationsApi.refund(refunding.id); toast.success('Inscrição estornada.'); load(); onChanged(); }} />
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} danger title="Cancelar inscrição?" confirmLabel="Sim, cancelar" cancelLabel="Manter"
         message={cancelling ? `#${cancelling.number} ${cancelling.participantName}: ${cancelling.status === 'pending_payment' ? 'a cobrança é cancelada e ' : ''}a vaga fica livre.` : ''}
         onConfirm={async () => { await adminRegistrationsApi.cancel(cancelling.id); toast.success('Inscrição cancelada.'); load(); onChanged(); }} />

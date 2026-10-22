@@ -4,7 +4,8 @@ import { Spinner } from './Spinner';
 import { errorMessage } from '../../services/api';
 
 // Confirmação para ações destrutivas. Só fecha quando onConfirm termina com sucesso; se falhar, mostra o erro aqui mesmo.
-export default function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = 'Confirmar', cancelLabel = 'Voltar', danger = false }) {
+// children: opções extras abaixo da mensagem (ex.: "devolver ao estoque" no estorno).
+export default function ConfirmDialog({ open, onClose, onConfirm, title, message, confirmLabel = 'Confirmar', cancelLabel = 'Voltar', danger = false, children }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -25,6 +26,7 @@ export default function ConfirmDialog({ open, onClose, onConfirm, title, message
         </button>
       </>}>
       <p className="text-zinc-300">{message}</p>
+      {children}
       {error && <p role="alert" className="mt-3 text-sm text-red-400">{error}</p>}
     </Modal>
   );

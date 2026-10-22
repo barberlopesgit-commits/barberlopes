@@ -315,14 +315,15 @@ Como o sistema trata os pagamentos (já implementado e testado):
 ### 8.4 Teste real (com autorização do dono, valor pequeno)
 1. Crie um produto de **R$ 5,00** (mínimo do Asaas) e compre pagando com Pix.
 2. O pedido muda sozinho para **Pago** em segundos e aparece no *Financeiro*.
-3. Estorne no painel do Asaas: o pedido muda para **Estornado** sozinho.
+3. Estorne pelo botão **Estornar** em *Administração → Pedidos* (ou pelo painel do Asaas): o pedido muda para **Estornado**.
 4. (Se for usar) faça o mesmo com uma inscrição paga de evento: estornada, a vaga volta.
 
 ### 8.5 Taxas do Asaas (descontadas de cada venda)
 Tabela oficial: https://www.asaas.com/precos-e-taxas. Em outubro de 2026:
 - **Pix:** R$ 1,99 por cobrança recebida (R$ 0,99 nos 3 primeiros meses).
 - **Cartão de crédito à vista:** 2,99% + R$ 0,49 (1,99% nos 3 primeiros meses). Cai na conta em ~30 dias.
-- **Cartão de débito:** o Asaas **não oferece** débito em cobranças online (só Pix, cartão de crédito e boleto), por isso o site não oferece débito.
+- **Formas na página do Asaas:** além de Pix, o cliente escolhe na página segura do Asaas as formas que a conta oferecer (no sandbox apareceu também **cartão de débito**). As taxas de débito e boleto estão na mesma tabela oficial.
+- **Estorno:** o botão *Estornar* do painel funciona para **Pix e cartão de crédito** (limite do Asaas). Boleto e cartão de débito: devolução pelo painel do Asaas. O estorno sai do **saldo** da conta Asaas (sem saldo, é recusado) e as taxas não voltam.
 - **Notificações do Asaas** (e-mail, SMS, WhatsApp, R$ 0,55 a R$ 0,99): o sistema **já desliga** ao cadastrar cada cliente. Não reative no painel, ou o dono paga duas vezes.
 
 ---

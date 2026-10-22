@@ -5,6 +5,7 @@ import { prisma } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
+import { config } from '../config.js';
 import { nowLocal, TIME_RE } from '../lib/time.js';
 import { appointmentInclude as include, serializeAppointment as ser, serviceNames } from '../lib/serialize.js';
 import { availability, createAppointment, MAX_SERVICES, nextAvailable } from '../services/scheduling.js';
@@ -13,6 +14,13 @@ import { afterCancel, afterCreate } from '../services/events.js';
 export const appointmentsRouter = Router();
 // Montado na raiz de /api: o login é exigido só nos caminhos deste roteador (o resto segue para o 404).
 appointmentsRouter.use(['/appointments', '/history'], requireAuth);
+
+// Minutos até o início do atendimento (funciona virando o dia: hoje 23:00 -> amanhã 00:30 = 90 min).
+const dayNumber = (d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000;
+export const minutesUntil = (a, now = nowLocal()) => (dayNumber(a.date) - dayNumber(now.date)) * 1440 + a.startMin - now.min;
+const clientCanCancel = (a, now) => a.status === 'CONFIRMED' && minutesUntil(a, now) >= config.CLIENT_CANCEL_MIN_MINUTES;
+// Lista do cliente: diz se ainda dá para cancelar pelo site (a regra vale no servidor; isso só orienta a tela).
+const serClient = (now) => (a) => ({ ...ser(a), canCancel: clientCanCancel(a, now) });
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
 const barberId = z.string().min(1).max(40).default('any');
@@ -24,7 +32,7 @@ const serviceIdsQuery = z.string().max(300).optional()
 
 appointmentsRouter.get('/appointments', async (req, res) => {
   const list = await prisma.appointment.findMany({ where: { userId: req.user.id }, include, orderBy: [{ date: 'asc' }, { startMin: 'asc' }] });
-  res.json(list.map(ser));
+  res.json(list.map(serClient(nowLocal())));
 });
 
 appointmentsRouter.get('/appointments/availability', validate(z.object({ date, barberId, serviceIds: serviceIdsQuery }), 'query'), async (req, res) => {
@@ -57,11 +65,15 @@ appointmentsRouter.patch('/appointments/:id/cancel', async (req, res) => {
   if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
   const now = nowLocal();
   if (a.status !== 'CONFIRMED') throw new HttpError(409, 'Este agendamento não pode mais ser cancelado.');
-  if (a.date < now.date || (a.date === now.date && a.startMin <= now.min)) throw new HttpError(409, 'Esse horário já passou.');
+  if (minutesUntil(a, now) <= 0) throw new HttpError(409, 'Esse horário já passou.');
+  if (!clientCanCancel(a, now)) {
+    const h = config.CLIENT_CANCEL_MIN_MINUTES / 60;
+    throw new HttpError(409, `O cancelamento pelo site vai até ${Number.isInteger(h) ? `${h} hora${h === 1 ? '' : 's'}` : `${config.CLIENT_CANCEL_MIN_MINUTES} minutos`} antes do horário. Para desmarcar agora, fale com a barbearia.`);
+  }
   // Cancelado sai da trava de sobreposição e libera o horário.
   const updated = await prisma.appointment.update({ where: { id: a.id }, data: { status: 'CANCELLED' }, include });
   afterCancel(updated, 'client');
-  res.json(ser(updated));
+  res.json(serClient(now)(updated));
 });
 
 appointmentsRouter.get('/history', async (req, res) => {

@@ -14,6 +14,8 @@ import ForgotPassword from "./pages/ForgotPassword";
 import Dashboard from "./pages/Dashboard";
 import Booking from "./pages/Booking";
 import Store from "./pages/Store";
+import Cardapio from "./pages/Cardapio";
+import Eventos from "./pages/Eventos";
 import Product from "./pages/Product";
 import Cart from "./pages/Cart";
 import Checkout from "./pages/Checkout";
@@ -35,6 +37,8 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/recuperar-senha" element={<ForgotPassword />} />
+          <Route path="/cardapio" element={<Cardapio />} />
+          <Route path="/eventos" element={<Eventos />} />
           <Route path="/loja" element={<Store />} />
           <Route path="/loja/:id" element={<Product />} />
           <Route path="/carrinho" element={<Cart />} />

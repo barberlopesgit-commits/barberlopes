@@ -8,7 +8,7 @@ import { HttpError } from '../lib/errors.js';
 import { phoneSchema } from '../lib/phone.js';
 import { paymentsConfigured, provider } from '../services/paymentProvider.js';
 import { syncPayment } from '../services/orders.js';
-import { cancelRegistration, register, registrationInclude, serializeRegistration } from '../services/eventRegistrations.js';
+import { cancelRegistration, refundRegistration, register, registrationInclude, serializeRegistration } from '../services/eventRegistrations.js';
 
 // /api/events/:id/registrations e /api/event-registrations/... (cliente logado); /api/admin/... (admin).
 export const customerRegistrationsRouter = Router();
@@ -107,6 +107,11 @@ adminRegistrationsRouter.post('/event-registrations/:id/refresh', async (req, re
   const r = await adminFind(req.params.id);
   if (r.payments[0]) await syncPayment(r.payments[0].providerPaymentId);
   res.json(serializeRegistration(await adminFind(r.id), { admin: true }));
+});
+// Estorno integral pelo Asaas; a vaga é liberada quando o Asaas confirma.
+adminRegistrationsRouter.post('/event-registrations/:id/refund', async (req, res) => {
+  await refundRegistration(await adminFind(req.params.id));
+  res.json(serializeRegistration(await adminFind(req.params.id), { admin: true }));
 });
 adminRegistrationsRouter.post('/event-registrations/:id/cancel', async (req, res) => {
   await cancelRegistration(await adminFind(req.params.id), 'Cancelada pela barbearia.', syncPayment);

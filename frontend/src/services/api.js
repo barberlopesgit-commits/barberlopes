@@ -314,6 +314,7 @@ export const adminRegistrationsApi = {
   async list(eventId, status) { if (USE_MOCK) noMock(); return (await http.get(`/admin/events/${eventId}/registrations`, { params: status ? { status } : {} })).data; },
   async refresh(id) { return (await http.post(`/admin/event-registrations/${id}/refresh`)).data; },
   async cancel(id) { return (await http.post(`/admin/event-registrations/${id}/cancel`)).data; },
+  async refund(id) { return (await http.post(`/admin/event-registrations/${id}/refund`)).data; },
 };
 
 export const ordersApi = {
@@ -333,6 +334,8 @@ export const adminOrdersApi = {
   async list(status) { if (USE_MOCK) noMockPay(); return (await http.get('/admin/orders', { params: status ? { status } : {} })).data; },
   async setStatus(id, status) { return (await http.patch(`/admin/orders/${id}/status`, { status })).data; },
   async refresh(id) { return (await http.post(`/admin/orders/${id}/refresh`)).data; },
+  // Estorno integral pelo Asaas; restock devolve as peças ao estoque.
+  async refund(id, restock) { return (await http.post(`/admin/orders/${id}/refund`, { restock })).data; },
 };
 
 /* ---------- Plano VIP ---------- */

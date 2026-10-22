@@ -29,6 +29,8 @@ services:
         value: 12h
       - key: TZ_SHOP
         value: America/Sao_Paulo
+      - key: CLIENT_CANCEL_MIN_MINUTES
+        value: "120" # cliente cancela pelo site até 2 h antes do horário
       - key: FRONTEND_URL
         sync: false # https://www.seudominio.com.br (exatamente o endereço principal do site, sem barra no fim)
       - key: API_PUBLIC_URL

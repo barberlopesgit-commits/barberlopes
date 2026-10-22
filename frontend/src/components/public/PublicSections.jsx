@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { CalendarDays, Clock, MapPin, Mic2, ShoppingBag, Ticket, Users, UtensilsCrossed } from 'lucide-react';
-import ProductCard from '../store/ProductCard';
+import { CalendarDays, Clock, MapPin, Mic2, Ticket, Users, UtensilsCrossed } from 'lucide-react';
 import { useContent } from '../../context/ContentContext';
 import { brl, formatDateBR } from '../../services/calendar';
 import { ErrorBlock, Skeleton } from '../ui/Spinner';
 import DemoBadge, { isDemo } from '../ui/DemoBadge';
 import RegistrationModal, { feeText, spotsText } from '../events/RegistrationModal';
 
-const SectionTitle = ({ icon: Icon, children, sub }) => (
+// Em página própria (/cardapio, /eventos) o título é o h1 da página.
+const SectionTitle = ({ icon: Icon, children, sub, as: H = 'h2' }) => (
   <div>
-    <h2 className="flex items-center gap-3 text-3xl font-bold">{Icon && <Icon className="h-7 w-7 text-gold" aria-hidden="true" />}{children}</h2>
+    <H className="flex items-center gap-3 text-3xl font-bold">{Icon && <Icon className="h-7 w-7 text-gold" aria-hidden="true" />}{children}</H>
     {sub && <p className="mt-2 text-zinc-400">{sub}</p>}
   </div>
 );
@@ -19,17 +18,19 @@ const GridSkeleton = ({ n = 3, className = 'h-48' }) => (
 );
 
 /* ---------- Cardápio ---------- */
+const Empty = ({ children }) => <p className="panel mt-8 text-zinc-400">{children}</p>;
+
 export function MenuSection() {
   const { menu, has } = useContent();
   const [tab, setTab] = useState(null);
-  if (menu.status !== 'loading' && !has.cardapio) return null; // sem itens: a seção não aparece
   const cats = menu.data ?? [];
   const current = cats.find((c) => c.id === tab) ?? cats[0];
   return (
     <section id="cardapio" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
-      <SectionTitle icon={UtensilsCrossed} sub="Espetinhos, lanches e bebidas para acompanhar o corte ou o evento. Peça no balcão: o pagamento é feito na barbearia.">Cardápio</SectionTitle>
+      <SectionTitle as="h1" icon={UtensilsCrossed} sub="Espetinhos, lanches e bebidas para acompanhar o corte ou o evento. Peça no balcão: o pagamento é feito na barbearia.">Cardápio</SectionTitle>
       {menu.status === 'loading' && <GridSkeleton n={6} className="h-28" />}
       {menu.status === 'error' && <div className="mt-8"><ErrorBlock message="Não foi possível carregar o cardápio agora." onRetry={menu.reload} /></div>}
+      {menu.status === 'ready' && !has.cardapio && <Empty>O cardápio ainda está sendo preparado. Volte em breve!</Empty>}
       {current && menu.status !== 'error' && (
         <>
           {cats.length > 1 && (
@@ -64,27 +65,6 @@ export function MenuSection() {
 }
 
 const DemoNote = () => <p className="mt-4 text-xs text-zinc-500">Itens com o selo <span className="text-sky-300">Exemplo</span> são demonstrações: nomes, preços e fotos ilustrativos.</p>;
-
-/* ---------- Loja (vitrine) ---------- */
-export function StoreSection() {
-  const { store, has } = useContent();
-  if (store.status !== 'loading' && !has.loja) return null;
-  const products = (store.data?.products ?? []).slice(0, 8);
-  return (
-    <section id="loja" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <SectionTitle icon={ShoppingBag} sub="Roupas e acessórios com a identidade da casa. Compre pelo site com Pix ou cartão e retire na barbearia.">Loja</SectionTitle>
-        {products.length > 0 && <Link to="/loja" className="btn-outline !py-2">Ver loja completa</Link>}
-      </div>
-      {store.status === 'loading' && <GridSkeleton n={4} className="aspect-square h-auto" />}
-      {store.status === 'error' && <div className="mt-8"><ErrorBlock message="Não foi possível carregar a loja agora." onRetry={store.reload} /></div>}
-      {store.status !== 'error' && products.length > 0 && (
-        <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">{products.map((p) => <ProductCard key={p.id} product={p} />)}</div>
-      )}
-      {products.some((p) => isDemo(p.id)) && <DemoNote />}
-    </section>
-  );
-}
 
 /* ---------- Eventos ---------- */
 function EventCard({ e, past = false }) {
@@ -125,13 +105,12 @@ function EventCard({ e, past = false }) {
 }
 
 export function EventsSection() {
-  const { events, has } = useContent();
-  if (events.status !== 'loading' && !has.eventos) return null;
+  const { events } = useContent();
   const { upcoming = [], past = [] } = events.data ?? {};
   return (
     <section id="eventos" className="wood scroll-mt-24">
       <div className="mx-auto max-w-6xl px-4 py-16">
-        <SectionTitle icon={Mic2} sub="Rap, batalhas de rima e encontros na barbearia.">Eventos</SectionTitle>
+        <SectionTitle as="h1" icon={Mic2} sub="Rap, batalhas de rima e encontros na barbearia.">Eventos</SectionTitle>
         {events.status === 'loading' && <GridSkeleton className="aspect-[3/4] h-auto" />}
         {events.status === 'error' && <div className="mt-8"><ErrorBlock message="Não foi possível carregar os eventos agora." onRetry={events.reload} /></div>}
         {events.data && events.status !== 'error' && (

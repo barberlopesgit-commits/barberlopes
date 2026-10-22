@@ -46,6 +46,14 @@ const memory = {
   },
   async getPayment(id) { const p = mem.payments.get(id); if (!p) throw Object.assign(new Error('not found'), { status: 404 }); return normalize(p); },
   async cancelPayment(id) { const p = mem.payments.get(id); if (p && ['PENDING', 'OVERDUE'].includes(p.status)) p.deleted = true; mem.calls.push(['cancelPayment', id]); },
+  // Como no Asaas: só estorna o que foi recebido/confirmado; os testes simulam falta de saldo com mem.refundFails.
+  async refundPayment(id, { description } = {}) {
+    const p = mem.payments.get(id); mem.calls.push(['refundPayment', id, description]);
+    if (mem.refundFails) throw Object.assign(new Error(mem.refundFails), { status: 400, providerErrors: [{ description: mem.refundFails }] });
+    if (!p || !['RECEIVED', 'CONFIRMED'].includes(p.status)) throw Object.assign(new Error('Cobrança não pode ser estornada.'), { status: 400, providerErrors: [{ description: 'Cobrança não pode ser estornada.' }] });
+    p.status = 'REFUNDED';
+    return normalize(p);
+  },
   // Assinatura: como no Asaas (testado no sandbox), a 1ª cobrança nasce na criação, vencendo em nextDueDate.
   async createSubscription(s) {
     const id = `sub_${randomBytes(6).toString('hex')}`;
@@ -100,6 +108,8 @@ const real = {
     catch (e) { if (e.status !== 404 && e.status !== 400) throw e; } // já paga/removida: quem decide é o sync
   },
   async pixQrCode(id) { return asaas('GET', `/payments/${encodeURIComponent(id)}/pixQrCode`); },
+  // Estorno integral (sem 'value'). Falha com 400 se a cobrança não puder ser estornada ou faltar saldo na conta.
+  async refundPayment(id, { description } = {}) { return normalize(await asaas('POST', `/payments/${encodeURIComponent(id)}/refund`, { description })); },
   // Assinatura mensal: UNDEFINED = a cada mês o cliente paga a cobrança por Pix ou cartão (sem débito automático).
   async createSubscription({ customer, value, nextDueDate, description, externalReference }) {
     const s = await asaas('POST', '/subscriptions', { customer, billingType: 'UNDEFINED', value, nextDueDate, cycle: 'MONTHLY', description, externalReference });

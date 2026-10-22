@@ -69,9 +69,9 @@ export default function Registration() {
           </section>
           {reg.payment?.invoiceUrl && (
             <section aria-labelledby="pay-card" className="rounded-lg border border-zinc-800 p-4">
-              <h2 id="pay-card" className="mb-1 text-lg font-semibold">Pagar com cartão de crédito</h2>
-              <p className="mb-3 text-sm text-zinc-400">Abre a página segura do Asaas. Os dados do cartão não passam pelo nosso site.</p>
-              <a className="btn-outline w-full" href={reg.payment.invoiceUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-5 w-5" />Pagar com cartão</a>
+              <h2 id="pay-card" className="mb-1 text-lg font-semibold">Pagar com cartão ou outra forma</h2>
+              <p className="mb-3 text-sm text-zinc-400">Abre a página segura do Asaas, com as formas disponíveis (ex.: cartão de crédito ou débito). Os dados do cartão não passam pelo nosso site.</p>
+              <a className="btn-outline w-full" href={reg.payment.invoiceUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-5 w-5" />Abrir página de pagamento</a>
             </section>
           )}
           <button className="btn-outline w-full" onClick={check} disabled={checking}>{checking ? <><Spinner />Verificando...</> : <><RefreshCw className="h-4 w-4" />Já paguei, verificar</>}</button>
@@ -92,7 +92,7 @@ export default function Registration() {
         {reg.payment && reg.payment.method !== 'UNDEFINED' && <p className="text-xs text-zinc-500">Forma de pagamento: {PAYMENT_METHOD[reg.payment.method] ?? reg.payment.method}</p>}
       </div>
       {(pending || (reg.status === 'confirmed' && reg.amount === 0)) && <button className="mt-4 py-1 text-sm text-zinc-500 hover:text-red-400" onClick={() => setCancelling(true)}>Cancelar inscrição</button>}
-      <p className="mt-6 flex gap-4 text-sm"><Link to="/dashboard" state={{ tab: 'registrations' }} className="py-1 text-zinc-400 hover:text-gold">Minhas inscrições</Link><Link to="/#eventos" className="py-1 text-zinc-400 hover:text-gold">Ver eventos</Link></p>
+      <p className="mt-6 flex gap-4 text-sm"><Link to="/dashboard" state={{ tab: 'registrations' }} className="py-1 text-zinc-400 hover:text-gold">Minhas inscrições</Link><Link to="/eventos" className="py-1 text-zinc-400 hover:text-gold">Ver eventos</Link></p>
       <ConfirmDialog open={cancelling} onClose={() => setCancelling(false)} danger title="Cancelar inscrição?" confirmLabel="Sim, cancelar" cancelLabel="Manter"
         message={pending ? 'A cobrança é cancelada e a vaga fica livre para outra pessoa.' : 'A vaga fica livre para outra pessoa.'}
         onConfirm={async () => { apply(await registrationsApi.cancel(reg.id)); toast.success('Inscrição cancelada.'); }} />
@@ -108,7 +108,7 @@ export function RegistrationsList() {
   useEffect(() => { load(); }, [load]);
   if (state === 'loading') return <LoadingBlock label="Carregando inscrições..." lines={2} />;
   if (state === 'error') return <ErrorBlock message="Não foi possível carregar suas inscrições." onRetry={load} />;
-  if (!list.length) return <div className="panel"><p className="text-zinc-400">Você ainda não se inscreveu em eventos.</p><Link to="/#eventos" className="btn-gold mt-4">Ver eventos</Link></div>;
+  if (!list.length) return <div className="panel"><p className="text-zinc-400">Você ainda não se inscreveu em eventos.</p><Link to="/eventos" className="btn-gold mt-4">Ver eventos</Link></div>;
   return (
     <ul className="space-y-3">
       {list.map((r) => (

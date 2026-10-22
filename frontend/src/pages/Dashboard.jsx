@@ -6,6 +6,7 @@ import { SubscriptionPanel } from './MySubscription';
 import { RegistrationsList } from './Registration';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useShop } from '../context/ShopContext';
 import { appointmentApi, errorMessage, userApi } from '../services/api';
 import { formatDateBR, brl } from '../services/calendar';
 import ReminderBanner from '../components/ReminderBanner';
@@ -84,8 +85,12 @@ function Profile() {
   );
 }
 
+// Texto do prazo (padrão: 2 horas), vindo do servidor em /api/shop.
+const limitText = (min = 120) => (min % 60 === 0 ? `${min / 60} hora${min === 60 ? '' : 's'}` : `${min} minutos`);
+
 function Appointments({ items, reload }) {
   const toast = useToast();
+  const { shop } = useShop();
   const [cancelling, setCancelling] = useState(null);
   const upcoming = items.filter((a) => a.status === 'confirmed');
   const cancelled = items.filter((a) => a.status === 'cancelled');
@@ -105,9 +110,13 @@ function Appointments({ items, reload }) {
             <p className="text-zinc-400">{formatDateBR(a.date)}, {a.time}{a.endTime ? ` às ${a.endTime}` : ""}</p>
             <p className="text-sm text-zinc-500">Com {a.barberName} · {brl(a.price)}</p>
           </div>
-          <button className="btn-outline !py-2" onClick={() => setCancelling(a)}><Trash2 className="h-4 w-4" />Cancelar</button>
+          {a.canCancel !== false
+            ? <button className="btn-outline !py-2" onClick={() => setCancelling(a)}><Trash2 className="h-4 w-4" />Cancelar</button>
+            : <p className="max-w-xs text-sm text-zinc-400">Cancelamento pelo site só até {limitText(shop?.cancelLimitMinutes)} antes.{' '}
+                {shop?.whatsapp ? <a className="text-gold hover:underline" href={`https://wa.me/${shop.whatsapp}`} target="_blank" rel="noreferrer">Fale com a barbearia</a> : 'Fale com a barbearia.'}</p>}
         </div>
       ))}
+      {upcoming.length > 0 && <p className="text-xs text-zinc-500">Você pode cancelar pelo site até {limitText(shop?.cancelLimitMinutes)} antes do horário. O pagamento é feito na barbearia, depois do atendimento.</p>}
       {!upcoming.length && <p className="text-zinc-400">Nenhum horário ativo no momento. <Link to="/agendar" className="text-gold hover:underline">Agendar agora</Link></p>}
       {cancelled.length > 0 && <p className="pt-4 text-sm text-zinc-500">Cancelados: {cancelled.map((a) => `${a.serviceName} (${a.date.split('-').reverse().join('/')} ${a.time})`).join(', ')}</p>}
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} onConfirm={cancel} danger
