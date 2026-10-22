@@ -25,7 +25,7 @@ export default function Modal({ open, onClose, title, children, footer, busy = f
         <div className="flex max-h-[85vh] flex-col">
           <header className="flex items-center justify-between gap-4 border-b border-amber-900/30 px-5 py-4">
             <h2 id={titleId} className="text-xl font-bold">{title}</h2>
-            <button type="button" onClick={requestClose} disabled={busy} aria-label="Fechar" className="text-zinc-400 transition-colors hover:text-gold disabled:opacity-40">
+            <button type="button" onClick={requestClose} disabled={busy} aria-label="Fechar" className="-m-2 rounded-md p-2 text-zinc-400 transition-colors hover:text-gold disabled:opacity-40">
               <X className="h-5 w-5" />
             </button>
           </header>

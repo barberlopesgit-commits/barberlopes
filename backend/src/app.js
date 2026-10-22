@@ -17,6 +17,7 @@ import { mediaRouter } from './routes/media.js';
 import { adminContentRouter, publicContentRouter } from './routes/content.js';
 import { adminStoreRouter, storeRouter } from './routes/store.js';
 import { adminOrdersRouter, customerOrdersRouter, webhookRouter } from './routes/orders.js';
+import { adminRegistrationsRouter, customerRegistrationsRouter } from './routes/eventRegistrations.js';
 import { adminVipRouter, vipRouter } from './routes/vip.js';
 import { adminFinanceRouter, barberFinanceRouter } from './routes/finance.js';
 import { adminManageRouter } from './routes/adminManage.js';
@@ -68,6 +69,7 @@ api.get('/barbers', async (req, res) => {
   res.json(list.map((b) => ({ id: b.id, name: b.name, role: b.specialty })));
 });
 api.use('/', publicContentRouter); // GET /api/menu e /api/events
+api.use('/', customerRegistrationsRouter); // inscrição em eventos (cliente logado)
 api.use('/store', storeRouter); // loja: catálogo e carrinho
 api.use('/store', customerOrdersRouter); // compra e pedidos do cliente
 api.use('/webhooks', webhookRouter);
@@ -81,6 +83,7 @@ api.use('/barber', barberRouter);
 api.use('/admin', adminRouter);
 api.use('/admin', mediaRouter);
 api.use('/admin', adminContentRouter);
+api.use('/admin', adminRegistrationsRouter);
 api.use('/admin', adminStoreRouter);
 api.use('/admin', adminOrdersRouter);
 api.use('/admin', adminVipRouter);

@@ -7,6 +7,7 @@ import { mapStatus, provider } from './paymentProvider.js';
 import { notify } from './notify.js';
 import { recomputeSubscription, refreshByProviderId } from './vip.js';
 import { syncPaymentEntry } from './finance.js';
+import { applyRegistrationPayment, expireRegistrations } from './eventRegistrations.js';
 
 // Regras do estoque na loja:
 // - reservado (baixado) quando o pedido é criado, com UPDATE condicional: nunca vende o que não tem;
@@ -137,6 +138,7 @@ export async function syncPayment(providerPaymentId) {
   });
   await syncPaymentEntry(payment.id); // financeiro: recebido (aprovado) ou cancelado (estorno)
   if (payment.subscriptionId) { await recomputeSubscription(payment.subscriptionId); return status; } // mensalidade VIP
+  if (payment.registrationId) { await applyRegistrationPayment(payment.registrationId, p, status); return status; } // inscrição em evento
   const order = payment.order;
   if (!order) return status;
 
@@ -207,14 +209,14 @@ export async function expireOrders() {
   }
 }
 
-// Rotina: confere no provedor as cobranças pendentes (garante a confirmação mesmo sem webhook).
+// Rotina: confere no provedor as cobranças pendentes de pedidos e inscrições (garante a confirmação mesmo sem webhook).
 export async function reconcilePending() {
-  const pending = await prisma.payment.findMany({ where: { status: { in: ['PENDING', 'OVERDUE', 'DECLINED'] }, order: { status: 'PENDING_PAYMENT' }, updatedAt: { lt: new Date(Date.now() - 60 * 1000) } }, take: 50 });
+  const pending = await prisma.payment.findMany({ where: { status: { in: ['PENDING', 'OVERDUE', 'DECLINED'] }, OR: [{ order: { status: 'PENDING_PAYMENT' } }, { registration: { status: 'PENDING_PAYMENT' } }], updatedAt: { lt: new Date(Date.now() - 60 * 1000) } }, take: 50 });
   for (const p of pending) await syncPayment(p.providerPaymentId).catch((e) => console.error('[orders] reconciliar', e.message));
 }
 
 export function startOrderJobs() {
-  const tick = () => expireOrders().then(reconcilePending).catch((e) => console.error('[orders]', e.message));
+  const tick = () => expireOrders().then(() => expireRegistrations(syncPayment)).then(reconcilePending).catch((e) => console.error('[orders]', e.message));
   setInterval(tick, 60 * 1000).unref();
 }
 

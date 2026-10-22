@@ -33,13 +33,14 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  social         SocialAccount[]
-  appointments   Appointment[]
-  barber         Barber?
-  passwordResets PasswordReset[]
-  orders         Order[]
-  subscriptions  Subscription[]
-  asaasCustomerId String? @unique // cliente no Asaas (o CPF fica só lá, não no nosso banco)
+  social             SocialAccount[]
+  appointments       Appointment[]
+  barber             Barber?
+  passwordResets     PasswordReset[]
+  orders             Order[]
+  subscriptions      Subscription[]
+  eventRegistrations EventRegistration[]
+  asaasCustomerId    String?             @unique // cliente no Asaas (o CPF fica só lá, não no nosso banco)
 }
 
 // Recuperação de senha por código enviado por e-mail. O código nunca é guardado: só o HMAC dele.
@@ -69,22 +70,22 @@ model SocialAccount {
 }
 
 model Barber {
-  id                   String  @id // slug: rafael, bruno...
-  name                 String
-  specialty            String  @default("")
-  whatsapp             String? // número que recebe os avisos (com DDI)
-  active               Boolean @default(true)
-  userId               String? @unique
-  user                 User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id                    String  @id // slug: rafael, bruno...
+  name                  String
+  specialty             String  @default("")
+  whatsapp              String? // número que recebe os avisos (com DDI)
+  active                Boolean @default(true)
+  userId                String? @unique
+  user                  User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   googleRefreshTokenEnc String?
-  googleEmail          String?
+  googleEmail           String?
 
-  appointments  Appointment[]
-  blocks        Block[]
-  notifications Notification[]
+  appointments    Appointment[]
+  blocks          Block[]
+  notifications   Notification[]
   commissionRules CommissionRule[]
-  commissions   Commission[]
-  payouts       CommissionPayout[]
+  commissions     Commission[]
+  payouts         CommissionPayout[]
 }
 
 model Service {
@@ -209,7 +210,7 @@ model MediaAsset {
   createdById String?
   createdAt   DateTime @default(now())
 
-  galleryItems GalleryItem[]
+  galleryItems  GalleryItem[]
   menuItems     MenuItem[]
   eventPosters  Event[]
   productImages ProductImage[]
@@ -269,20 +270,26 @@ enum EventStatus {
 }
 
 model Event {
-  id          String      @id @default(cuid())
-  title       String
-  description String      @default("")
-  lineup      String[] // atrações, uma por item
-  date        String // YYYY-MM-DD (horário local da barbearia)
-  startTime   String // HH:mm
-  endTime     String?
-  location    String
-  priceInfo   String? // ex.: "Entrada franca", "R$ 20 na porta"
-  posterId    String?
-  poster      MediaAsset? @relation(fields: [posterId], references: [id], onDelete: Restrict)
-  status      EventStatus @default(DRAFT)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id               String              @id @default(cuid())
+  title            String
+  description      String              @default("")
+  lineup           String[] // atrações, uma por item
+  date             String // YYYY-MM-DD (horário local da barbearia)
+  startTime        String // HH:mm
+  endTime          String?
+  location         String
+  priceInfo        String? // ex.: "Entrada franca", "R$ 20 na porta"
+  posterId         String?
+  poster           MediaAsset?         @relation(fields: [posterId], references: [id], onDelete: Restrict)
+  status           EventStatus         @default(DRAFT)
+  // Inscrições pelo site. feeCents null ou 0 = gratuita (confirma na hora); pago = cobrança no Asaas.
+  registrationOpen Boolean             @default(false)
+  feeCents         Int?
+  capacity         Int? // vagas; null = sem limite
+  seatsTaken       Int                 @default(0) // inscrições confirmadas + aguardando pagamento (UPDATE condicional, nunca passa de capacity)
+  registrations    EventRegistration[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
   @@index([status, date])
 }
@@ -399,14 +406,16 @@ enum PaymentStatus {
 
 // Cobrança no provedor. O status só muda com dados lidos da API do provedor (nunca do navegador).
 model Payment {
-  id                String        @id @default(cuid())
-  provider          String        @default("asaas")
-  providerPaymentId String        @unique
+  id                String             @id @default(cuid())
+  provider          String             @default("asaas")
+  providerPaymentId String             @unique
   orderId           String?
-  order             Order?        @relation(fields: [orderId], references: [id])
+  order             Order?             @relation(fields: [orderId], references: [id])
   subscriptionId    String? // cobrança mensal de uma assinatura VIP
-  subscription      Subscription? @relation(fields: [subscriptionId], references: [id])
-  status            PaymentStatus @default(PENDING)
+  subscription      Subscription?      @relation(fields: [subscriptionId], references: [id])
+  registrationId    String? // inscrição em evento
+  registration      EventRegistration? @relation(fields: [registrationId], references: [id])
+  status            PaymentStatus      @default(PENDING)
   providerStatus    String // status bruto do provedor (PENDING, RECEIVED, CONFIRMED...)
   billingType       String // UNDEFINED até o cliente escolher; depois PIX, CREDIT_CARD...
   amountCents       Int
@@ -414,8 +423,8 @@ model Payment {
   invoiceUrl        String?
   dueDate           String
   confirmedAt       DateTime?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   @@index([status])
 }
@@ -442,17 +451,17 @@ enum VipPlanStatus {
 }
 
 model VipPlan {
-  id          String           @id @default(cuid())
-  name        String
-  description String           @default("")
-  priceCents  Int // mensalidade
-  benefits    String[] // lista exibida no site
-  rules       String           @default("") // regras de utilização
-  status      VipPlanStatus    @default(INACTIVE)
-  sortOrder   Int              @default(0)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  services    VipPlanService[]
+  id            String           @id @default(cuid())
+  name          String
+  description   String           @default("")
+  priceCents    Int // mensalidade
+  benefits      String[] // lista exibida no site
+  rules         String           @default("") // regras de utilização
+  status        VipPlanStatus    @default(INACTIVE)
+  sortOrder     Int              @default(0)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  services      VipPlanService[]
   subscriptions Subscription[]
 }
 
@@ -538,24 +547,24 @@ enum Activity {
 }
 
 model FinancialEntry {
-  id            String      @id @default(cuid())
-  type          EntryType
-  activity      Activity
-  category      String // ex.: Serviços, Mensalidade VIP, Vendas loja, Aluguel, Produtos
-  description   String
-  amountCents   Int // valor bruto
-  feeCents      Int         @default(0) // taxa do meio de pagamento (receitas)
-  date          String // competência (YYYY-MM-DD)
-  dueDate       String? // vencimento (a pagar / a receber)
-  settledOn     String? // data em que foi recebido/pago
-  status        EntryStatus @default(PENDING)
-  method        String? // PIX, CREDIT_CARD, CASH, DEBIT_CARD, TRANSFER, OTHER
-  notes         String?
-  sourceType    String? // appointment | payment | null (manual)
-  sourceId      String?
-  createdById   String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  id          String      @id @default(cuid())
+  type        EntryType
+  activity    Activity
+  category    String // ex.: Serviços, Mensalidade VIP, Vendas loja, Aluguel, Produtos
+  description String
+  amountCents Int // valor bruto
+  feeCents    Int         @default(0) // taxa do meio de pagamento (receitas)
+  date        String // competência (YYYY-MM-DD)
+  dueDate     String? // vencimento (a pagar / a receber)
+  settledOn   String? // data em que foi recebido/pago
+  status      EntryStatus @default(PENDING)
+  method      String? // PIX, CREDIT_CARD, CASH, DEBIT_CARD, TRANSFER, OTHER
+  notes       String?
+  sourceType  String? // appointment | payment | null (manual)
+  sourceId    String?
+  createdById String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   @@unique([sourceType, sourceId])
   @@index([type, date])
@@ -622,4 +631,42 @@ model CommissionPayout {
   createdById String?
   createdAt   DateTime     @default(now())
   commissions Commission[]
+}
+
+enum RegistrationStatus {
+  PENDING_PAYMENT // vaga segurada, aguardando o pagamento (até expiresAt)
+  CONFIRMED // gratuita ou pagamento confirmado pelo provedor
+  EXPIRED // prazo de pagamento acabou: cobrança cancelada e vaga devolvida
+  CANCELLED // cancelada antes do pagamento (ou gratuita cancelada): vaga devolvida
+  REFUNDED // pagamento estornado
+  PAYMENT_REVIEW // pago, mas algo não bate (valor ou vaga): o admin precisa revisar/estornar
+}
+
+model EventRegistration {
+  id              String             @id @default(cuid())
+  number          Int                @unique @default(autoincrement())
+  eventId         String
+  event           Event              @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  userId          String
+  user            User               @relation(fields: [userId], references: [id])
+  participantName String
+  artistName      String? // nome artístico / de MC
+  phone           String
+  notes           String?
+  eventTitle      String // congelados na inscrição
+  amountCents     Int
+  status          RegistrationStatus @default(PENDING_PAYMENT)
+  seatHeld        Boolean            @default(true) // false depois que a vaga foi devolvida
+  idempotencyKey  String // mesma tentativa = mesma inscrição (clique duplo, nova tentativa)
+  expiresAt       DateTime?
+  confirmedAt     DateTime?
+  closedAt        DateTime?
+  note            String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  payments        Payment[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([eventId, status])
+  @@index([status, expiresAt])
 }

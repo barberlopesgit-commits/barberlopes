@@ -34,16 +34,16 @@ export async function syncAppointmentEntry(appointmentId) {
 }
 
 export async function syncPaymentEntry(paymentId) {
-  const p = await prisma.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { user: { select: { name: true } } } }, subscription: { include: { user: { select: { name: true } } } } } });
-  if (!p || (!p.order && !p.subscription)) return null;
+  const p = await prisma.payment.findUnique({ where: { id: paymentId }, include: { order: { include: { user: { select: { name: true } } } }, subscription: { include: { user: { select: { name: true } } } }, registration: true } });
+  if (!p || (!p.order && !p.subscription && !p.registration)) return null;
   const key = { sourceType_sourceId: { sourceType: 'payment', sourceId: p.id } };
   const existing = await prisma.financialEntry.findUnique({ where: key });
   if (p.status === 'APPROVED') {
     const paidOn = localDate(p.confirmedAt ?? new Date());
-    const vip = !!p.subscription;
+    const vip = !!p.subscription, reg = p.registration;
     const data = {
-      type: 'INCOME', activity: vip ? 'VIP' : 'STORE', category: vip ? 'Mensalidade VIP' : 'Vendas da loja',
-      description: vip ? `${p.subscription.planName} - ${p.subscription.user.name} (venc. ${p.dueDate.split('-').reverse().join('/')})` : `Pedido #${p.order.number} - ${p.order.user.name}`,
+      type: 'INCOME', activity: vip ? 'VIP' : reg ? 'EVENTS' : 'STORE', category: vip ? 'Mensalidade VIP' : reg ? 'Inscrições em eventos' : 'Vendas da loja',
+      description: vip ? `${p.subscription.planName} - ${p.subscription.user.name} (venc. ${p.dueDate.split('-').reverse().join('/')})` : reg ? `Inscrição #${reg.number} - ${reg.eventTitle} - ${reg.participantName}` : `Pedido #${p.order.number} - ${p.order.user.name}`,
       amountCents: p.amountCents, feeCents: p.netAmountCents != null ? Math.max(0, Math.min(p.amountCents, p.amountCents - p.netAmountCents)) : 0,
       date: vip ? p.dueDate : paidOn, settledOn: paidOn, status: 'SETTLED', method: METHOD[p.billingType] ?? 'OTHER',
     };

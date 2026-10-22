@@ -4,7 +4,7 @@ import { HttpError } from '../lib/errors.js';
 export const notFound = (req, res) => res.status(404).json({ message: 'Rota não encontrada.' });
 
 export function errorHandler(err, req, res, next) {
-  if (err instanceof HttpError) return res.status(err.status).json({ message: err.message });
+  if (err instanceof HttpError) return res.status(err.status).json({ ...err.extra, message: err.message });
   if (err instanceof ZodError) {
     const i = err.issues[0];
     return res.status(400).json({ message: `Dados inválidos${i?.path?.length ? ` (${i.path.join('.')})` : ''}: ${i?.message}` });

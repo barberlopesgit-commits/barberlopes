@@ -332,11 +332,13 @@ As migrations do banco rodam sozinhas ao iniciar a API.
 ## 11. Checklist final antes de divulgar
 - [ ] `https://seu-dominio` abre com cadeado; `http://` e `www.` redirecionam.
 - [ ] Dono é administrador; barbeiros de exemplo renomeados ou desativados; serviços e preços reais.
+- [ ] Nenhum dado de exemplo (selo "Exemplo") no site. Se rodou `demo:data` antes de ligar o Asaas de produção: `docker compose -f docker-compose.prod.yml exec api npm run demo:data -- --remove`.
 - [ ] Cada barbeiro com conta ligada e WhatsApp cadastrado em *Equipe*.
 - [ ] Horários, almoço e feriados conferidos.
 - [ ] Agendamento de teste: cliente e barbeiro receberam o WhatsApp.
 - [ ] *Esqueci minha senha* chegou por e-mail (remetente do domínio).
 - [ ] Compra de R$ 5 com Pix confirmada sozinha (webhook) e estornada.
+- [ ] Inscrição paga de teste num evento (valor mínimo R$ 5) confirmada e estornada: a vaga volta sozinha.
 - [ ] Assinatura VIP de teste criada e cancelada (se for oferecer VIP).
 - [ ] Regra de comissão cadastrada.
 - [ ] Backup diário configurado e um backup copiado para fora do servidor.

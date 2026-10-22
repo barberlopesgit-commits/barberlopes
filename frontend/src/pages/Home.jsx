@@ -35,6 +35,9 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Trabalhos recentes antes dos preços: depois da tabela vêm só cardápio, loja e eventos, e o mapa fecha a página. */}
+      <GallerySection />
+
       <section id="servicos" className="wood scroll-mt-24">
         <div className="mx-auto max-w-4xl px-4 py-16">
           <h2 className="text-3xl font-bold">Serviços e preços</h2>
@@ -62,11 +65,10 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Ordem pedida: cardápio, loja e eventos. */}
+      {/* Ordem pedida: preços, cardápio, loja, eventos e, por último, o mapa (logo acima do rodapé). */}
       <MenuSection />
       <StoreSection />
       <EventsSection />
-      <GallerySection />
       <MapSection />
     </>
   );

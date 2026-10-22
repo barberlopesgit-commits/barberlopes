@@ -297,6 +297,25 @@ export const adminProductsApi = {
 
 /* ---------- Compra e pedidos ---------- */
 const noMockPay = () => { throw new Error('Pagamentos não estão disponíveis no modo simulado.'); };
+// Inscrições em eventos: mesma cobrança do Asaas da loja (Pix no site ou cartão na página segura do Asaas).
+export const registrationsApi = {
+  async info(eventId) { if (USE_MOCK) noMockPay(); return (await http.get(`/events/${eventId}/registration-info`)).data; },
+  async register(eventId, { participantName, artistName, phone, notes, idempotencyKey, cpf }) {
+    if (USE_MOCK) noMockPay();
+    return (await http.post(`/events/${eventId}/registrations`, { participantName, artistName: artistName || undefined, phone, notes: notes || undefined, idempotencyKey, cpf: cpf || undefined })).data;
+  },
+  async list() { if (USE_MOCK) return delay([]); return (await http.get('/event-registrations')).data; },
+  async get(id) { if (USE_MOCK) noMockPay(); return (await http.get(`/event-registrations/${id}`)).data; },
+  async refresh(id) { return (await http.post(`/event-registrations/${id}/refresh`)).data; }, // o servidor consulta o Asaas
+  async pix(id) { return (await http.get(`/event-registrations/${id}/pix`)).data; },
+  async cancel(id) { return (await http.post(`/event-registrations/${id}/cancel`)).data; },
+};
+export const adminRegistrationsApi = {
+  async list(eventId, status) { if (USE_MOCK) noMock(); return (await http.get(`/admin/events/${eventId}/registrations`, { params: status ? { status } : {} })).data; },
+  async refresh(id) { return (await http.post(`/admin/event-registrations/${id}/refresh`)).data; },
+  async cancel(id) { return (await http.post(`/admin/event-registrations/${id}/cancel`)).data; },
+};
+
 export const ordersApi = {
   async checkoutInfo() { if (USE_MOCK) return delay({ enabled: false, needsCpf: true, reservationMinutes: 30 }); return (await http.get('/store/checkout/info')).data; },
   // idempotencyKey: a mesma tentativa nunca gera dois pedidos (clique duplo, conexão que caiu e voltou).

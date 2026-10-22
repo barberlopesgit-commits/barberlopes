@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, CalendarDays, Eye, EyeOff, Mic2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, CalendarDays, Eye, EyeOff, Mic2, Pencil, Plus, RotateCcw, Ticket, Trash2, Users } from 'lucide-react';
 import { adminEventsApi, errorMessage } from '../../services/api';
 import { saveWithImage } from '../../services/upload';
-import { formatDateBR, toISODate } from '../../services/calendar';
+import { brl, formatDateBR, toISODate } from '../../services/calendar';
 import { useToast } from '../../context/ToastContext';
 import { useContent } from '../../context/ContentContext';
 import { useShop } from '../../context/ShopContext';
@@ -10,6 +10,8 @@ import Modal from '../ui/Modal';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import ImageInput from '../ui/ImageInput';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
+import { formatPrice, parsePrice } from './MenuManager';
+import EventRegistrations from './EventRegistrations';
 
 const STATUS = { draft: ['Rascunho', 'border-zinc-600 text-zinc-400'], published: ['Publicado', 'border-green-600/60 text-green-400'], archived: ['Arquivado', 'border-zinc-700 text-zinc-500'] };
 const FILTERS = [
@@ -25,6 +27,7 @@ function EventModal({ event, defaultLocation, onClose, onSaved }) {
     title: event?.title ?? '', date: event?.date ?? '', startTime: event?.startTime ?? '20:00', endTime: event?.endTime ?? '',
     location: event?.location ?? defaultLocation ?? '', priceInfo: event?.priceInfo ?? '', lineup: (event?.lineup ?? []).join('\n'),
     description: event?.description ?? '', status: event?.status === 'published' ? 'published' : 'draft',
+    registrationOpen: event?.registrationOpen ?? false, fee: event?.fee ? formatPrice(event.fee) : '', capacity: event?.capacity ?? '',
   });
   const [file, setFile] = useState(null);
   const [progress, setProgress] = useState(null);
@@ -35,9 +38,13 @@ function EventModal({ event, defaultLocation, onClose, onSaved }) {
   const save = async (e) => {
     e.preventDefault();
     if (busy) return;
+    const fee = form.fee.trim() ? parsePrice(form.fee) : 0;
+    if (!Number.isFinite(fee) || fee < 0) { setError('Informe um valor de inscrição válido, ex.: 20,00 (ou deixe vazio para gratuita).'); return; }
+    if (fee > 0 && fee < 5) { setError('Inscrição paga precisa ser de pelo menos R$ 5,00 (mínimo do meio de pagamento). Deixe vazio para gratuita.'); return; }
     setBusy(true); setError('');
     try {
       const data = {
+        registrationOpen: form.registrationOpen, fee, capacity: form.capacity === '' ? null : Number(form.capacity),
         title: form.title.trim(), date: form.date, startTime: form.startTime, endTime: form.endTime || null,
         location: form.location.trim(), priceInfo: form.priceInfo.trim() || null, description: form.description.trim(),
         lineup: form.lineup.split('\n').map((l) => l.trim()).filter(Boolean),
@@ -71,6 +78,19 @@ function EventModal({ event, defaultLocation, onClose, onSaved }) {
           <div><label className="label" htmlFor="ev-price">Entrada (opcional)</label><input id="ev-price" className="input" maxLength={80} value={form.priceInfo} onChange={set('priceInfo')} placeholder="Ex.: Entrada franca" /></div>
         </div>
         <div><label className="label" htmlFor="ev-lineup">Atrações (uma por linha)</label><textarea id="ev-lineup" className="input" rows={3} value={form.lineup} onChange={set('lineup')} placeholder={'MC Fulano\nDJ Ciclano'} /></div>
+        <fieldset className="space-y-3 rounded-lg border border-zinc-800 p-4">
+          <legend className="label !mb-0 px-1">Inscrições pelo site</legend>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={form.registrationOpen} onChange={(e) => setForm({ ...form, registrationOpen: e.target.checked })} />Aceitar inscrições (ex.: MCs na batalha, vagas limitadas)</label>
+          {form.registrationOpen && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div><label className="label" htmlFor="ev-fee">Valor da inscrição (R$)</label><input id="ev-fee" className="input" inputMode="decimal" value={form.fee} onChange={set('fee')} placeholder="Vazio = gratuita" aria-describedby="ev-fee-hint" />
+                <p id="ev-fee-hint" className="mt-1 text-xs text-zinc-500">Pago pelo site (Pix ou cartão de crédito). Mínimo R$ 5,00.</p></div>
+              <div><label className="label" htmlFor="ev-cap">Vagas</label><input id="ev-cap" type="number" min={Math.max(1, event?.seatsTaken ?? 1)} className="input" value={form.capacity} onChange={set('capacity')} placeholder="Vazio = sem limite" />
+                {event?.seatsTaken > 0 && <p className="mt-1 text-xs text-zinc-500">{event.seatsTaken} já ocupada(s).</p>}</div>
+            </div>
+          )}
+          <p className="text-xs text-zinc-500">O campo “Entrada” acima é só um texto informativo (ex.: entrada franca para o público). A inscrição tem valor e vagas controlados pelo sistema.</p>
+        </fieldset>
         <div><label className="label" htmlFor="ev-desc">Descrição (opcional)</label><textarea id="ev-desc" className="input" rows={4} maxLength={2000} value={form.description} onChange={set('description')} /></div>
         {event?.status !== 'archived' && (
           <fieldset className="flex flex-wrap gap-4">
@@ -95,6 +115,7 @@ export default function EventsManager() {
   const [modal, setModal] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [registrations, setRegistrations] = useState(null);
   const today = toISODate(new Date());
 
   const load = useCallback(async () => {
@@ -144,9 +165,11 @@ export default function EventsManager() {
             <div className="min-w-0 flex-1">
               <p className="font-semibold">{e.title} <span className={`ml-2 rounded-full border px-2 py-0.5 text-xs ${STATUS[e.status][1]}`}>{STATUS[e.status][0]}</span></p>
               <p className="flex items-center gap-1 text-sm text-zinc-400"><CalendarDays className="h-4 w-4" />{formatDateBR(e.date)}, {e.startTime}{e.endTime ? ` às ${e.endTime}` : ''} · {e.location}</p>
+              {e.registrationOpen && <p className="flex items-center gap-1 text-sm text-zinc-400"><Ticket className="h-4 w-4" />Inscrição {e.fee > 0 ? brl(e.fee) : 'gratuita'} · {e.seatsTaken}{e.capacity != null ? `/${e.capacity}` : ''} vaga(s) ocupada(s)</p>}
             </div>
             <div className="flex flex-wrap gap-2">
               <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setModal(e)}><Pencil className="h-4 w-4" />Editar</button>
+              {(e.registrationOpen || e.seatsTaken > 0) && <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setRegistrations(e)}><Users className="h-4 w-4" />Inscritos</button>}
               {e.status === 'draft' && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => setStatus(e, 'published', 'Evento publicado no site.')}>{busy === e.id ? <Spinner /> : <Eye className="h-4 w-4" />}Publicar</button>}
               {e.status === 'published' && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => setStatus(e, 'draft', 'Evento retirado do site (voltou a rascunho).')}>{busy === e.id ? <Spinner /> : <EyeOff className="h-4 w-4" />}Despublicar</button>}
               {e.status !== 'archived' && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => setStatus(e, 'archived', 'Evento arquivado.')}><Archive className="h-4 w-4" />Arquivar</button>}
@@ -159,6 +182,7 @@ export default function EventsManager() {
 
       {modal && <EventModal event={modal.id ? modal : null} defaultLocation={shop?.address} onClose={() => setModal(null)}
         onSaved={(_, editing) => { setModal(null); toast.success(editing ? 'Evento atualizado.' : 'Evento criado.'); refresh(); }} />}
+      {registrations && <EventRegistrations event={registrations} onClose={() => setRegistrations(null)} onChanged={refresh} />}
       <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} danger title="Excluir rascunho?" confirmLabel="Excluir"
         message={removing ? `"${removing.title}" será apagado de vez, junto com o cartaz.` : ''}
         onConfirm={async () => { await adminEventsApi.remove(removing.id); toast.success('Rascunho excluído.'); await refresh(); }} />

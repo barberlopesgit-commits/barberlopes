@@ -6,6 +6,8 @@ import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { isDateStr, nowLocal, TIME_RE } from '../lib/time.js';
 import { assertFreeAsset, releaseAsset, serializeAsset } from '../services/media.js';
+import { registrationState } from '../services/eventRegistrations.js';
+import { MIN_CHARGE_CENTS } from '../services/orders.js';
 
 // Cardápio e eventos: leitura pública (só o que está ativo/publicado) e gestão pelo administrador.
 export const publicContentRouter = Router();
@@ -133,7 +135,11 @@ adminContentRouter.put('/menu/categories/:id/items/order', validate(orderSchema)
 const serializeEvent = (e) => ({
   id: e.id, title: e.title, description: e.description, lineup: e.lineup, date: e.date, startTime: e.startTime, endTime: e.endTime,
   location: e.location, priceInfo: e.priceInfo, status: e.status.toLowerCase(), poster: img(e.poster),
+  // Inscrição pelo site: valor (0 = gratuita), vagas e situação calculada no servidor (open | full | closed).
+  registrationOpen: e.registrationOpen, fee: (e.feeCents ?? 0) / 100, capacity: e.capacity,
+  spotsLeft: e.capacity != null ? Math.max(0, e.capacity - e.seatsTaken) : null, registration: registrationState(e),
 });
+const serializeAdminEvent = (e) => ({ ...serializeEvent(e), seatsTaken: e.seatsTaken });
 
 // Público: só publicados. "Próximos" inclui o dia de hoje; "anteriores" são os já realizados (últimos 12).
 publicContentRouter.get('/events', async (req, res) => {
@@ -148,7 +154,7 @@ publicContentRouter.get('/events', async (req, res) => {
 
 adminContentRouter.get('/events', async (req, res) => {
   const list = await prisma.event.findMany({ orderBy: [{ date: 'desc' }, { startTime: 'desc' }], include: { poster: true } });
-  res.json(list.map(serializeEvent));
+  res.json(list.map(serializeAdminEvent));
 });
 
 const eventFields = {
@@ -162,13 +168,20 @@ const eventFields = {
   priceInfo: z.string().trim().max(80).nullable().default(null),
   posterId: id.nullable().optional(),
   status: z.enum(['draft', 'published', 'archived']).default('draft').transform((s) => s.toUpperCase()),
+  registrationOpen: z.boolean().default(false),
+  // R$ 0 = gratuita. Paga: mínimo do Asaas (R$ 5,00).
+  // .default por fora: na edição parcial (partialOf) ele é removido e o valor atual não muda.
+  fee: z.number().min(0).max(100000).transform((v) => Math.round(v * 100))
+    .refine((c) => c === 0 || c >= MIN_CHARGE_CENTS, 'Inscrição paga precisa ser de pelo menos R$ 5,00 (mínimo do meio de pagamento). Use R$ 0 para gratuita.').default(0),
+  capacity: z.number().int().min(1, 'Mínimo de 1 vaga.').max(100000).nullable().default(null),
 };
+const toEventData = ({ fee, ...b }) => ({ ...b, ...(fee !== undefined && { feeCents: fee || null }) });
 
 adminContentRouter.post('/events', validate(z.object(eventFields)), async (req, res) => {
   const { posterId, ...b } = req.valid.body;
   if (posterId) await assertFreeAsset(posterId, 'event');
-  const e = await prisma.event.create({ data: { ...b, posterId: posterId ?? null }, include: { poster: true } });
-  res.status(201).json(serializeEvent(e));
+  const e = await prisma.event.create({ data: { ...toEventData(b), posterId: posterId ?? null }, include: { poster: true } });
+  res.status(201).json(serializeAdminEvent(e));
 });
 
 // Editar dados, trocar o cartaz ou mudar a situação (publicar, despublicar = rascunho, arquivar).
@@ -176,10 +189,11 @@ adminContentRouter.patch('/events/:id', validate(partialOf(eventFields, 'posterI
   const current = await prisma.event.findUnique({ where: { id: req.params.id } });
   if (!current) throw new HttpError(404, 'Evento não encontrado.');
   const { posterId, ...b } = req.valid.body;
+  if (b.capacity != null && b.capacity < current.seatsTaken) throw new HttpError(409, `Já há ${current.seatsTaken} vaga(s) ocupada(s). O limite não pode ficar abaixo disso.`);
   const swap = await nextImage(posterId, current.posterId, 'event');
-  const e = await prisma.event.update({ where: { id: current.id }, data: { ...b, ...swap.data }, include: { poster: true } });
+  const e = await prisma.event.update({ where: { id: current.id }, data: { ...toEventData(b), ...swap.data }, include: { poster: true } });
   if (swap.release) releaseAsset(swap.release);
-  res.json(serializeEvent(e));
+  res.json(serializeAdminEvent(e));
 });
 
 // Só rascunhos podem ser excluídos; evento que já foi ao ar é arquivado para manter o histórico.
@@ -187,6 +201,7 @@ adminContentRouter.delete('/events/:id', async (req, res) => {
   const current = await prisma.event.findUnique({ where: { id: req.params.id } });
   if (!current) throw new HttpError(404, 'Evento não encontrado.');
   if (current.status !== 'DRAFT') throw new HttpError(409, 'Só rascunhos podem ser excluídos. Arquive o evento para tirá-lo do site e manter o histórico.');
+  if (await prisma.eventRegistration.count({ where: { eventId: current.id } })) throw new HttpError(409, 'Este evento tem inscrições. Arquive em vez de excluir.');
   await prisma.event.delete({ where: { id: current.id } });
   if (current.posterId) releaseAsset(current.posterId);
   res.status(204).end();
