@@ -11,4 +11,8 @@ node prisma/seed.js
 if [ -n "$ADMIN_EMAIL" ]; then
   node scripts/create-admin.js "$ADMIN_EMAIL" || echo "ADMIN_EMAIL: conta ainda não criada no site (crie e salve o Environment de novo)"
 fi
+# Exemplos para demonstração (cardápio, loja, eventos), também sem Shell. Só cria com tudo vazio.
+if [ "$DEMO_DATA" = "true" ]; then
+  node scripts/demo-data.js --if-empty || echo "DEMO_DATA: falhou (veja a mensagem acima)"
+fi
 exec node src/server.js

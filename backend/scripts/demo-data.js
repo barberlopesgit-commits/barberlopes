@@ -1,5 +1,6 @@
 // Uso: npm run demo:data            (cria exemplos no cardápio, na loja e nos eventos)
 //      npm run demo:data -- --remove (apaga os exemplos; o que já tem pedido/inscrição é arquivado)
+//      npm run demo:data -- --if-empty (só cria se cardápio, loja e eventos estiverem vazios; usado pelo DEMO_DATA)
 // Serve para ver como o site fica antes de cadastrar os itens reais. Tudo é marcado como exemplo:
 // ids começam com "demo-" (o site mostra o selo "Exemplo") e nomes/descrições dizem que é demonstração.
 // Recusa rodar com o Asaas em produção: produto ou evento de exemplo nunca pode gerar cobrança real.
@@ -116,6 +117,9 @@ async function removeAll() {
   console.log('Exemplos removidos.');
 }
 
-await (remove ? removeAll() : create());
+// --if-empty: roda a cada inicialização (DEMO_DATA=true) sem recriar o que o admin já apagou ou cadastrou.
+const filled = process.argv.includes('--if-empty') && (await prisma.menuItem.count() + await prisma.product.count() + await prisma.event.count()) > 0;
+if (filled) console.log('DEMO_DATA: cardápio, loja ou eventos já têm itens; exemplos não recriados.');
+else await (remove ? removeAll() : create());
 await prisma.$disconnect();
-if (!remove) console.log('Pronto. Para apagar depois: npm run demo:data -- --remove');
+if (!remove && !filled) console.log('Pronto. Para apagar depois: npm run demo:data -- --remove');

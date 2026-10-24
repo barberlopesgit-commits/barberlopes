@@ -35,6 +35,8 @@ services:
         value: "120" # cliente cancela pelo site até 2 h antes do horário
       - key: ADMIN_EMAIL
         sync: false # e-mail da conta (criada no site) que vira o primeiro administrador; depois, Administração > Equipe
+      - key: DEMO_DATA
+        sync: false # true = cria os exemplos (cardápio, loja, eventos) ao iniciar, só se estiverem vazios. Nunca em produção
       - key: FRONTEND_URL
         sync: false # https://www.seudominio.com.br (exatamente o endereço principal do site, sem barra no fim)
       - key: API_PUBLIC_URL
