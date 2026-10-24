@@ -8,7 +8,7 @@ export async function sendWhatsApp(phone, text, template) {
     const { ZAPI_INSTANCE_ID: id, ZAPI_TOKEN: token, ZAPI_CLIENT_TOKEN: client } = config;
     if (!id || !token) throw new Error('Z-API não configurada');
     const r = await fetch(`https://api.z-api.io/instances/${id}/token/${token}/send-text`, opts({ phone, message: text }, client ? { 'Client-Token': client } : {}));
-    if (!r.ok) throw new Error(`Z-API respondeu ${r.status}`);
+    if (!r.ok) throw new Error(`Z-API respondeu ${r.status}: ${(await r.json().catch(() => ({}))).error ?? 'sem detalhes'}`);
   } else if (config.WHATSAPP_PROVIDER === 'cloud') {
     await sendCloud(phone, template
       ? { type: 'template', template: { name: template.name, language: { code: template.language ?? config.WA_TEMPLATE_LANG }, components: template.params?.length ? [{ type: 'body', parameters: template.params.map((t) => ({ type: 'text', text: t })) }] : [] } }
