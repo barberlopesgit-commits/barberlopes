@@ -348,7 +348,7 @@ Sem domínio verificado o Resend só entrega no e-mail de quem criou a conta Res
 | Custo | ~R$ 99/mês por número, ilimitado (https://www.z-api.io) | por mensagem (https://developers.facebook.com/docs/whatsapp/pricing) |
 | Burocracia | baixa: lê um QR Code | alta: Meta Business verificado e modelos aprovados |
 | Risco | não oficial: use um **chip só da barbearia** | oficial |
-| No sistema | **implementado**; falta validar com o número real | **parcial**: lembretes e avisos exigem modelos aprovados, ainda não implementados |
+| No sistema | **implementado**; falta validar com o número real | **implementado** com modelos aprovados (seção 10.2); falta validar com os modelos aprovados na conta |
 
 ### 10.1 Configurar a Z-API
 1. O dono cria a conta e assina o plano.
@@ -357,6 +357,57 @@ Sem domínio verificado o Resend só entrega no e-mail de quem criou a conta Res
 4. Teste com um agendamento usando o seu número. Falhas aparecem em *barbearia-api → Logs* (procure `[notify]`).
 
 Não desconecte o aparelho em “Aparelhos conectados”; se acontecer, leia o QR Code de novo.
+
+### 10.2 Configurar a API oficial da Meta
+
+A Meta só entrega mensagem iniciada pela barbearia (confirmação, lembrete, avisos) por **modelo aprovado**. Texto livre só funciona nas 24 h seguintes a uma mensagem do cliente para o número. O sistema já envia tudo por modelo (`backend/src/services/waTemplates.js`).
+
+**1. Criar o app** (conta do Facebook de quem administra):
+1. https://developers.facebook.com → **Meus apps → Criar app** → caso de uso **WhatsApp** (conectar-se com clientes) → vincule a um **portfólio empresarial** (crie um se não houver).
+2. No app: **WhatsApp → Configuração da API**. A Meta dá um **número de teste** gratuito.
+3. Em **Para**, cadastre os celulares que vão receber no teste (o seu, o do barbeiro); cada um confirma com um código. **Com o número de teste, só esses números recebem** (até 5).
+4. Copie o **Identificação do número de telefone** (Phone number ID): vai em `WA_CLOUD_PHONE_ID`.
+
+**2. Token que não expira** (o token da tela de configuração vence em 24 h):
+1. https://business.facebook.com → **Configurações** → **Usuários → Usuários do sistema → Adicionar** (função Administrador).
+2. **Atribuir ativos**: o app (controle total) e a conta do WhatsApp (controle total).
+3. **Gerar token** → escolha o app → validade **Nunca** → permissões `whatsapp_business_messaging` e `whatsapp_business_management`.
+4. O token aparece uma vez só: vai em `WA_CLOUD_TOKEN` (no `.env`/Render; nunca em conversa ou grupo).
+
+**3. Criar os 6 modelos** em **WhatsApp Manager → Modelos de mensagem → Criar modelo**, na mesma conta do número. Para cada um: categoria **Utilidade**, idioma **Português (BR)**, nome e corpo **exatamente** como abaixo, e um exemplo para cada variável (a Meta exige).
+
+| Nome | Corpo |
+|---|---|
+| `agendamento_confirmado` | Olá, {{1}}! Seu horário na {{2}} está confirmado: {{3}} com {{4}}. Para desmarcar, use o site ou fale com a barbearia. |
+| `lembrete_agendamento` | Lembrete: hoje às {{1}} você tem {{2}} com {{3}} na {{4}}. Te esperamos! |
+| `agendamento_cancelado` | Olá, {{1}}. Seu horário de {{2}} foi cancelado pela barbearia. Agende outro quando quiser pelo site. |
+| `barbeiro_novo_agendamento` | Novo agendamento pelo site: {{1}} marcou {{2}}. Confira na sua agenda do painel. |
+| `barbeiro_agendamento_cancelado` | Agendamento cancelado pelo cliente: {{1}} desmarcou {{2}}. O horário voltou a ficar livre na agenda. |
+| `aviso_cliente` | Olá! Temos uma atualização da {{1}} para você: {{2}} Qualquer dúvida, fale com a barbearia. |
+
+Exemplos para as variáveis: nome `Ana`, barbearia `Barbearia Lopes`, atendimento `Corte de cabelo - sábado, 25/10 às 10:00`, barbeiro `Rafael`, hora `10:00`. No `aviso_cliente`, a variável 2 leva a frase inteira (ex.: `Seu pedido nº 12 está pronto para retirar.`): é o modelo com mais chance de pedir ajuste na revisão; se for recusado, só os avisos de loja, eventos e VIP deixam de sair.
+
+A aprovação costuma levar de minutos a algumas horas. Mudar o texto de um modelo aqui exige mudar também em `waTemplates.js` (e vice-versa).
+
+**4. Ligar no sistema** (`backend/.env` no PC; *Environment* no Render):
+```
+WHATSAPP_PROVIDER=cloud
+WA_CLOUD_TOKEN=...
+WA_CLOUD_PHONE_ID=...
+WA_CLOUD_API_VERSION=v25.0
+WA_TEMPLATE_LANG=pt_BR
+```
+No PC: `docker compose up -d --force-recreate api` (o `restart` não relê o `.env`).
+
+**5. Testar sem agendar:**
+```
+docker compose exec api npm run whatsapp:test -- 5511999998888
+docker compose exec api npm run whatsapp:test -- 5511999998888 lembrete_agendamento
+```
+O primeiro envia o `hello_world` (já vem aprovado; testa token e número). O segundo testa um modelo da barbearia. Se falhar, a mensagem traz o motivo dado pela Meta (ex.: código 132001 = modelo inexistente ou ainda não aprovado; 131030 = número fora da lista de teste; 190 = token inválido ou vencido).
+
+**Depois do teste (número real da barbearia):** em *WhatsApp → Configuração da API → Adicionar número*, cadastre o número da barbearia (um número em uso no app WhatsApp precisa ser migrado; leia o aviso da Meta antes), verifique a empresa no portfólio e cadastre a forma de pagamento. Os modelos são da conta, não do número. Troque só o `WA_CLOUD_PHONE_ID`.
+
 
 ---
 
@@ -507,6 +558,7 @@ Toda **semana** (e antes de qualquer atualização grande): *Recovery → Create
 | Pix sem QR Code | conta Asaas sem chave Pix ativa ou ainda não aprovada |
 | Pagamento não confirma na hora | webhook com URL ou token errado (*Webhooks → Logs*); a rotina confirma em até 1 minuto de qualquer jeito |
 | Ninguém recebe WhatsApp | instância Z-API desconectada ou mensalidade vencida; `WHATSAPP_PROVIDER` ainda `console` |
+| Ninguém recebe WhatsApp (API oficial) | modelo não aprovado, número fora da lista de teste ou token vencido: rode `npm run whatsapp:test` (seção 10.2) e veja o motivo em *Logs* (`[notify]`) |
 | E-mail não chega | domínio não verificado no Resend ou `EMAIL_FROM` de outro domínio |
 | Barbeiro perdeu o Google Agenda | app do Google em modo *Teste* ou `ENCRYPTION_KEY` trocado |
 | Site fora do ar no fim do mês | créditos da Netlify acabaram: ligue a recarga automática |

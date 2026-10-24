@@ -11,6 +11,7 @@ import { MAX_QTY_PER_LINE } from '../services/catalog.js';
 import { paymentsConfigured, provider } from '../services/paymentProvider.js';
 import { notify } from '../services/notify.js';
 import { cancelUnpaid, checkout, MIN_CHARGE_CENTS, orderInclude, receiveWebhook, refundOrder, serializeOrder, syncPayment } from '../services/orders.js';
+import { waMessage } from '../services/waTemplates.js';
 
 // /api/store/... (cliente logado), /api/admin/orders (admin) e /api/webhooks/asaas (provedor).
 export const customerOrdersRouter = Router();
@@ -105,7 +106,7 @@ adminOrdersRouter.patch('/orders/:id/status', validate(z.object({ status: z.enum
     if (!r.count) throw new HttpError(409, 'O pedido mudou agora há pouco. Atualize a lista.');
     // Cumpre o "avisaremos quando estiver pronto" da mensagem de pagamento confirmado.
     if (to === 'READY_FOR_PICKUP') {
-      notify({ userId: o.userId, phone: o.user?.phone, message: `Seu pedido #${o.number} está pronto para retirar na ${config.SHOP_NAME}${config.SHOP_ADDRESS ? ` (${config.SHOP_ADDRESS})` : ''}.` })
+      notify({ userId: o.userId, phone: o.user?.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `Seu pedido nº ${o.number} está pronto para retirar${config.SHOP_ADDRESS ? ` em ${config.SHOP_ADDRESS}` : ''}.`) })
         .catch((e) => console.error('[orders] aviso', e.message));
     }
   }

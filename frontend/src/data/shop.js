@@ -5,7 +5,7 @@ export const SHOP = {
   whatsapp: '5511999999999', // DDI + DDD + número
   bookingWindowDays: 30,
   timezone: 'America/Sao_Paulo',
-  stepMinutes: 15,
+  stepMinutes: 10,
   week: Array.from({ length: 7 }, (_, weekday) => (weekday === 0
     ? { weekday, open: false }
     : { weekday, open: true, openTime: '09:00', closeTime: '20:00', breakStart: null, breakEnd: null })),

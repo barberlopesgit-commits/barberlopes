@@ -15,6 +15,7 @@
     "barber:link": "node scripts/link-barber.js",
     "admin:create": "node scripts/create-admin.js",
     "demo:data": "node scripts/demo-data.js",
+    "whatsapp:test": "node scripts/whatsapp-test.js",
     "test": "vitest run",
     "lint": "eslint ."
   },

@@ -5,6 +5,7 @@ import { nowLocal } from '../lib/time.js';
 import { provider } from './paymentProvider.js';
 import { notify } from './notify.js';
 import { ensureCustomer, MIN_CHARGE_CENTS, refundProviderPayment } from './orders.js';
+import { waMessage } from './waTemplates.js';
 
 // Inscrições em eventos. Mesmas regras da loja, com "vaga" no lugar de "estoque":
 // - a vaga é segurada quando a inscrição é criada (UPDATE condicional: nunca passa do limite);
@@ -158,7 +159,7 @@ export async function applyRegistrationPayment(registrationId, p, status) {
 
 function notifyConfirmed(reg) {
   const e = reg.event;
-  notify({ userId: reg.userId, phone: reg.phone, message: `Inscrição #${reg.number} confirmada: ${reg.eventTitle}, ${brDate(e.date)} às ${e.startTime}, ${e.location}. Até lá! - ${config.SHOP_NAME}` })
+  notify({ userId: reg.userId, phone: reg.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `Inscrição nº ${reg.number} confirmada: ${reg.eventTitle}, ${brDate(e.date)} às ${e.startTime}, ${e.location}. Até lá!`) })
     .catch((err) => console.error('[inscricao] aviso', err.message));
 }
 
@@ -196,7 +197,7 @@ export async function refundRegistration(reg) {
   if (!pay || reg.amountCents === 0 || !['CONFIRMED', 'PAYMENT_REVIEW'].includes(reg.status)) throw new HttpError(409, 'Só inscrições pagas podem ser estornadas.');
   const status = await refundProviderPayment(pay.providerPaymentId, `Estorno da inscrição #${reg.number} - ${reg.eventTitle}`);
   if (status !== 'REFUNDED') throw new HttpError(409, 'O Asaas ainda não confirmou o estorno. Confira no painel do Asaas e use "Conferir no Asaas".');
-  notify({ userId: reg.userId, phone: reg.phone, message: `O pagamento da inscrição #${reg.number} (${reg.eventTitle}) foi estornado e a vaga foi liberada. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis. - ${config.SHOP_NAME}` })
+  notify({ userId: reg.userId, phone: reg.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `O pagamento da inscrição nº ${reg.number} (${reg.eventTitle}) foi estornado e a vaga foi liberada. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis.`) })
     .catch((e) => console.error('[inscricao] aviso', e.message));
 }
 

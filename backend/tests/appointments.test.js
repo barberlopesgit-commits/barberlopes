@@ -15,16 +15,19 @@ describe('agendamentos (regras que já existiam)', () => {
     const { body } = await book(c, { date, price: 1, duration: 5 }).expect(201);
     expect(body).toMatchObject({ barberId: 'rafael', price: 50, duration: 45, status: 'confirmed', date, time: '10:00', endTime: '10:45' });
     const slots = await slotsOf(c, { date, barberId: 'rafael', serviceIds: 'cabelo' });
-    const at = (t) => slots.find((s) => s.time === t)?.available;
-    expect([at('09:30'), at('10:00'), at('10:30')]).toEqual([false, false, false]); // 45 min cruzariam com 10:00–10:45
-    expect([at('09:00'), at('09:15'), at('10:45')]).toEqual([true, true, true]); // 09:15–10:00 só encosta
+    const times = slots.map((s) => s.time);
+    expect(times).not.toContain('09:20'); // 09:20–10:05 cruzaria com 10:00–10:45
+    expect(times).not.toContain('10:00');
+    expect(times).not.toContain('10:30');
+    expect(times.slice(0, 4)).toEqual(['09:00', '09:10', '09:15', '10:45']); // 09:15–10:00 encosta; 10:45 logo depois
+    expect(slots.find((s) => s.time === '10:45').endTime).toBe('11:30');
   });
 
-  it('recusa horário fora do expediente, fora do passo de 15 min, dia fechado e data passada', async () => {
+  it('recusa horário fora do expediente, fora dos inícios da agenda, dia fechado e data passada', async () => {
     const c = await createUser();
     await book(c, { date: nextOpenDate(), time: '08:45' }).expect(400);
     await book(c, { date: nextOpenDate(), time: '19:30' }).expect(400); // 45 min passariam das 20:00
-    await book(c, { date: nextOpenDate(), time: '10:05' }).expect(400);
+    await book(c, { date: nextOpenDate(), time: '10:05' }).expect(400); // livre, mas não é um início oferecido
     await book(c, { date: nextClosedDate() }).expect(400);
     await book(c, { date: '2020-01-06' }).expect(400);
   });
@@ -52,7 +55,7 @@ describe('agendamentos (regras que já existiam)', () => {
     expect(ok).toHaveLength(2);
     expect(new Set(ok.map((r) => r.body.barberId))).toEqual(new Set(['rafael', 'bruno']));
     const slots = await slotsOf(users[0], { date, barberId: 'any', serviceIds: 'cabelo' });
-    expect(slots.find((s) => s.time === '10:00').available).toBe(false);
+    expect(slots.map((s) => s.time)).not.toContain('10:00');
   });
 
   it('cancelar libera o horário para outra pessoa', async () => {

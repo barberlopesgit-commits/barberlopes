@@ -14,7 +14,7 @@ const week = (overrides = {}) => Array.from({ length: 7 }, (_, d) => overrides[d
   ?? (d === 0 ? { weekday: 0, open: false } : { weekday: d, open: true, openTime: '09:00', closeTime: '20:00', breakStart: null, breakEnd: null }));
 const putWeek = (u, days) => request(app).put('/api/admin/schedule/week').set(u.auth).send({ days });
 const slots = (date, serviceIds = 'cabelo') => request(app).get('/api/appointments/availability').set(client.auth)
-  .query({ date, barberId: 'rafael', serviceIds }).then((r) => r.body.filter((s) => s.available).map((s) => s.time));
+  .query({ date, barberId: 'rafael', serviceIds }).then((r) => r.body.map((s) => s.time));
 const book = (date, time, serviceIds = ['cabelo']) => request(app).post('/api/appointments').set(client.auth).send({ serviceIds, barberId: 'rafael', date, time });
 
 describe('horário de funcionamento configurável', () => {
@@ -23,7 +23,7 @@ describe('horário de funcionamento configurável', () => {
     await request(app).get('/api/admin/schedule').set(client.auth).expect(403);
     await putWeek(barber, week()).expect(403);
     const { body } = await request(app).get('/api/admin/schedule').set(admin.auth).expect(200);
-    expect(body.stepMinutes).toBe(15);
+    expect(body.stepMinutes).toBe(10);
     expect(body.week[6]).toMatchObject({ weekday: 6, open: true, openTime: '09:00' });
   });
 
@@ -46,7 +46,7 @@ describe('horário de funcionamento configurável', () => {
   it('valida o horário enviado pelo admin', async () => {
     const bad = (day) => putWeek(admin, week({ 1: { weekday: 1, open: true, ...day } }));
     await bad({ openTime: '18:00', closeTime: '09:00' }).expect(400);
-    await bad({ openTime: '09:10', closeTime: '18:00' }).expect(400); // fora do passo de 15 min
+    await bad({ openTime: '09:07', closeTime: '18:00' }).expect(400); // fora dos múltiplos de 5 min
     await bad({ openTime: '09:00', closeTime: '18:00', breakStart: '12:00' }).expect(400); // intervalo incompleto
     await bad({ openTime: '09:00', closeTime: '18:00', breakStart: '08:00', breakEnd: '09:30' }).expect(400);
     await putWeek(admin, week().slice(0, 6)).expect(400);
@@ -75,7 +75,7 @@ describe('horário de funcionamento configurável', () => {
 
     await request(app).put(`/api/admin/schedule/exceptions/${date}`).set(admin.auth)
       .send({ closed: false, openTime: '14:00', closeTime: '16:00', reason: 'Meio período' }).expect(200);
-    expect(await slots(date)).toEqual(['14:00', '14:15', '14:30', '14:45', '15:00', '15:15']);
+    expect(await slots(date)).toEqual(['14:00', '14:10', '14:20', '14:30', '14:40', '14:50', '15:00', '15:10', '15:15']); // 15:15 termina às 16:00
 
     await request(app).delete(`/api/admin/schedule/exceptions/${date}`).set(admin.auth).expect(204);
     expect((await slots(date))[0]).toBe('09:00');

@@ -109,7 +109,7 @@ export default function BarberPanel() {
             {agendaState === 'loading' && <LoadingBlock label="Carregando agenda..." lines={5} />}
             {agendaState === 'error' && <ErrorBlock message="Não foi possível carregar a agenda." onRetry={() => loadAgenda()} />}
             {agendaState === 'ready' && (
-              <DayAgenda data={data} user={user} shopName={shop?.name ?? 'barbearia'} step={shop?.stepMinutes ?? 15}
+              <DayAgenda data={data} user={user} shopName={shop?.name ?? 'barbearia'}
                 busyKey={busyKey} act={act} onCancel={setCancelling} actions={actions} />
             )}
           </>

@@ -1,0 +1,23 @@
+// Modelos (templates) do WhatsApp oficial da Meta. Mensagem que a barbearia envia primeiro (confirmação, lembrete...)
+// só sai pela API oficial com modelo aprovado. O mesmo texto vira a mensagem do log, da Z-API e do histórico de avisos.
+// Cadastre cada um no WhatsApp Manager com este nome, categoria Utilidade, idioma Português (BR) e o corpo igual ao daqui
+// (passo a passo em PRODUCAO.md, seção 6). Regras da Meta: o corpo não começa nem termina com variável.
+export const TEMPLATES = {
+  agendamento_confirmado: 'Olá, {{1}}! Seu horário na {{2}} está confirmado: {{3}} com {{4}}. Para desmarcar, use o site ou fale com a barbearia.',
+  lembrete_agendamento: 'Lembrete: hoje às {{1}} você tem {{2}} com {{3}} na {{4}}. Te esperamos!',
+  agendamento_cancelado: 'Olá, {{1}}. Seu horário de {{2}} foi cancelado pela barbearia. Agende outro quando quiser pelo site.',
+  barbeiro_novo_agendamento: 'Novo agendamento pelo site: {{1}} marcou {{2}}. Confira na sua agenda do painel.',
+  barbeiro_agendamento_cancelado: 'Agendamento cancelado pelo cliente: {{1}} desmarcou {{2}}. O horário voltou a ficar livre na agenda.',
+  // Pedidos da loja, inscrições em eventos e plano VIP: um modelo só, com a frase do aviso na variável 2.
+  aviso_cliente: 'Olá! Temos uma atualização da {{1}} para você: {{2}} Qualquer dúvida, fale com a barbearia.',
+};
+
+// Valor de variável aceito pela Meta: sem quebra de linha/tabulação, sem 4+ espaços seguidos e nunca vazio.
+const clean = (v) => String(v ?? '').replace(/[\n\t]+/g, ' ').replace(/ {4,}/g, ' ').trim() || '-';
+
+// Aviso pronto para o notify: { message (texto completo), template: { name, params } }.
+export function waMessage(name, ...values) {
+  const params = values.map(clean);
+  const message = TEMPLATES[name].replace(/\{\{(\d+)\}\}/g, (_, i) => params[i - 1]);
+  return { message, template: { name, params } };
+}

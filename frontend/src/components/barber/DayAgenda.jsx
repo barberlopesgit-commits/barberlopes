@@ -35,9 +35,11 @@ function timeline({ appointments, blocks, hours }) {
   return out;
 }
 
-function BlockModal({ open, onClose, hours, step, onSave, initial }) {
+// Bloqueio com precisão de 5 min, para encostar no fim exato de um atendimento (ex.: 11:10 às 12:00).
+const BLOCK_STEP = 5;
+function BlockModal({ open, onClose, hours, onSave, initial }) {
   const times = [];
-  if (hours?.open) for (let m = toMin(hours.openTime); m <= toMin(hours.closeTime); m += step) times.push(fromMin(m));
+  if (hours?.open) for (let m = toMin(hours.openTime); m <= toMin(hours.closeTime); m += BLOCK_STEP) times.push(fromMin(m));
   const [form, setForm] = useState({ start: '', end: '', reason: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -78,7 +80,7 @@ function BlockModal({ open, onClose, hours, step, onSave, initial }) {
   );
 }
 
-export default function DayAgenda({ data, user, shopName, step, busyKey, act, onCancel, actions }) {
+export default function DayAgenda({ data, user, shopName, busyKey, act, onCancel, actions }) {
   const [blocking, setBlocking] = useState(null); // null fechado | { start, end } pré-preenchido
   const { hours } = data;
   const busy = (k) => busyKey === k;
@@ -141,7 +143,7 @@ export default function DayAgenda({ data, user, shopName, step, busyKey, act, on
           );
         })}
       </ul>
-      <BlockModal open={!!blocking} initial={blocking} onClose={() => setBlocking(null)} hours={hours} step={step} onSave={actions.addBlock} />
+      <BlockModal open={!!blocking} initial={blocking} onClose={() => setBlocking(null)} hours={hours} onSave={actions.addBlock} />
     </>
   );
 }

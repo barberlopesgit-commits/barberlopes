@@ -8,6 +8,7 @@ import { notify } from './notify.js';
 import { recomputeSubscription, refreshByProviderId } from './vip.js';
 import { syncPaymentEntry } from './finance.js';
 import { applyRegistrationPayment, expireRegistrations } from './eventRegistrations.js';
+import { waMessage } from './waTemplates.js';
 
 // Regras do estoque na loja:
 // - reservado (baixado) quando o pedido é criado, com UPDATE condicional: nunca vende o que não tem;
@@ -174,7 +175,7 @@ export async function syncPayment(providerPaymentId) {
 }
 
 function notifyPaid(order) {
-  notify({ userId: order.userId, phone: order.user?.phone, message: `Pagamento do pedido #${order.number} confirmado na ${config.SHOP_NAME}. Avisaremos quando estiver pronto para retirar.` })
+  notify({ userId: order.userId, phone: order.user?.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `Pagamento do pedido nº ${order.number} confirmado. Avisaremos quando estiver pronto para retirar.`) })
     .catch((e) => console.error('[orders] aviso', e.message));
 }
 
@@ -225,7 +226,7 @@ export async function refundOrder(order, { restock = false } = {}) {
   const status = await refundProviderPayment(pay.providerPaymentId, `Estorno do pedido #${order.number} - ${config.SHOP_NAME}`);
   if (status !== 'REFUNDED') throw new HttpError(409, 'O Asaas ainda não confirmou o estorno. Confira no painel do Asaas e use "Conferir no Asaas".');
   if (restock) await prisma.$transaction((tx) => release(tx, order.id)); // devolve uma vez só (stockReserved)
-  notify({ userId: order.userId, phone: order.user?.phone, message: `O pagamento do pedido #${order.number} na ${config.SHOP_NAME} foi estornado. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis para aparecer na fatura.` })
+  notify({ userId: order.userId, phone: order.user?.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `O pagamento do pedido nº ${order.number} foi estornado. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis para aparecer na fatura.`) })
     .catch((e) => console.error('[estorno] aviso', e.message));
 }
 

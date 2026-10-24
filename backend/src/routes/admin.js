@@ -70,7 +70,8 @@ adminRouter.get('/overview', async (req, res) => {
 /* ---------- Horário de funcionamento ---------- */
 
 const time = z.string().regex(TIME_RE, 'Horário inválido (use HH:mm)');
-const step = config.SLOT_STEP_MINUTES;
+// Expediente e intervalo em múltiplos de 5 min (mesma unidade da duração dos serviços), independente da precisão da agenda.
+const HOURS_UNIT = 5;
 const hoursFields = { openTime: time, closeTime: time, breakStart: time.nullish(), breakEnd: time.nullish() };
 
 // Regras comuns a um dia da semana e a uma exceção com horário especial (valores ainda em "HH:mm").
@@ -79,7 +80,7 @@ function checkHours(d, ctx) {
   const [open, close] = [toMin(d.openTime), toMin(d.closeTime)];
   const [bs, be] = [d.breakStart ? toMin(d.breakStart) : null, d.breakEnd ? toMin(d.breakEnd) : null];
   if (close <= open) issue('O fechamento precisa ser depois da abertura.');
-  if ([open, close, bs, be].some((m) => m != null && m % step !== 0)) issue(`Use horários múltiplos de ${step} minutos.`);
+  if ([open, close, bs, be].some((m) => m != null && m % HOURS_UNIT !== 0)) issue(`Use horários múltiplos de ${HOURS_UNIT} minutos.`);
   if ((bs == null) !== (be == null)) issue('Informe início e fim do intervalo, ou deixe os dois vazios.');
   else if (bs != null && !(open < bs && bs < be && be < close)) issue('O intervalo precisa ficar dentro do expediente.');
 }
@@ -115,7 +116,7 @@ adminRouter.get('/schedule', async (req, res) => {
     getWeek(),
     prisma.scheduleException.findMany({ where: { date: { gte: nowLocal().date } }, orderBy: { date: 'asc' } }),
   ]);
-  res.json({ stepMinutes: step, week: weekToApi(week), exceptions: exceptions.map(exceptionToApi) });
+  res.json({ stepMinutes: config.SLOT_STEP_MINUTES, hoursUnitMinutes: HOURS_UNIT, week: weekToApi(week), exceptions: exceptions.map(exceptionToApi) });
 });
 
 adminRouter.put('/schedule/week', validate(weekSchema), async (req, res) => {

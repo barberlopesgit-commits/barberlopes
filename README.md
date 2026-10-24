@@ -138,13 +138,16 @@ No site: `/vip` (planos e adesão) e `/minha-assinatura` (também na aba "Plano 
 `WHATSAPP_PROVIDER` em `backend/.env`:
 - `console` (padrão): só escreve a mensagem no log (`docker compose logs -f api`). Ótimo para testar.
 - `zapi`: Z-API (https://z-api.io). Conecte o seu WhatsApp por QR Code e preencha `ZAPI_INSTANCE_ID`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN`. O número é o seu, como combinamos. Serviço pago após o teste e não oficial.
-- `cloud`: API oficial da Meta. Preencha `WA_CLOUD_TOKEN` e `WA_CLOUD_PHONE_ID`. Texto livre só funciona para números de teste ou dentro da janela de 24h; para o resto a Meta exige template aprovado.
+- `cloud`: API oficial da Meta. Preencha `WA_CLOUD_TOKEN` (token permanente de usuário do sistema) e `WA_CLOUD_PHONE_ID`. Os avisos saem pelos modelos aprovados de `src/services/waTemplates.js` (a Meta só entrega mensagem iniciada pela empresa por modelo). Passo a passo e textos dos modelos: [PRODUCAO.md, seção 10.2](PRODUCAO.md). Teste: `npm run whatsapp:test -- 5511999998888`.
 
 Mensagens enviadas: aviso ao barbeiro (novo agendamento e cancelamento), confirmação e cancelamento ao cliente, lembrete até 2h antes do horário, pedido da loja pago e pronto para retirar, e situação da assinatura VIP. Custos e qual provedor escolher: [PRODUCAO.md, seção 6](PRODUCAO.md#6-whatsapp-avisos-automáticos-pago-pelo-dono).
 
 ## Regras de agendamento
 - **Horário de funcionamento** por dia da semana, com intervalo (almoço) opcional, e **exceções** por data (feriado fechado ou horário especial). O admin edita em *Administração > Horários*. `OPEN_HOUR`/`CLOSE_HOUR` só preenchem o horário inicial (seg a sáb) no primeiro start.
-- Horários oferecidos a cada `SLOT_STEP_MINUTES` (padrão 15: 09:00, 09:15...), até `BOOKING_WINDOW_DAYS` dias à frente. O servidor valida passo, expediente, intervalo e horário passado; não basta o seletor do front.
+- **Agenda inteligente**: para cada barbeiro, o servidor monta as **janelas livres** do dia (expediente menos almoço, bloqueios, atendimentos não cancelados e o que já passou) e oferece só os inícios em que o atendimento inteiro cabe numa janela. Em cada janela entram: o início exato (o minuto em que o compromisso anterior termina, ex.: 11:10), os minutos múltiplos de `SLOT_STEP_MINUTES` no relógio (padrão 10: 11:20, 11:30...) e o último encaixe, que termina exatamente quando começa o próximo compromisso. A grade só dá a precisão; não decide se há vaga. Cada horário vem com o término previsto. Até `BOOKING_WINDOW_DAYS` dias à frente.
+- Na reserva, o servidor recalcula a agenda dentro da transação e só aceita um início que ela ofereça naquele momento. Fora do expediente ou invadindo o almoço: 400. Ocupado por outro cliente: 409.
+- `BOOKING_BUFFER_MINUTES` (padrão 0): margem de preparação entre dois atendimentos do mesmo barbeiro. Com 0, um atendimento pode começar no minuto em que o outro termina (intervalos `[início, fim)`).
+- Expediente e almoço aceitam múltiplos de 5 minutos, a mesma unidade da duração dos serviços. No painel do barbeiro, o bloqueio também é escolhido de 5 em 5 minutos.
 - **Vários serviços** por agendamento (até 5), feitos em sequência pelo mesmo barbeiro. Preço e duração são a soma, calculada no servidor a partir do banco. Cada serviço fica registrado com nome/preço/duração do momento da reserva (`AppointmentService`).
 - A disponibilidade considera a **duração total**: o período inteiro precisa estar livre de outros atendimentos, bloqueios e do intervalo.
 - Anti-sobreposição em duas camadas: transação serializável (com novas tentativas) + constraint `EXCLUDE` no Postgres (`Appointment_no_overlap`, extensão `btree_gist`): o mesmo barbeiro nunca tem dois atendimentos não cancelados que se cruzam.

@@ -102,7 +102,7 @@ export default function ScheduleSettings() {
   const toast = useToast();
   const { reload: reloadShop } = useShop();
   const [state, setState] = useState('loading');
-  const [step, setStep] = useState(15);
+  const [unit, setUnit] = useState(5); // precisão do expediente (minutos)
   const [week, setWeek] = useState([]);
   const [saved, setSaved] = useState('');
   const [exceptions, setExceptions] = useState([]);
@@ -117,12 +117,12 @@ export default function ScheduleSettings() {
     try {
       const s = await adminApi.schedule();
       const w = s.week.map(fromApi);
-      setStep(s.stepMinutes); setWeek(w); setSaved(JSON.stringify(w.map(toPayload))); setExceptions(s.exceptions); setState('ready');
+      setUnit(s.hoursUnitMinutes ?? 5); setWeek(w); setSaved(JSON.stringify(w.map(toPayload))); setExceptions(s.exceptions); setState('ready');
     } catch { setState('error'); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const times = useMemo(() => { const out = []; for (let m = 5 * 60; m <= 24 * 60; m += step) out.push(fromMin(m)); return out; }, [step]);
+  const times = useMemo(() => { const out = []; for (let m = 5 * 60; m <= 24 * 60; m += unit) out.push(fromMin(m)); return out; }, [unit]);
   const dirty = state === 'ready' && JSON.stringify(week.map(toPayload)) !== saved;
   useEffect(() => { // avisa antes de sair da página com alterações não salvas
     if (!dirty) return;
@@ -152,7 +152,7 @@ export default function ScheduleSettings() {
     <div className="space-y-8">
       <section>
         <h2 className="text-xl font-semibold">Horário da semana</h2>
-        <p className="mt-1 text-sm text-zinc-400">Os clientes veem horários a cada {step} minutos dentro do expediente, sem invadir o intervalo.</p>
+        <p className="mt-1 text-sm text-zinc-400">A agenda oferece aos clientes só os horários em que o atendimento inteiro cabe dentro do expediente, sem invadir o intervalo nem outro cliente.</p>
         <div className="mt-4 space-y-2">
           {ORDER.map((i) => week[i]).map((d) => (
             <div key={d.weekday} className="panel flex flex-wrap items-center gap-x-4 gap-y-2 !py-3">

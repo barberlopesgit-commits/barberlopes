@@ -34,7 +34,7 @@ describe('vários serviços no mesmo agendamento', () => {
     await book(a, { date, time: '11:00', serviceIds: ['barba'] }).expect(201); // 11:00–11:30
     const { body: slots } = await request(app).get('/api/appointments/availability').set(b.auth)
       .query({ date, barberId: 'rafael', serviceIds: 'cabelo,barba' }); // 75 min
-    const at = (t) => slots.find((s) => s.time === t)?.available;
+    const at = (t) => slots.some((s) => s.time === t);
     expect(at('09:45')).toBe(true); // 09:45–11:00 encosta, não cruza
     expect(at('10:00')).toBe(false); // 10:00–11:15 cruzaria
     expect(at('11:30')).toBe(true);
@@ -46,7 +46,7 @@ describe('vários serviços no mesmo agendamento', () => {
   it('reservas simultâneas com inícios diferentes que se cruzam: só uma entra', async () => {
     const users = await Promise.all([createUser(), createUser(), createUser(), createUser()]);
     const date = nextOpenDate();
-    const times = ['10:00', '10:15', '10:30', '11:00'];
+    const times = ['10:00', '10:20', '10:30', '11:00'];
     const rs = await Promise.all(users.map((u, i) => book(u, { date, time: times[i], serviceIds: ['cabelo', 'barba'] }))); // 75 min cada
     expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
     expect(rs.filter((r) => r.status === 409)).toHaveLength(3);
@@ -80,6 +80,6 @@ describe('vários serviços no mesmo agendamento', () => {
     const date = nextOpenDate();
     await book(c, { date, serviceIds: ['cabelo', 'barba'] }).expect(201); // 10:00–11:15 com Rafael
     await book(c, { date, time: '11:00', barberId: 'bruno', serviceIds: ['barba'] }).expect(409);
-    await book(c, { date, time: '11:15', barberId: 'bruno', serviceIds: ['barba'] }).expect(201);
+    await book(c, { date, time: '11:20', barberId: 'bruno', serviceIds: ['barba'] }).expect(201);
   });
 });

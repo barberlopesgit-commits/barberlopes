@@ -18,8 +18,11 @@ const schema = z.object({
   OPEN_HOUR: z.coerce.number().int().min(0).max(23).default(9),
   CLOSE_HOUR: z.coerce.number().int().min(1).max(24).default(20),
   BOOKING_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(30),
-  // Intervalo entre os horários oferecidos (09:00, 09:15...). Precisa dividir a hora em partes iguais.
-  SLOT_STEP_MINUTES: z.coerce.number().int().refine((v) => [5, 10, 15, 20, 30, 60].includes(v), 'SLOT_STEP_MINUTES deve ser 5, 10, 15, 20, 30 ou 60').default(15),
+  // Precisão dos inícios no relógio (09:00, 09:10...). Não limita a disponibilidade: o fim de cada atendimento,
+  // bloqueio ou almoço também vira início possível (ex.: 11:10), assim como o último encaixe antes do próximo compromisso.
+  SLOT_STEP_MINUTES: z.coerce.number().int().refine((v) => [5, 10, 15, 20, 30, 60].includes(v), 'SLOT_STEP_MINUTES deve ser 5, 10, 15, 20, 30 ou 60').default(10),
+  // Margem de preparação entre dois atendimentos do mesmo barbeiro (0 = um começa no minuto em que o outro termina).
+  BOOKING_BUFFER_MINUTES: z.coerce.number().int().min(0).max(60).default(0),
   TZ_SHOP: z.string().default('America/Sao_Paulo'),
   GOOGLE_CLIENT_ID: opt, GOOGLE_CLIENT_SECRET: opt,
   FACEBOOK_CLIENT_ID: opt, FACEBOOK_CLIENT_SECRET: opt,
@@ -27,6 +30,9 @@ const schema = z.object({
   WHATSAPP_PROVIDER: z.enum(['console', 'zapi', 'cloud']).default('console'),
   ZAPI_INSTANCE_ID: opt, ZAPI_TOKEN: opt, ZAPI_CLIENT_TOKEN: opt,
   WA_CLOUD_TOKEN: opt, WA_CLOUD_PHONE_ID: opt,
+  // Versão da Graph API (cada uma vale ~2 anos; a v25.0 vale até 07/2028) e idioma dos modelos aprovados.
+  WA_CLOUD_API_VERSION: z.preprocess((v) => v || undefined, z.string().regex(/^v\d+\.\d+$/, 'WA_CLOUD_API_VERSION: use o formato v25.0').default('v25.0')),
+  WA_TEMPLATE_LANG: z.preprocess((v) => v || undefined, z.string().default('pt_BR')),
   // E-mail (recuperação de senha). console: não envia nada (só registra que haveria um e-mail, sem o conteúdo).
   // memory: só para os testes automatizados.
   EMAIL_PROVIDER: z.enum(['console', 'resend', 'memory']).default('console'),

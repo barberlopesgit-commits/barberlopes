@@ -1,6 +1,8 @@
 # Render Blueprint: API (Docker) + PostgreSQL. Passo a passo em PRODUCAO.md.
 # Criar: Render Dashboard > New > Blueprint > escolher este repositório.
 # Segredos NÃO ficam aqui: as variáveis com "sync: false" são pedidas no painel na criação.
+# DEMONSTRAÇÃO GRÁTIS: planos free (a API dorme após 15 min sem acesso; o banco expira em 30 dias).
+# Produção (PRODUCAO.md, seção 5): API plan 0.5c-512mb (Starter) e banco plan 0.1c-256mb + diskSizeGB: 1.
 services:
   - type: web
     name: barbearia-api
@@ -8,7 +10,7 @@ services:
     rootDir: backend
     dockerContext: ./backend
     dockerfilePath: ./backend/Dockerfile
-    plan: 0.5c-512mb # Starter (US$ 7/mês): sempre ligado. O Free "dorme" e pararia lembretes e conferência de pagamentos.
+    plan: free # produção: 0.5c-512mb (Starter, US$ 7/mês, sempre ligado). O free "dorme" e pausa lembretes e conferência de pagamentos.
     region: virginia # não existe região no Brasil; Virginia (EUA, costa leste) é a mais próxima. Não muda depois.
     healthCheckPath: /health
     autoDeployTrigger: commit
@@ -31,6 +33,8 @@ services:
         value: America/Sao_Paulo
       - key: CLIENT_CANCEL_MIN_MINUTES
         value: "120" # cliente cancela pelo site até 2 h antes do horário
+      - key: ADMIN_EMAIL
+        sync: false # e-mail da conta (criada no site) que vira o primeiro administrador; depois, Administração > Equipe
       - key: FRONTEND_URL
         sync: false # https://www.seudominio.com.br (exatamente o endereço principal do site, sem barra no fim)
       - key: API_PUBLIC_URL
@@ -62,12 +66,16 @@ services:
       - key: CLOUDINARY_FOLDER
         value: barbearia-producao
       - key: WHATSAPP_PROVIDER
-        value: console # troque para zapi depois de configurar a Z-API
+        value: console # troque para cloud (API oficial) ou zapi depois de configurar
       - key: ZAPI_INSTANCE_ID
         sync: false
       - key: ZAPI_TOKEN
         sync: false
       - key: ZAPI_CLIENT_TOKEN
+        sync: false
+      - key: WA_CLOUD_TOKEN # API oficial da Meta (WHATSAPP_PROVIDER=cloud): token permanente, ver PRODUCAO.md 10.2
+        sync: false
+      - key: WA_CLOUD_PHONE_ID
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
@@ -76,10 +84,9 @@ services:
 
 databases:
   - name: barbearia-db
-    plan: 0.1c-256mb # Basic-256mb (US$ 6/mês). O Free expira em 30 dias e não tem backup.
+    plan: free # 1 GB fixo, sem backup, expira em 30 dias. Produção: 0.1c-256mb (Basic-256mb, US$ 6/mês) + diskSizeGB: 1
     region: virginia # mesma região da API (conexão interna)
     postgresMajorVersion: "16" # a mesma versão usada no desenvolvimento e nos testes
     databaseName: barbearia
     user: barbearia
-    diskSizeGB: 1 # o padrão do Basic é 15 GB (US$ 4,50/mês); 1 GB sobra para a barbearia e pode aumentar depois
     ipAllowList: [] # sem acesso pela internet: só a API (rede interna) conecta

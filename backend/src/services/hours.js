@@ -29,18 +29,6 @@ export function fitsDay(day, start, end) {
   return true;
 }
 
-// Inícios possíveis (a cada SLOT_STEP_MINUTES desde a abertura) para um atendimento de `duration` minutos.
-export function startTimes(day, duration) {
-  if (!day.open) return [];
-  const out = [];
-  for (let m = day.openMin; m + duration <= day.closeMin; m += config.SLOT_STEP_MINUTES) {
-    if (fitsDay(day, m, m + duration)) out.push(m);
-  }
-  return out;
-}
-
-export const isStepAligned = (day, start) => (start - day.openMin) % config.SLOT_STEP_MINUTES === 0;
-
 const toApi = (d) => ({
   weekday: d.weekday, open: d.open, openTime: fromMin(d.openMin), closeTime: fromMin(d.closeMin),
   breakStart: d.breakStartMin != null ? fromMin(d.breakStartMin) : null, breakEnd: d.breakEndMin != null ? fromMin(d.breakEndMin) : null,

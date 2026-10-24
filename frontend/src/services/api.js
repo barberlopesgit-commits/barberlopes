@@ -40,15 +40,6 @@ const days = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return t
 const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const fromMin = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const mockDuration = (ids = []) => ids.reduce((s, id) => s + (SERVICES.find((x) => x.id === id)?.duration ?? 0), 0) || SHOP.stepMinutes;
-// Mesma regra do backend, simplificada: inícios a cada stepMinutes que cabem no expediente.
-const mockStarts = (date, duration) => {
-  const day = SHOP.week[new Date(`${date}T12:00:00`).getDay()];
-  if (!day.open) return [];
-  const [open, close] = [toMin(day.openTime), toMin(day.closeTime)];
-  const out = [];
-  for (let m = open; m + duration <= close; m += SHOP.stepMinutes) out.push(m);
-  return out;
-};
 
 const seedAppointments = () => [
   { id: 'a1', services: [{ id: 'combo', name: 'Cabelo e barba', price: 80, duration: 75 }], serviceId: 'combo', serviceName: 'Cabelo e barba', barberId: 'rafael', barberName: 'Rafael', date: days(1), time: '15:00', endTime: '16:15', price: 80, duration: 75, status: 'confirmed', clientName: 'Cliente Teste', clientPhone: '11988887777', googleSynced: false },
@@ -70,6 +61,27 @@ const cross = (s, e, s2, e2) => s < e2 && s2 < e;
 const isBusy = (bid, date, start, end) =>
   getAppts().some((a) => a.barberId === bid && a.date === date && a.status !== 'cancelled' && cross(start, end, toMin(a.time), toMin(a.time) + a.duration)) ||
   read('barber_mock_blocks', []).some((b) => b.barberId === bid && b.date === date && cross(start, end, toMin(b.start), toMin(b.end)));
+// Mesma regra do backend, simplificada (sem almoço nem exceções): janelas livres entre os compromissos do barbeiro;
+// em cada uma, o início exato (fim do anterior), os minutos múltiplos de stepMinutes e o último encaixe.
+const mockStarts = (bid, date, duration, from) => {
+  const day = SHOP.week[new Date(`${date}T12:00:00`).getDay()];
+  if (!day.open) return [];
+  const busy = [
+    ...getAppts().filter((a) => a.barberId === bid && a.date === date && a.status !== 'cancelled').map((a) => [toMin(a.time), toMin(a.time) + a.duration]),
+    ...read('barber_mock_blocks', []).filter((b) => b.barberId === bid && b.date === date).map((b) => [toMin(b.start), toMin(b.end)]),
+  ].sort((a, b) => a[0] - b[0]);
+  const close = toMin(day.closeTime), step = SHOP.stepMinutes, out = [];
+  let cursor = Math.max(toMin(day.openTime), from);
+  for (const [s, e] of [...busy, [close, close]]) {
+    const last = Math.min(s, close) - duration;
+    if (last >= cursor) {
+      out.push(cursor, last);
+      for (let m = Math.ceil(cursor / step) * step; m < last; m += step) out.push(m);
+    }
+    cursor = Math.max(cursor, e);
+  }
+  return out;
+};
 const getAppts = () => { if (!read('barber_mock_appts', null)) write('barber_mock_appts', seedAppointments()); return read('barber_mock_appts', []); };
 const isPastSlot = (date, start) => { const now = new Date(); return date < toISODate(now) || (date === toISODate(now) && start <= now.getHours() * 60 + now.getMinutes()); };
 
@@ -139,9 +151,18 @@ export const appointmentApi = {
     if (USE_MOCK) {
       const ids = barberId === 'any' ? BARBERS.map((b) => b.id) : [barberId];
       const duration = mockDuration(serviceIds);
-      return delay(mockStarts(date, duration).map((m) => ({ time: fromMin(m), available: !isPastSlot(date, m) && ids.some((id) => !isBusy(id, date, m, m + duration)) })));
+      const now = new Date(), step = SHOP.stepMinutes;
+      const from = date === toISODate(now) ? Math.ceil((now.getHours() * 60 + now.getMinutes() + 1) / step) * step : 0;
+      const starts = [...new Set(ids.flatMap((id) => mockStarts(id, date, duration, from)))].sort((a, b) => a - b);
+      return delay(starts.filter((m) => !isPastSlot(date, m)).map((m) => ({ time: fromMin(m), endTime: fromMin(m + duration) })));
     }
-    return (await http.get('/appointments/availability', { params: { date, barberId, serviceIds: serviceIds?.join(',') } })).data; // -> [{ time, available }]
+    // -> só os inícios válidos: [{ time, endTime }]
+    return (await http.get('/appointments/availability', { params: { date, barberId, serviceIds: serviceIds?.join(',') } })).data;
+  },
+  // Primeiro horário livre a partir de hoje (para sugerir quando o dia escolhido não tem vaga).
+  async nextAvailable({ barberId, serviceIds }) {
+    if (USE_MOCK) return delay(null);
+    return (await http.get('/appointments/next-available', { params: { barberId, serviceIds: serviceIds?.join(',') } })).data; // -> { date, time, endTime, barberId, barberName } | null
   },
   // Só serviços, barbeiro, data e hora: nome, telefone, preço e duração o backend tira da conta e do banco.
   async create({ serviceIds, barberId, date, time }) {

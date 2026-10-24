@@ -12,7 +12,7 @@ describe('rotas públicas', () => {
 
   it('GET /api/shop devolve os dados de configuração da barbearia', async () => {
     const { body } = await request(app).get('/api/shop').expect(200);
-    expect(body).toMatchObject({ name: 'Barbearia Teste', whatsapp: '5511999999999', bookingWindowDays: 30, stepMinutes: 15, exceptions: [] });
+    expect(body).toMatchObject({ name: 'Barbearia Teste', whatsapp: '5511999999999', bookingWindowDays: 30, stepMinutes: 10, exceptions: [] });
     expect(body.week).toHaveLength(7);
     expect(body.week[0]).toMatchObject({ weekday: 0, open: false });
     expect(body.week[1]).toMatchObject({ weekday: 1, open: true, openTime: '09:00', closeTime: '20:00', breakStart: null });

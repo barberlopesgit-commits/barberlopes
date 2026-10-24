@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, CalendarPlus, MessageCircle, CheckCircle2, Check, Clock } from 'lucide-react';
+import { ChevronLeft, CalendarPlus, MessageCircle, CheckCircle2, Check, Clock, CalendarSearch } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { closedReason, useShop } from '../context/ShopContext';
 import { appointmentApi, errorMessage } from '../services/api';
@@ -27,6 +27,8 @@ export default function Booking() {
   const [time, setTime] = useState(null);
   const [slots, setSlots] = useState([]);
   const [slotsState, setSlotsState] = useState('idle'); // idle | loading | ready | error
+  const [suggestion, setSuggestion] = useState(null); // próximo horário livre quando o dia não tem vaga: { state, slot }
+  const wantedTime = useRef(null); // horário a selecionar quando a lista do dia sugerido chegar
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
   const [error, setError] = useState('');
@@ -53,12 +55,25 @@ export default function Booking() {
   const serviceKey = serviceIds.join(',');
   const loadSlots = useCallback(() => {
     if (!date || !barberId || !serviceKey) return;
-    setSlotsState('loading'); setTime(null);
+    setSlotsState('loading'); setTime(null); setSuggestion(null);
+    // A lista vem pronta do servidor: só inícios em que o atendimento inteiro cabe, cada um com o término previsto.
     appointmentApi.availability({ date, barberId, serviceIds: serviceKey.split(',') })
-      .then((s) => { setSlots(s); setSlotsState('ready'); })
+      .then((s) => {
+        setSlots(s); setSlotsState('ready');
+        if (s.some((x) => x.time === wantedTime.current)) setTime(wantedTime.current);
+        wantedTime.current = null;
+      })
       .catch(() => setSlotsState('error'));
   }, [date, barberId, serviceKey]);
   useEffect(() => { loadSlots(); }, [loadSlots]);
+
+  const findNext = () => {
+    setSuggestion({ state: 'loading' });
+    appointmentApi.nextAvailable({ barberId, serviceIds: serviceKey.split(',') })
+      .then((slot) => setSuggestion({ state: 'ready', slot }))
+      .catch(() => setSuggestion({ state: 'error' }));
+  };
+  const pickSuggestion = ({ date: d, time: t }) => { wantedTime.current = t; if (d === date) loadSlots(); else setDate(d); };
 
   const confirm = async () => {
     if (submitting) return;
@@ -91,7 +106,8 @@ export default function Booking() {
     );
   }
 
-  const available = slots.filter((s) => s.available);
+  const available = slots;
+  const endTime = slots.find((s) => s.time === time)?.endTime;
   const summary = chosen.length > 0 && (
     <p className="flex flex-wrap items-center gap-x-3 text-sm text-zinc-400">
       <span>{chosen.map((s) => s.name).join(' + ')}</span>
@@ -173,17 +189,48 @@ export default function Booking() {
                   return (
                     <fieldset key={label}>
                       <legend className="mb-2 text-sm text-zinc-400">{label}</legend>
-                      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                        {list.map(({ time: t }) => (
-                          <button key={t} onClick={() => setTime(t)} aria-pressed={time === t} className={`rounded-md border py-2.5 transition-all duration-300 ${time === t ? 'border-gold bg-gold font-semibold text-zinc-950' : 'border-zinc-700 hover:border-gold'}`}>{t}</button>
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                        {list.map(({ time: t, endTime: e }) => (
+                          <button key={t} onClick={() => setTime(t)} aria-pressed={time === t} aria-label={`${t} às ${e}`} className={`rounded-md border py-2 leading-tight transition-all duration-300 ${time === t ? 'border-gold bg-gold text-zinc-950' : 'border-zinc-700 hover:border-gold'}`}>
+                            <span className="block font-semibold">{t}</span>
+                            <span className={`block text-xs ${time === t ? 'text-zinc-800' : 'text-zinc-500'}`}>até {e}</span>
+                          </button>
                         ))}
                       </div>
                     </fieldset>
                   );
                 })}
-                <p className="text-xs text-zinc-500">Mostrando só os horários em que cabe o atendimento completo ({minutes(duration)}).</p>
+                <p className="text-xs text-zinc-500">Só aparecem os horários em que cabe o atendimento completo ({minutes(duration)}), sem encostar em outro cliente.</p>
               </div>
-            ) : <p className="text-zinc-400">Nenhum horário livre neste dia para {minutes(duration)} de atendimento. Tente outro dia{barberId !== 'any' ? ' ou outro barbeiro' : ''}.</p>)}
+            ) : (
+              <div className="panel space-y-3">
+                <p className="text-zinc-300">Nenhum horário livre neste dia para {minutes(duration)} de atendimento{barber && barberId !== 'any' ? ` com ${barber.name}` : ''}.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button className="btn-outline !py-2" onClick={findNext} disabled={suggestion?.state === 'loading'}>
+                    {suggestion?.state === 'loading' ? <><Spinner />Procurando...</> : <><CalendarSearch className="h-4 w-4" />Ver o próximo horário livre</>}
+                  </button>
+                  {barberId !== 'any' && <button className="btn-outline !py-2" onClick={() => setStep(1)}>Trocar de barbeiro</button>}
+                </div>
+                {suggestion?.state === 'error' && <p className="text-sm text-red-400">Não foi possível procurar agora. Tente outro dia.</p>}
+                {suggestion?.state === 'ready' && (suggestion.slot ? (
+                  <p className="flex flex-wrap items-center gap-2 text-sm">
+                    <span>Próximo livre: <strong>{formatDateBR(suggestion.slot.date)}</strong>, das {suggestion.slot.time} às {suggestion.slot.endTime}{barberId === 'any' ? ` (com ${suggestion.slot.barberName})` : ''}.</span>
+                    <button className="font-semibold text-gold underline" onClick={() => pickSuggestion(suggestion.slot)}>Escolher este</button>
+                  </p>
+                ) : <p className="text-sm text-zinc-400">Não há horário livre para esses serviços nos próximos {shop?.bookingWindowDays} dias. Tente menos serviços ou fale com a barbearia.</p>)}
+              </div>
+            ))}
+            {time && endTime && (
+              <div className="panel mt-4" aria-live="polite">
+                <p className="font-semibold">Seu agendamento</p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
+                  <div><dt className="text-zinc-500">Início</dt><dd className="text-lg font-semibold text-gold">{time}</dd></div>
+                  <div><dt className="text-zinc-500">Término previsto</dt><dd className="text-lg font-semibold text-gold">{endTime}</dd></div>
+                  <div><dt className="text-zinc-500">Duração estimada</dt><dd className="text-lg">{minutes(duration)}</dd></div>
+                  <div className="col-span-2 sm:col-span-1"><dt className="text-zinc-500">Serviços</dt><dd>{chosen.map((x) => x.name).join(' + ')}</dd></div>
+                </dl>
+              </div>
+            )}
             <button className="btn-gold mt-4" disabled={!date || !time} onClick={() => setStep(3)}>Continuar</button>
           </>
         )}
@@ -198,7 +245,7 @@ export default function Booking() {
               </ul>
             </div>
             <p><span className="text-zinc-500">Barbeiro:</span> {barber.name}</p>
-            <p><span className="text-zinc-500">Quando:</span> {formatDateBR(date)} às {time} <span className="text-zinc-500">({minutes(duration)})</span></p>
+            <p><span className="text-zinc-500">Quando:</span> {formatDateBR(date)}, das {time} às {endTime} <span className="text-zinc-500">({minutes(duration)})</span></p>
             <p className="border-t border-amber-900/30 pt-2 text-lg"><span className="text-zinc-500">Total:</span> <span className="font-semibold text-gold">{brl(total)}</span> <span className="text-sm text-zinc-500">(pague na barbearia)</span></p>
             {error && (
               <div role="alert" className="text-sm text-red-400">
