@@ -4,7 +4,7 @@ import { HttpError } from '../lib/errors.js';
 import { nowLocal } from '../lib/time.js';
 import { provider } from './paymentProvider.js';
 import { notify } from './notify.js';
-import { ensureCustomer, MIN_CHARGE_CENTS, refundProviderPayment } from './orders.js';
+import { ensureCustomer, MIN_CHARGE_CENTS, refundProviderPayment, REFUNDING_MESSAGE } from './orders.js';
 import { waMessage } from './waTemplates.js';
 
 // Inscrições em eventos. Mesmas regras da loja, com "vaga" no lugar de "estoque":
@@ -151,10 +151,16 @@ export async function applyRegistrationPayment(registrationId, p, status) {
     await prisma.$transaction(async (tx) => {
       const r = await tx.eventRegistration.updateMany({ where: { id: reg.id, status: { in: ['CONFIRMED', 'PAYMENT_REVIEW'] } }, data: { status: 'REFUNDED', closedAt: new Date() } });
       if (r.count) await release(tx, reg.id); // estornada: a vaga volta
-    });
+      return r.count;
+    }).then((count) => count && notifyRefunded(reg)); // avisa uma vez, quando de fato estornou
   } else if (status === 'CANCELLED' && reg.status === 'PENDING_PAYMENT') {
     await closeUnpaid(reg.id, 'CANCELLED', 'Cobrança cancelada no meio de pagamento.');
   }
+}
+
+function notifyRefunded(reg) {
+  notify({ userId: reg.userId, phone: reg.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `O pagamento da inscrição nº ${reg.number} (${reg.eventTitle}) foi estornado e a vaga foi liberada. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis.`) })
+    .catch((err) => console.error('[inscricao] aviso', err.message));
 }
 
 function notifyConfirmed(reg) {
@@ -196,9 +202,8 @@ export async function refundRegistration(reg) {
   const pay = reg.payments?.[0];
   if (!pay || reg.amountCents === 0 || !['CONFIRMED', 'PAYMENT_REVIEW'].includes(reg.status)) throw new HttpError(409, 'Só inscrições pagas podem ser estornadas.');
   const status = await refundProviderPayment(pay.providerPaymentId, `Estorno da inscrição #${reg.number} - ${reg.eventTitle}`);
+  if (status === 'REFUNDING') throw new HttpError(409, REFUNDING_MESSAGE);
   if (status !== 'REFUNDED') throw new HttpError(409, 'O Asaas ainda não confirmou o estorno. Confira no painel do Asaas e use "Conferir no Asaas".');
-  notify({ userId: reg.userId, phone: reg.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `O pagamento da inscrição nº ${reg.number} (${reg.eventTitle}) foi estornado e a vaga foi liberada. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis.`) })
-    .catch((e) => console.error('[inscricao] aviso', e.message));
 }
 
 // Rotina: inscrições com prazo vencido. Antes de expirar, confere se não foram pagas (webhook perdido).

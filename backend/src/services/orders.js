@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
 import { nowLocal } from '../lib/time.js';
 import { quoteCart } from './catalog.js';
-import { mapStatus, provider } from './paymentProvider.js';
+import { mapStatus, provider, REFUND_IN_PROGRESS } from './paymentProvider.js';
 import { notify } from './notify.js';
 import { recomputeSubscription, refreshByProviderId } from './vip.js';
 import { syncPaymentEntry } from './finance.js';
@@ -167,11 +167,17 @@ export async function syncPayment(providerPaymentId) {
       }
     }
   } else if (status === 'REFUNDED') {
-    await prisma.order.updateMany({ where: { id: order.id, status: { in: ['PAID', 'READY_FOR_PICKUP', 'DELIVERED', 'PAYMENT_REVIEW'] } }, data: { status: 'REFUNDED', closedAt: new Date() } });
+    const r = await prisma.order.updateMany({ where: { id: order.id, status: { in: ['PAID', 'READY_FOR_PICKUP', 'DELIVERED', 'PAYMENT_REVIEW'] } }, data: { status: 'REFUNDED', closedAt: new Date() } });
+    if (r.count) notifyRefunded(order); // pelo painel, pelo Asaas ou concluído depois: avisa uma vez, quando de fato estornou
   } else if (status === 'CANCELLED' && order.status === 'PENDING_PAYMENT') {
     await closeUnpaid(order.id, 'CANCELLED', 'Cobrança cancelada no meio de pagamento.');
   }
   return status;
+}
+
+function notifyRefunded(order) {
+  notify({ userId: order.userId, phone: order.user?.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `O pagamento do pedido nº ${order.number} foi estornado. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis para aparecer na fatura.`) })
+    .catch((e) => console.error('[estorno] aviso', e.message));
 }
 
 function notifyPaid(order) {
@@ -204,8 +210,16 @@ const METHOD_NAME = { BOLETO: 'boleto', DEBIT_CARD: 'cartão de débito', UNDEFI
 
 // Pede ao provedor o estorno integral e aplica lendo a cobrança de volta (como na confirmação: nada de
 // marcar "estornado" sem o provedor dizer). Usado por pedidos e inscrições.
+// Devolve REFUNDED (concluído) ou REFUNDING (pedido ao Asaas e ainda em andamento: conclui pelo webhook ou pela rotina).
+const refundState = async (providerPaymentId, status) => {
+  if (status === 'REFUNDED') return 'REFUNDED';
+  const { providerStatus } = await prisma.payment.findUnique({ where: { providerPaymentId }, select: { providerStatus: true } });
+  return REFUND_IN_PROGRESS.includes(providerStatus) ? 'REFUNDING' : status;
+};
+export const REFUNDING_MESSAGE = 'Estorno pedido ao Asaas e ainda em andamento. A situação muda para Estornado e o cliente é avisado assim que o Asaas concluir.';
 export async function refundProviderPayment(providerPaymentId, description) {
-  if ((await syncPayment(providerPaymentId)) === 'REFUNDED') return 'REFUNDED'; // já estornado (ex.: pelo painel do Asaas)
+  const before = await refundState(providerPaymentId, await syncPayment(providerPaymentId));
+  if (['REFUNDED', 'REFUNDING'].includes(before)) return before; // já estornado ou já pedido (ex.: pelo painel do Asaas): não pede de novo
   // O Asaas só estorna pela API o que foi pago com Pix ou cartão de crédito (testado no sandbox). Boleto e débito: pelo painel.
   const { billingType } = await prisma.payment.findUnique({ where: { providerPaymentId }, select: { billingType: true } });
   if (!REFUNDABLE_METHODS.includes(billingType)) throw new HttpError(409, `Pago com ${METHOD_NAME[billingType] ?? billingType}: o Asaas só estorna automaticamente Pix e cartão de crédito. Faça a devolução pelo painel do Asaas; quando ele registrar o estorno, o sistema atualiza sozinho.`);
@@ -215,7 +229,7 @@ export async function refundProviderPayment(providerPaymentId, description) {
     console.error('[estorno]', e.message);
     throw new HttpError(502, 'O meio de pagamento não respondeu. Confira no Asaas se o estorno foi feito antes de tentar de novo.');
   }
-  return syncPayment(providerPaymentId);
+  return refundState(providerPaymentId, await syncPayment(providerPaymentId));
 }
 
 const REFUNDABLE_ORDER = ['PAID', 'READY_FOR_PICKUP', 'DELIVERED', 'PAYMENT_REVIEW'];
@@ -224,10 +238,9 @@ export async function refundOrder(order, { restock = false } = {}) {
   const pay = order.payments?.[0];
   if (!REFUNDABLE_ORDER.includes(order.status) || !pay) throw new HttpError(409, 'Só pedidos pagos podem ser estornados.');
   const status = await refundProviderPayment(pay.providerPaymentId, `Estorno do pedido #${order.number} - ${config.SHOP_NAME}`);
+  if (status === 'REFUNDING') throw new HttpError(409, `${REFUNDING_MESSAGE}${restock ? ' Depois, devolva as peças ao estoque pelo cadastro do produto.' : ''}`);
   if (status !== 'REFUNDED') throw new HttpError(409, 'O Asaas ainda não confirmou o estorno. Confira no painel do Asaas e use "Conferir no Asaas".');
   if (restock) await prisma.$transaction((tx) => release(tx, order.id)); // devolve uma vez só (stockReserved)
-  notify({ userId: order.userId, phone: order.user?.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `O pagamento do pedido nº ${order.number} foi estornado. No Pix, o valor volta na hora; no cartão, pode levar até 10 dias úteis para aparecer na fatura.`) })
-    .catch((e) => console.error('[estorno] aviso', e.message));
 }
 
 // Rotina: pedidos com prazo vencido. Antes de expirar, confere se não foram pagos (webhook perdido).
@@ -245,32 +258,55 @@ export async function expireOrders() {
 
 // Rotina: confere no provedor as cobranças pendentes de pedidos e inscrições (garante a confirmação mesmo sem webhook).
 export async function reconcilePending() {
-  const pending = await prisma.payment.findMany({ where: { status: { in: ['PENDING', 'OVERDUE', 'DECLINED'] }, OR: [{ order: { status: 'PENDING_PAYMENT' } }, { registration: { status: 'PENDING_PAYMENT' } }], updatedAt: { lt: new Date(Date.now() - 60 * 1000) } }, take: 50 });
+  const pending = await prisma.payment.findMany({
+    where: {
+      updatedAt: { lt: new Date(Date.now() - 60 * 1000) },
+      OR: [
+        { status: { in: ['PENDING', 'OVERDUE', 'DECLINED'] }, OR: [{ order: { status: 'PENDING_PAYMENT' } }, { registration: { status: 'PENDING_PAYMENT' } }] },
+        { providerStatus: { in: REFUND_IN_PROGRESS } }, // estorno em andamento: conclui mesmo sem webhook
+      ],
+    },
+    take: 50,
+  });
   for (const p of pending) await syncPayment(p.providerPaymentId).catch((e) => console.error('[orders] reconciliar', e.message));
 }
 
 export function startOrderJobs() {
-  const tick = () => expireOrders().then(() => expireRegistrations(syncPayment)).then(reconcilePending).catch((e) => console.error('[orders]', e.message));
+  const tick = () => expireOrders().then(() => expireRegistrations(syncPayment)).then(reconcilePending).then(retryFailedWebhooks).catch((e) => console.error('[orders]', e.message));
   setInterval(tick, 60 * 1000).unref();
 }
 
 /* ---------- Webhook ---------- */
 
+// Processa um evento já gravado. Se falhar (ex.: Asaas fora do ar naquele segundo), guarda o erro e
+// retryFailedWebhooks tenta de novo.
+async function processWebhook(body) {
+  const paymentId = body.payment?.id;
+  try {
+    // Cobrança que ainda não conhecemos, de uma assinatura VIP (o Asaas gera a de cada mês): busca as cobranças da assinatura.
+    if (paymentId && String(body.event).startsWith('PAYMENT_') && (await syncPayment(paymentId)) === null && body.payment.subscription) await refreshByProviderId(body.payment.subscription);
+    if (String(body.event).startsWith('SUBSCRIPTION_') && body.subscription?.id) await refreshByProviderId(body.subscription.id);
+    await prisma.webhookEvent.update({ where: { id: body.id }, data: { processedAt: new Date(), error: null } });
+  } catch (e) {
+    await prisma.webhookEvent.update({ where: { id: body.id }, data: { error: String(e.message).slice(0, 300) } }).catch(() => {});
+    console.error('[webhook]', body.id, e.message);
+  }
+}
+
 // Guarda o evento (id único = idempotência) e processa depois de responder 200.
+// O reenvio de um evento que falhou ao processar é processado de novo (não conta como repetido).
 export async function receiveWebhook(body) {
   try { await prisma.webhookEvent.create({ data: { id: body.id, provider: 'asaas', event: String(body.event), payload: body } }); }
-  catch (e) { if (e.code === 'P2002') return { duplicate: true }; throw e; }
-  const paymentId = body.payment?.id;
-  const run = async () => {
-    try {
-      // Cobrança que ainda não conhecemos, de uma assinatura VIP (o Asaas gera a de cada mês): busca as cobranças da assinatura.
-      if (paymentId && String(body.event).startsWith('PAYMENT_') && (await syncPayment(paymentId)) === null && body.payment.subscription) await refreshByProviderId(body.payment.subscription);
-      if (String(body.event).startsWith('SUBSCRIPTION_') && body.subscription?.id) await refreshByProviderId(body.subscription.id);
-      await prisma.webhookEvent.update({ where: { id: body.id }, data: { processedAt: new Date() } });
-    } catch (e) {
-      await prisma.webhookEvent.update({ where: { id: body.id }, data: { error: String(e.message).slice(0, 300) } }).catch(() => {});
-      console.error('[webhook]', body.id, e.message); // a rotina de reconciliação tenta de novo
-    }
-  };
-  return { duplicate: false, processing: run() };
+  catch (e) {
+    if (e.code !== 'P2002') throw e;
+    const prev = await prisma.webhookEvent.findUnique({ where: { id: body.id } });
+    if (prev.processedAt || !prev.error) return { duplicate: true };
+  }
+  return { duplicate: false, processing: processWebhook(body) };
+}
+
+// Rotina: eventos dos últimos 3 dias que falharam ao processar (ex.: estorno feito pelo painel do Asaas).
+export async function retryFailedWebhooks() {
+  const failed = await prisma.webhookEvent.findMany({ where: { processedAt: null, error: { not: null }, receivedAt: { gt: new Date(Date.now() - 3 * 86400000), lt: new Date(Date.now() - 60 * 1000) } }, orderBy: { receivedAt: 'asc' }, take: 50 });
+  for (const ev of failed) await processWebhook(ev.payload);
 }

@@ -44,14 +44,16 @@ const memory = {
     mem.payments.set(id, row); mem.calls.push(['createPayment', p]);
     return normalize(row);
   },
-  async getPayment(id) { const p = mem.payments.get(id); if (!p) throw Object.assign(new Error('not found'), { status: 404 }); return normalize(p); },
+  async getPayment(id) {
+    if (mem.getFails > 0) { mem.getFails--; throw Object.assign(new Error('Asaas fora do ar'), { status: 503 }); } // testes: falha passageira
+    const p = mem.payments.get(id); if (!p) throw Object.assign(new Error('not found'), { status: 404 }); return normalize(p); },
   async cancelPayment(id) { const p = mem.payments.get(id); if (p && ['PENDING', 'OVERDUE'].includes(p.status)) p.deleted = true; mem.calls.push(['cancelPayment', id]); },
   // Como no Asaas: só estorna o que foi recebido/confirmado; os testes simulam falta de saldo com mem.refundFails.
   async refundPayment(id, { description } = {}) {
     const p = mem.payments.get(id); mem.calls.push(['refundPayment', id, description]);
     if (mem.refundFails) throw Object.assign(new Error(mem.refundFails), { status: 400, providerErrors: [{ description: mem.refundFails }] });
     if (!p || !['RECEIVED', 'CONFIRMED'].includes(p.status)) throw Object.assign(new Error('Cobrança não pode ser estornada.'), { status: 400, providerErrors: [{ description: 'Cobrança não pode ser estornada.' }] });
-    p.status = 'REFUNDED';
+    p.status = mem.refundPending ? 'REFUND_IN_PROGRESS' : 'REFUNDED'; // refundPending: testes do estorno que demora
     return normalize(p);
   },
   // Assinatura: como no Asaas (testado no sandbox), a 1ª cobrança nasce na criação, vencendo em nextDueDate.
@@ -127,12 +129,16 @@ const real = {
 
 export const provider = () => (config.PAYMENT_PROVIDER === 'memory' ? memory : real);
 
+// Estorno pedido mas ainda não concluído: o dinheiro continua na conta e o estorno ainda pode falhar (ex.: saldo).
+export const REFUND_IN_PROGRESS = ['REFUND_REQUESTED', 'REFUND_IN_PROGRESS'];
+
 // Status do Asaas -> status interno. "Aprovado" só quando o provedor confirma (CONFIRMED/RECEIVED).
 export function mapStatus(p) {
   if (p.deleted) return 'CANCELLED';
+  if (REFUND_IN_PROGRESS.includes(p.status)) return 'APPROVED'; // vira REFUNDED só quando o Asaas concluir
   if (['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'].includes(p.status)) return 'APPROVED';
   if (p.status === 'OVERDUE') return 'OVERDUE';
-  if (['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL'].includes(p.status)) return 'REFUNDED';
+  if (['REFUNDED', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL'].includes(p.status)) return 'REFUNDED';
   if (['REPROVED_BY_RISK_ANALYSIS', 'CREDIT_CARD_CAPTURE_REFUSED'].includes(p.status)) return 'DECLINED';
   return 'PENDING';
 }

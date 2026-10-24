@@ -7,7 +7,7 @@ import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { signState, verifyState } from '../lib/jwt.js';
 import { appointmentInclude as include, serializeAppointment as ser, serializeBlock } from '../lib/serialize.js';
-import { fromMin, TIME_RE } from '../lib/time.js';
+import { fromMin, nowLocal, TIME_RE } from '../lib/time.js';
 import { getDay } from '../services/hours.js';
 import { coverageOn, recordUsage } from '../services/vip.js';
 import { onAppointmentCompleted } from '../services/finance.js';
@@ -58,6 +58,8 @@ barberRouter.patch('/appointments/:id/status', validate(z.object({ status: z.enu
   const a = await prisma.appointment.findFirst({ where: { id: req.params.id, barberId: req.barber.id, status: 'CONFIRMED' }, include }); // só os do próprio barbeiro
   if (!a) throw new HttpError(404, 'Agendamento não encontrado ou já finalizado.');
   const status = req.valid.body.status.toUpperCase();
+  // Concluir antes do horário no mesmo dia pode (terminou mais cedo); em dia futuro não (geraria receita e comissão antes da hora).
+  if (status !== 'CANCELLED' && a.date > nowLocal().date) throw new HttpError(409, 'Só dá para concluir ou marcar falta a partir do dia do atendimento.');
   const updated = await prisma.appointment.update({ where: { id: a.id }, data: { status }, include });
   if (status === 'CANCELLED') afterCancel(updated, 'barber');
   // Concluído: registra o uso dos serviços cobertos pelo plano VIP (respeita a quantidade do mês; não conta duas vezes).

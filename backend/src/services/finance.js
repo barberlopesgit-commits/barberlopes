@@ -86,6 +86,13 @@ export async function generateCommissions(appointmentId) {
   return created;
 }
 
+// Atendimentos concluídos ainda sem comissão (ex.: anteriores à primeira regra): gera agora.
+export async function generateMissingCommissions() {
+  const appts = await prisma.appointment.findMany({ where: { status: 'COMPLETED', date: { gte: addDays(nowLocal().date, -400) }, commissions: { none: {} } }, select: { id: true } });
+  for (const a of appts) await generateCommissions(a.id);
+  return appts.length;
+}
+
 export async function onAppointmentCompleted(appointmentId) {
   await syncAppointmentEntry(appointmentId);
   await generateCommissions(appointmentId);

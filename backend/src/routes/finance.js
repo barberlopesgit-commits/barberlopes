@@ -5,7 +5,7 @@ import { requireAuth, requireAdmin, requireBarber } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { isDateStr, nowLocal } from '../lib/time.js';
-import { describeRule, payCommissions, summary, syncAll } from '../services/finance.js';
+import { describeRule, generateMissingCommissions, payCommissions, summary, syncAll } from '../services/finance.js';
 
 // /api/admin/finance (admin) e /api/barber/commissions (o próprio barbeiro, só leitura).
 export const adminFinanceRouter = Router();
@@ -135,6 +135,7 @@ adminFinanceRouter.put('/finance/commission-rules', validate(z.object({
   const r = existing
     ? await prisma.commissionRule.update({ where: { id: existing.id }, data, include: { barber: true, service: true } })
     : await prisma.commissionRule.create({ data: { ...data, barberId, serviceId }, include: { barber: true, service: true } });
+  await generateMissingCommissions(); // a primeira regra gera na hora as comissões dos atendimentos já concluídos
   res.json(serializeRule(r));
 });
 adminFinanceRouter.delete('/finance/commission-rules/:id', async (req, res) => {

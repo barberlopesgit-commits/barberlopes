@@ -1,12 +1,17 @@
 // Uso: npm run admin:create -- email@exemplo.com
 // Transforma uma conta já cadastrada no site em administrador (perfil separado, sem agenda de barbeiro).
 // Para remover: npm run admin:create -- email@exemplo.com --remove
+// --bootstrap (usado pelo ADMIN_EMAIL na inicialização): só age se ainda não existir nenhum administrador.
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const [email, flag] = process.argv.slice(2);
 if (!email) { console.error('Uso: npm run admin:create -- <email> [--remove]'); process.exit(1); }
 
+if (flag === '--bootstrap' && await prisma.user.count({ where: { role: 'ADMIN' } })) {
+  console.log('ADMIN_EMAIL: já existe administrador; nada a fazer (os próximos são criados em Administração > Permissões).');
+  process.exit(0);
+}
 const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() }, include: { barber: true } });
 if (!user) { console.error('Usuário não encontrado. Crie a conta pelo site primeiro.'); process.exit(1); }
 

@@ -3,7 +3,8 @@ import request from 'supertest';
 import { app } from '../src/app.js';
 import { prisma } from '../src/db.js';
 import { testPayments } from '../src/services/paymentProvider.js';
-import { createUser, nextOpenDate, resetDb } from './helpers.js';
+import { bringToToday, createUser, nextOpenDate, resetDb } from './helpers.js';
+import { nowLocal } from '../src/lib/time.js';
 import { checkoutAs, makeProduct, providerPayment } from './orders-helpers.js';
 
 let admin, client;
@@ -66,9 +67,10 @@ describe('admin: clientes, agenda geral e visão geral', () => {
   it('busca clientes por nome, e-mail ou celular, com visitas e compras', async () => {
     const { body: a } = await book(client).expect(201);
     const barber = await createUser({ role: 'BARBER', barberId: 'rafael' });
+    await bringToToday(a.id); // concluir só a partir do dia do atendimento
     await request(app).patch(`/api/barber/appointments/${a.id}/status`).set(barber.auth).send({ status: 'completed' }).expect(200);
     const { body } = await as(admin).get('/admin/clients', { q: client.user.name }).expect(200);
-    expect(body.clients).toEqual([expect.objectContaining({ id: client.user.id, visits: 1, lastVisit: a.date })]);
+    expect(body.clients).toEqual([expect.objectContaining({ id: client.user.id, visits: 1, lastVisit: nowLocal().date })]);
     expect((await as(admin).get('/admin/clients', { q: '98888' })).body.total).toBeGreaterThanOrEqual(1); // celular
     const { body: detail } = await as(admin).get(`/admin/clients/${client.user.id}`).expect(200);
     expect(detail.appointments).toHaveLength(1);

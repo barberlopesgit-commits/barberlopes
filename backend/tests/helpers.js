@@ -35,6 +35,9 @@ export async function createUser({ role = 'CLIENT', barberId, phone = '551198888
   return { user, token, auth: { Authorization: `Bearer ${token}` } };
 }
 
+// O barbeiro só conclui a partir do dia do atendimento: os testes marcam para depois de amanhã e trazem para hoje antes de concluir.
+export const bringToToday = (id) => prisma.appointment.update({ where: { id }, data: { date: nowLocal().date } });
+
 // Próximo dia aberto a partir de depois de amanhã (evita depender da hora em que o teste roda).
 export function nextOpenDate(offset = 2) {
   let d = addDays(nowLocal().date, offset);

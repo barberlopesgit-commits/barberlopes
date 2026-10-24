@@ -5,7 +5,7 @@ import { prisma } from '../src/db.js';
 import { addDays, nowLocal } from '../src/lib/time.js';
 import { syncAll } from '../src/services/finance.js';
 import { testPayments } from '../src/services/paymentProvider.js';
-import { createUser, nextOpenDate, resetDb } from './helpers.js';
+import { bringToToday, createUser, nextOpenDate, resetDb } from './helpers.js';
 import { checkoutAs, makeProduct, providerPayment } from './orders-helpers.js';
 import { createPlan, remoteCharges, subscribeAs } from './vip-helpers.js';
 
@@ -17,7 +17,7 @@ beforeEach(async () => {
 });
 const date = () => nextOpenDate();
 const book = (serviceIds, time = '10:00', u = client) => request(app).post('/api/appointments').set(u.auth).send({ serviceIds, barberId: 'rafael', date: date(), time }).expect(201).then((r) => r.body);
-const complete = (id) => request(app).patch(`/api/barber/appointments/${id}/status`).set(barber.auth).send({ status: 'completed' }).expect(200);
+const complete = async (id) => (await bringToToday(id), request(app).patch(`/api/barber/appointments/${id}/status`).set(barber.auth).send({ status: 'completed' }).expect(200));
 const fin = (path) => request(app).get(`/api/admin/finance${path}`).set(admin.auth);
 const range = () => ({ from: addDays(nowLocal().date, -40), to: addDays(nowLocal().date, 40) });
 const summaryNow = async (q = {}) => (await fin('/summary').query({ ...range(), ...q }).expect(200)).body;

@@ -17,6 +17,8 @@ const VERIFIED_TTL_MIN = 10; // depois de conferir o código, há 10 min para es
 const key = createHmac('sha256', config.JWT_SECRET).update('password-reset-code').digest();
 const hashCode = (userId, code) => createHmac('sha256', key).update(`${userId}:${code}`).digest('hex');
 const sameHash = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Espera até 10 s por uma conexão livre do banco (o padrão de 2 s falha com o banco pequeno sob carga).
+const TX = { maxWait: 10000 };
 const INVALID = 'Código inválido ou expirado. Confira o e-mail ou peça um novo código.';
 
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -50,7 +52,7 @@ export async function requestReset(email) {
   const reset = await prisma.$transaction(async (tx) => {
     await tx.passwordReset.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }); // só o último código vale
     return tx.passwordReset.create({ data: { userId: user.id, codeHash: hashCode(user.id, code), expiresAt: new Date(Date.now() + CODE_TTL_MIN * 60 * 1000) } });
-  });
+  }, TX);
   await sendEmail({ to: user.email, ...resetEmail(user.name, code), idempotencyKey: `pwd-reset-${reset.id}` });
 }
 
@@ -86,5 +88,5 @@ export async function resetPassword(resetToken, password) {
     await tx.passwordReset.updateMany({ where: { userId: payload.sub, usedAt: null }, data: { usedAt: new Date() } });
     // Quem recebeu o código provou ser dono do e-mail.
     return tx.user.update({ where: { id: payload.sub }, data: { passwordHash, emailVerified: true, tokenVersion: { increment: 1 } }, include: { barber: true } });
-  });
+  }, TX);
 }

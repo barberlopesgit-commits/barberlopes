@@ -4,7 +4,7 @@ import { app } from '../src/app.js';
 import { prisma } from '../src/db.js';
 import { addDays, nowLocal } from '../src/lib/time.js';
 import { syncAll } from '../src/services/finance.js';
-import { createUser, nextOpenDate, resetDb } from './helpers.js';
+import { bringToToday, createUser, nextOpenDate, resetDb } from './helpers.js';
 
 let admin, client, rafael, bruno;
 beforeEach(async () => {
@@ -13,7 +13,7 @@ beforeEach(async () => {
 });
 const rule = (b) => request(app).put('/api/admin/finance/commission-rules').set(admin.auth).send(b);
 const book = (serviceIds, barberId, time) => request(app).post('/api/appointments').set(client.auth).send({ serviceIds, barberId, date: nextOpenDate(), time }).expect(201).then((r) => r.body);
-const complete = (b, id) => request(app).patch(`/api/barber/appointments/${id}/status`).set(b.auth).send({ status: 'completed' }).expect(200);
+const complete = async (b, id) => (await bringToToday(id), request(app).patch(`/api/barber/appointments/${id}/status`).set(b.auth).send({ status: 'completed' }).expect(200));
 const range = () => ({ from: addDays(nowLocal().date, -10), to: addDays(nowLocal().date, 40) });
 const comms = async (q = {}, u = admin) => (await request(app).get('/api/admin/finance/commissions').query({ ...range(), ...q }).set(u.auth).expect(200)).body;
 

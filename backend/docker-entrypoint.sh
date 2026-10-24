@@ -7,9 +7,9 @@ else
 fi
 node prisma/seed.js
 # Primeiro administrador sem precisar de Shell (o plano grátis do Render não tem): a conta já criada no site
-# com este e-mail vira ADMIN a cada inicialização. Se ainda não existir, só avisa e segue.
+# com este e-mail vira ADMIN, só enquanto não existir nenhum administrador. Se a conta ainda não existir, só avisa e segue.
 if [ -n "$ADMIN_EMAIL" ]; then
-  node scripts/create-admin.js "$ADMIN_EMAIL" || echo "ADMIN_EMAIL: conta ainda não criada no site (crie e salve o Environment de novo)"
+  node scripts/create-admin.js "$ADMIN_EMAIL" --bootstrap || echo "ADMIN_EMAIL: conta ainda não criada no site (crie e salve o Environment de novo)"
 fi
 # Exemplos para demonstração (cardápio, loja, eventos), também sem Shell. Só cria com tudo vazio.
 if [ "$DEMO_DATA" = "true" ]; then
