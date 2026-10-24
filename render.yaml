@@ -8,8 +8,8 @@ services:
     name: barbearia-api
     runtime: docker
     rootDir: backend
-    dockerContext: ./backend
-    dockerfilePath: ./backend/Dockerfile
+    dockerContext: . # relativo ao rootDir (backend)
+    dockerfilePath: ./Dockerfile
     plan: free # produção: 0.5c-512mb (Starter, US$ 7/mês, sempre ligado). O free "dorme" e pausa lembretes e conferência de pagamentos.
     region: virginia # não existe região no Brasil; Virginia (EUA, costa leste) é a mais próxima. Não muda depois.
     healthCheckPath: /health
