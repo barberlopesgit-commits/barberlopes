@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Link2, Wallet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Clock, Link2, Wallet } from 'lucide-react';
 import MyCommissions from '../components/barber/MyCommissions';
+import HoursEditor from '../components/barber/HoursEditor';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { useToast } from '../context/ToastContext';
@@ -15,6 +16,7 @@ import DayAgenda from '../components/barber/DayAgenda';
 const NOTIF_STATUS = { sent: ['Enviado', 'text-green-400'], failed: ['Falhou', 'text-red-400'], skipped: ['Sem número', 'text-zinc-500'] };
 const TABS = [
   { id: 'agenda', label: 'Agenda do dia', icon: CalendarDays },
+  { id: 'hours', label: 'Meus horários', icon: Clock },
   { id: 'commissions', label: 'Minhas comissões', icon: Wallet },
   { id: 'notifs', label: 'Avisos', icon: Bell },
   { id: 'google', label: 'Google Agenda', icon: Link2 },
@@ -60,6 +62,7 @@ export default function BarberPanel() {
   const actions = {
     setStatus: barberApi.setStatus,
     removeBlock: barberApi.unblock,
+    dayOff: () => barberApi.dayOff(date),
     // Chamado pelo modal de bloqueio: erros sobem para o modal mostrar sem fechar.
     addBlock: async (b) => { await barberApi.block({ date, ...b }); toast.success(`Horário ${b.start} às ${b.end} bloqueado.`); await loadAgenda(true); },
   };
@@ -115,6 +118,7 @@ export default function BarberPanel() {
           </>
         )}
 
+        {tab === 'hours' && <HoursEditor load={barberApi.hours} save={barberApi.saveHours} />}
         {tab === 'commissions' && <MyCommissions />}
 
         {tab === 'notifs' && (

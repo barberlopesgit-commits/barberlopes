@@ -14,9 +14,9 @@ describe('vários serviços no mesmo agendamento', () => {
     const { body } = await book(c, { date, serviceIds: ['cabelo', 'barba', 'sobrancelha'] }).expect(201);
     expect(body).toMatchObject({ price: 110, duration: 90, time: '10:00', endTime: '11:30', serviceName: 'Corte de cabelo + Barba + Sobrancelha' });
     expect(body.services).toEqual([
-      { id: 'cabelo', name: 'Corte de cabelo', price: 50, duration: 45 },
-      { id: 'barba', name: 'Barba', price: 40, duration: 30 },
-      { id: 'sobrancelha', name: 'Sobrancelha', price: 20, duration: 15 },
+      { id: 'cabelo', name: 'Corte de cabelo', price: 50, duration: 45, qty: 1 },
+      { id: 'barba', name: 'Barba', price: 40, duration: 30, qty: 1 },
+      { id: 'sobrancelha', name: 'Sobrancelha', price: 20, duration: 15, qty: 1 },
     ]);
     const saved = await prisma.appointmentService.findMany({ where: { appointmentId: body.id }, orderBy: { sortOrder: 'asc' } });
     expect(saved.map((s) => s.serviceId)).toEqual(['cabelo', 'barba', 'sobrancelha']);

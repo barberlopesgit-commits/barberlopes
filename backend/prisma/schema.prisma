@@ -21,17 +21,20 @@ enum AppointmentStatus {
 }
 
 model User {
-  id            String   @id @default(cuid())
-  name          String
-  email         String   @unique
-  emailVerified Boolean  @default(false)
-  phone         String?
-  passwordHash  String?
-  avatarUrl     String?
-  role          Role     @default(CLIENT)
-  tokenVersion  Int      @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                  String    @id @default(cuid())
+  name                String
+  email               String    @unique
+  emailVerified       Boolean   @default(false)
+  phone               String?
+  passwordHash        String?
+  avatarUrl           String?
+  role                Role      @default(CLIENT)
+  tokenVersion        Int       @default(0)
+  // Desconto de retorno: vem com a mensagem dos 15 dias e vale para o próximo agendamento até a data.
+  returnDiscountPct   Int?
+  returnDiscountUntil DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   social             SocialAccount[]
   appointments       Appointment[]
@@ -73,6 +76,7 @@ model Barber {
   id                    String  @id // slug: rafael, bruno...
   name                  String
   specialty             String  @default("")
+  kids                  Boolean @default(false) // corta infantil: selo no agendamento e único que faz serviço infantil
   whatsapp              String? // número que recebe os avisos (com DDI)
   active                Boolean @default(true)
   userId                String? @unique
@@ -82,6 +86,7 @@ model Barber {
 
   appointments    Appointment[]
   blocks          Block[]
+  hours           BarberHours[]
   notifications   Notification[]
   commissionRules CommissionRule[]
   commissions     Commission[]
@@ -96,6 +101,7 @@ model Service {
   duration    Int
   active      Boolean @default(true)
   sortOrder   Int     @default(0)
+  kids        Boolean @default(false) // serviço infantil: várias crianças no mesmo agendamento, só com barbeiro que corta infantil
 
   appointmentServices AppointmentService[]
   vipPlans            VipPlanService[]
@@ -119,6 +125,9 @@ model Appointment {
   duration       Int // soma das durações
   googleEventId  String?
   reminderSentAt DateTime?
+  followUpSentAt DateTime? // mensagem de retorno 15 dias depois do atendimento concluído (uma vez só)
+  discountPct    Int? // desconto de retorno aplicado nesta reserva (os preços dos serviços já estão com desconto)
+  discountUntil  DateTime? // validade do desconto usado: se cancelar dentro dela, o cliente recebe o desconto de volta
   createdAt      DateTime          @default(now())
   // Trava final contra sobreposição: constraint EXCLUDE "Appointment_no_overlap" (criada em SQL na migration,
   // o Prisma não modela esse tipo): mesmo barbeiro + mesma data + intervalos que se cruzam, exceto cancelados.
@@ -139,8 +148,9 @@ model AppointmentService {
   serviceId     String
   service       Service     @relation(fields: [serviceId], references: [id])
   name          String
-  priceCents    Int
-  duration      Int
+  priceCents    Int // total da linha (preço x quantidade, já com o desconto de retorno, se houver)
+  duration      Int // total da linha (duração x quantidade)
+  qty           Int         @default(1) // várias crianças no serviço infantil
   sortOrder     Int         @default(0)
 
   @@unique([appointmentId, serviceId])
@@ -171,6 +181,27 @@ model BusinessHours {
 }
 
 // Exceção num dia específico: fechado (feriado) ou com horário diferente.
+// Horário semanal de um barbeiro (dentro do horário da barbearia). Sem linhas = segue o horário da barbearia.
+model BarberHours {
+  barberId      String
+  barber        Barber  @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  weekday       Int // 0 = domingo
+  open          Boolean @default(true)
+  openMin       Int
+  closeMin      Int
+  breakStartMin Int?
+  breakEndMin   Int?
+
+  @@id([barberId, weekday])
+}
+
+// Configurações editáveis pelo dono (ex.: percentual do desconto de retorno).
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 model ScheduleException {
   date          String   @id // YYYY-MM-DD
   closed        Boolean  @default(true)

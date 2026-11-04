@@ -8,6 +8,10 @@ import { isDateStr, nowLocal } from '../lib/time.js';
 import { nationalPhone, normalizePhone } from '../lib/phone.js';
 import { appointmentInclude, serializeAppointment } from '../lib/serialize.js';
 import { afterCancel } from '../services/events.js';
+import { onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
+import { coveragePreview, recordUsage } from '../services/vip.js';
+import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
+import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS, setSetting } from '../services/settings.js';
 
 // Cadastros do painel: serviços, equipe (barbeiros), clientes, agenda geral e administradores.
 export const adminManageRouter = Router();
@@ -27,13 +31,14 @@ const partialOf = (shape) => z.object(Object.fromEntries(Object.entries(shape).m
 
 /* ---------- Serviços ---------- */
 
-const serializeService = (s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, active: s.active, sortOrder: s.sortOrder });
+const serializeService = (s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, active: s.active, kids: s.kids, sortOrder: s.sortOrder });
 const serviceFields = {
   name: z.string().trim().min(2, 'Nome muito curto.').max(60),
   description: z.string().trim().max(300).default(''),
   price: z.number().min(0, 'Preço inválido.').max(100000).transform((v) => Math.round(v * 100)),
   duration: z.number().int().min(5, 'Duração mínima de 5 min.').max(480, 'Duração máxima de 8 h.').refine((v) => v % 5 === 0, 'Use múltiplos de 5 minutos.'),
   active: z.boolean().default(true),
+  kids: z.boolean().default(false), // corte infantil: o cliente escolhe quantas crianças; só barbeiros que cortam infantil
 };
 const toServiceData = ({ price, ...rest }) => ({ ...rest, ...(price !== undefined && { priceCents: price }) });
 
@@ -66,13 +71,13 @@ const phone = z.string().trim().max(20).nullable().transform((v, ctx) => {
   if (!n) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'WhatsApp inválido. Use DDD + número.' }); return z.NEVER; }
   return n;
 });
-const barberFields = { name: z.string().trim().min(2, 'Nome muito curto.').max(60), specialty: z.string().trim().max(80).default(''), whatsapp: phone.default(null), active: z.boolean().default(true) };
+const barberFields = { name: z.string().trim().min(2, 'Nome muito curto.').max(60), specialty: z.string().trim().max(80).default(''), kids: z.boolean().default(false), whatsapp: phone.default(null), active: z.boolean().default(true) };
 async function serializeBarbers(where = {}) {
   const today = nowLocal().date;
   const list = await prisma.barber.findMany({ where, include: { user: { select: { id: true, email: true, name: true } } }, orderBy: { name: 'asc' } });
   const future = await prisma.appointment.groupBy({ by: ['barberId'], where: { status: 'CONFIRMED', date: { gte: today } }, _count: true });
   return list.map((b) => ({
-    id: b.id, name: b.name, specialty: b.specialty, whatsapp: nationalPhone(b.whatsapp), active: b.active,
+    id: b.id, name: b.name, specialty: b.specialty, kids: b.kids, whatsapp: nationalPhone(b.whatsapp), active: b.active,
     account: b.user ? { id: b.user.id, email: b.user.email, name: b.user.name } : null,
     googleConnected: !!b.googleRefreshTokenEnc, futureAppointments: future.find((f) => f.barberId === b.id)?._count ?? 0,
   }));
@@ -92,6 +97,14 @@ adminManageRouter.patch('/barbers/:id', validate(partialOf(barberFields)), async
   await prisma.barber.update({ where: { id: b.id }, data: req.valid.body });
   res.json((await serializeBarbers({ id: b.id }))[0]);
 });
+// Horário semanal de qualquer barbeiro (o dono também edita; mesmas regras do painel do barbeiro).
+const barberExists = async (id) => { if (!await prisma.barber.findUnique({ where: { id } })) throw new HttpError(404, 'Barbeiro não encontrado.'); };
+adminManageRouter.get('/barbers/:id/hours', async (req, res) => { await barberExists(req.params.id); res.json(await getBarberSchedule(req.params.id)); });
+adminManageRouter.put('/barbers/:id/hours', validate(scheduleSchema), async (req, res) => {
+  await barberExists(req.params.id);
+  res.json(await saveBarberSchedule(req.params.id, scheduleInput(req.valid.body)));
+});
+
 // Liga uma conta (criada pelo site) ao barbeiro: ela passa a ver o painel do barbeiro. Substitui o script barber:link.
 adminManageRouter.put('/barbers/:id/account', validate(z.object({ email: z.string().trim().toLowerCase().email('E-mail inválido.') })), async (req, res) => {
   const b = await prisma.barber.findUnique({ where: { id: req.params.id } });
@@ -153,12 +166,22 @@ adminManageRouter.get('/clients/:id', async (req, res) => {
     prisma.order.findMany({ where: { userId: u.id }, orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, number: true, status: true, totalCents: true, createdAt: true } }),
     prisma.subscription.findFirst({ where: { userId: u.id }, orderBy: { createdAt: 'desc' }, select: { planName: true, status: true, paidUntil: true, priceCents: true } }),
   ]);
+  const entries = await prisma.financialEntry.findMany({ where: { sourceType: 'appointment', sourceId: { in: appointments.map((a) => a.id) } } });
   res.json({
     id: u.id, name: u.name, email: u.email, phone: nationalPhone(u.phone), since: u.createdAt,
-    appointments: appointments.map(serializeAppointment),
+    appointments: appointments.map((a) => withPayment(a, entries.find((e) => e.sourceId === a.id))),
     orders: orders.map((o) => ({ ...o, status: o.status.toLowerCase(), total: o.totalCents / 100, totalCents: undefined })),
     subscription: subscription && { ...subscription, status: subscription.status.toLowerCase(), price: subscription.priceCents / 100, priceCents: undefined },
   });
+});
+
+/* ---------- Mensagem de retorno (15 dias) ---------- */
+
+// Percentual do desconto que vai na mensagem dos 15 dias (0 = só o convite, sem desconto). Vale por 7 dias.
+adminManageRouter.get('/settings/return-promo', async (req, res) => res.json({ percent: await getNumberSetting(RETURN_DISCOUNT), days: RETURN_DISCOUNT_DAYS }));
+adminManageRouter.put('/settings/return-promo', validate(z.object({ percent: z.number().int('Use um número inteiro.').min(0).max(50, 'No máximo 50%.') })), async (req, res) => {
+  await setSetting(RETURN_DISCOUNT, req.valid.body.percent);
+  res.json({ percent: req.valid.body.percent, days: RETURN_DISCOUNT_DAYS });
 });
 
 /* ---------- Agenda geral ---------- */
@@ -174,7 +197,33 @@ adminManageRouter.get('/appointments', validate(z.object({
     where: { date: { gte: from, lte: to }, ...(q.barberId && { barberId: q.barberId }), ...(q.status && { status: q.status.toUpperCase() }) },
     include: appointmentInclude, orderBy: [{ date: 'asc' }, { startMin: 'asc' }], take: 500,
   });
-  res.json({ from, to, appointments: list.map(serializeAppointment) });
+  const entries = await prisma.financialEntry.findMany({ where: { sourceType: 'appointment', sourceId: { in: list.map((a) => a.id) } } });
+  // Confirmado: quanto cobrar no caixa já descontando o que o plano VIP cobre (o dono vê antes de concluir).
+  const toCharge = await Promise.all(list.map(async (a) => (a.status === 'CONFIRMED' ? (a.priceCents - await coveragePreview(a)) / 100 : null)));
+  res.json({ from, to, appointments: list.map((a, i) => ({ ...withPayment(a, entries.find((e) => e.sourceId === a.id)), toCharge: toCharge[i] })) });
+});
+
+// Pagamento no caixa: situação e forma vêm do lançamento do atendimento no financeiro.
+const withPayment = (a, e) => ({ ...serializeAppointment(a), payment: e ? { status: e.status.toLowerCase(), method: e.method, amount: e.amountCents / 100 } : null });
+const PAY_METHODS = ['CASH', 'PIX', 'CREDIT_CARD', 'DEBIT_CARD', 'OTHER'];
+// Só o dono conclui: o cliente paga no caixa e ele registra a forma. Sem forma, a receita fica a receber
+// (ex.: vai pagar depois). Tudo coberto pelo VIP: conclui sem forma. Também corrige a forma de um já concluído.
+adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method: z.enum(PAY_METHODS).optional() })), async (req, res) => {
+  const a = await prisma.appointment.findUnique({ where: { id: req.params.id } });
+  if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
+  if (!['CONFIRMED', 'COMPLETED'].includes(a.status)) throw new HttpError(409, 'Agendamento cancelado ou com falta não pode ser concluído.');
+  if (a.status === 'CONFIRMED') {
+    if (a.date > nowLocal().date) throw new HttpError(409, 'Só dá para concluir a partir do dia do atendimento.');
+    const r = await prisma.appointment.updateMany({ where: { id: a.id, status: 'CONFIRMED' }, data: { status: 'COMPLETED' } });
+    if (r.count) { await recordUsage(a.id); await onAppointmentCompleted(a.id); } // uso do VIP, receita e comissões
+  }
+  let entry = await syncAppointmentEntry(a.id); // null: o plano VIP cobriu tudo
+  const { method } = req.valid.body;
+  if (entry && method) entry = await prisma.financialEntry.update({ where: { id: entry.id }, data: { status: 'SETTLED', method, settledOn: entry.status === 'SETTLED' ? entry.settledOn : nowLocal().date } });
+  const usages = await prisma.vipUsage.findMany({ where: { appointmentId: a.id } });
+  const covered = usages.reduce((t, u) => t + u.coveredCents, 0);
+  const done = await prisma.appointment.findUnique({ where: { id: a.id }, include: appointmentInclude });
+  res.json({ ...withPayment(done, entry), vipCovered: covered / 100, toCharge: (done.priceCents - covered) / 100 });
 });
 
 // A barbearia cancela um horário (ex.: barbeiro doente). O cliente é avisado como no cancelamento pelo barbeiro.

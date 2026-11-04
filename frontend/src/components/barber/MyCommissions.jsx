@@ -6,6 +6,28 @@ import { brDate, PeriodFilter, presetRange } from '../admin/finance/shared';
 
 const C_STATUS = { pending: 'A receber', paid: 'Paga', cancelled: 'Cancelada' };
 
+// Previsão (independe do filtro de período): quanto ele ganha se concluir os agendamentos confirmados que faltam
+// na semana (até domingo) e no mês. Serve de incentivo para encher a agenda.
+function Forecast() {
+  const [f, setF] = useState(null);
+  useEffect(() => { barberApi.forecast().then(setF).catch(() => setF(false)); }, []);
+  if (!f) return null; // carregando ou falhou: as comissões abaixo continuam visíveis
+  const card = (title, p) => (
+    <div className="panel border-gold/40">
+      <p className="text-sm text-zinc-400">{title}</p>
+      {p.commission == null
+        ? <p className="mt-1 text-zinc-300">A barbearia ainda não definiu a sua comissão.</p>
+        : <p className="mt-1 font-serif text-2xl text-gold">{brl(p.commission)}</p>}
+      <p className="mt-1 text-sm text-zinc-400">
+        {p.appointments
+          ? `Se você concluir ${p.appointments === 1 ? 'o agendamento confirmado' : `os ${p.appointments} agendamentos confirmados`} até ${brDate(p.to)} (${brl(p.gross)} em serviços).`
+          : `Nenhum agendamento confirmado até ${brDate(p.to)} ainda. Chame seus clientes!`}
+      </p>
+    </div>
+  );
+  return <div className="grid gap-4 sm:grid-cols-2">{card('Previsão da semana', f.week)}{card('Previsão do mês', f.month)}</div>;
+}
+
 // O barbeiro acompanha as próprias comissões (só leitura; quem registra o pagamento é o admin).
 export default function MyCommissions() {
   const [period, setPeriod] = useState({ preset: 'month', ...presetRange('month') });
@@ -18,6 +40,7 @@ export default function MyCommissions() {
   useEffect(() => { load(); }, [load]);
   return (
     <div className="space-y-4">
+      <Forecast />
       <PeriodFilter value={period} onChange={setPeriod} />
       {state === 'loading' && <LoadingBlock lines={3} />}
       {state === 'error' && <ErrorBlock message="Não foi possível carregar suas comissões." onRetry={load} />}

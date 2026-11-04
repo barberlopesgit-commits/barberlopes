@@ -8,7 +8,7 @@ import { HttpError } from '../lib/errors.js';
 import { config } from '../config.js';
 import { nowLocal, TIME_RE } from '../lib/time.js';
 import { appointmentInclude as include, serializeAppointment as ser, serviceNames } from '../lib/serialize.js';
-import { availability, createAppointment, MAX_SERVICES, nextAvailable } from '../services/scheduling.js';
+import { availability, barbersAt, createAppointment, createFamilyAppointments, familyAvailability, familyBarbersAt, MAX_KIDS, MAX_SERVICES, nextAvailable } from '../services/scheduling.js';
 import { afterCancel, afterCreate } from '../services/events.js';
 
 export const appointmentsRouter = Router();
@@ -28,7 +28,7 @@ const serviceId = z.string().min(1).max(40);
 // Na URL: ?serviceIds=cabelo,barba
 const serviceIdsQuery = z.string().max(300).optional()
   .transform((v) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : undefined))
-  .pipe(z.array(serviceId).max(MAX_SERVICES).optional());
+  .pipe(z.array(serviceId).max(MAX_SERVICES + MAX_KIDS).optional());
 
 appointmentsRouter.get('/appointments', async (req, res) => {
   const list = await prisma.appointment.findMany({ where: { userId: req.user.id }, include, orderBy: [{ date: 'asc' }, { startMin: 'asc' }] });
@@ -44,9 +44,26 @@ appointmentsRouter.get('/appointments/next-available', validate(z.object({ barbe
   res.json(await nextAvailable(req.valid.query.barberId, req.valid.query.serviceIds));
 });
 
+// Depois de escolher o horário: quais barbeiros estão livres para começar nele.
+appointmentsRouter.get('/appointments/barbers-at', validate(z.object({ date, time: z.string().regex(TIME_RE, 'Horário inválido'), serviceIds: serviceIdsQuery }), 'query'), async (req, res) => {
+  const q = req.valid.query;
+  res.json(await barbersAt(q.date, q.time, q.serviceIds));
+});
+
+// Família: serviços do adulto (opcional) + quantas crianças no serviço infantil, ao mesmo tempo com barbeiros diferentes.
+const familyQuery = { serviceIds: serviceIdsQuery, kidsServiceId: serviceId, kids: z.coerce.number().int().min(1, 'Informe quantas crianças.').max(MAX_KIDS, `No máximo ${MAX_KIDS} crianças.`) };
+appointmentsRouter.get('/appointments/family/availability', validate(z.object({ date, ...familyQuery }), 'query'), async (req, res) => {
+  const q = req.valid.query;
+  res.json(await familyAvailability(q.date, q.serviceIds, q.kidsServiceId, q.kids));
+});
+appointmentsRouter.get('/appointments/family/barbers-at', validate(z.object({ date, time: z.string().regex(TIME_RE, 'Horário inválido'), ...familyQuery }), 'query'), async (req, res) => {
+  const q = req.valid.query;
+  res.json(await familyBarbersAt(q.date, q.time, q.serviceIds, q.kidsServiceId, q.kids));
+});
+
 // serviceIds (vários serviços) ou serviceId (formato antigo, um serviço só).
 const createSchema = z.object({
-  serviceIds: z.array(serviceId).min(1, 'Escolha pelo menos um serviço.').max(MAX_SERVICES, `Escolha no máximo ${MAX_SERVICES} serviços.`).optional(),
+  serviceIds: z.array(serviceId).min(1, 'Escolha pelo menos um serviço.').max(MAX_SERVICES + MAX_KIDS, 'Serviços demais neste agendamento.').optional(),
   serviceId: serviceId.optional(),
   barberId, date, time: z.string().regex(TIME_RE, 'Horário inválido'),
 }).refine((b) => b.serviceIds || b.serviceId, { message: 'Escolha pelo menos um serviço.', path: ['serviceIds'] })
@@ -58,6 +75,16 @@ appointmentsRouter.post('/appointments', createLimiter, validate(createSchema), 
   const appt = await createAppointment(req.user.id, req.valid.body, include);
   afterCreate(appt);
   res.status(201).json(ser(appt));
+});
+
+// Família no mesmo horário: cria o atendimento das crianças e o do adulto juntos (ou nenhum).
+appointmentsRouter.post('/appointments/family', createLimiter, validate(z.object({
+  serviceIds: z.array(serviceId).max(MAX_SERVICES).default([]), kidsServiceId: serviceId, kids: z.number().int().min(1).max(MAX_KIDS),
+  barberId, kidsBarberId: barberId, date, time: z.string().regex(TIME_RE, 'Horário inválido'),
+})), async (req, res) => {
+  const list = await createFamilyAppointments(req.user.id, req.valid.body, include);
+  list.forEach(afterCreate);
+  res.status(201).json({ appointments: list.map(ser) });
 });
 
 appointmentsRouter.patch('/appointments/:id/cancel', async (req, res) => {

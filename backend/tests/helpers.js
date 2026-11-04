@@ -1,3 +1,5 @@
+import request from 'supertest';
+import { app } from '../src/app.js';
 import { prisma } from '../src/db.js';
 import { hashPassword } from '../src/lib/crypto.js';
 import { signToken } from '../src/lib/jwt.js';
@@ -37,6 +39,14 @@ export async function createUser({ role = 'CLIENT', barberId, phone = '551198888
 
 // O barbeiro só conclui a partir do dia do atendimento: os testes marcam para depois de amanhã e trazem para hoje antes de concluir.
 export const bringToToday = (id) => prisma.appointment.update({ where: { id }, data: { date: nowLocal().date } });
+
+// Só o dono conclui o atendimento (ao receber no caixa). Sem forma de pagamento, a receita fica a receber.
+export async function completeAsOwner(owner, id, method) {
+  await bringToToday(id);
+  const res = await request(app).post(`/api/admin/appointments/${id}/complete`).set(owner.auth).send(method ? { method } : {});
+  if (res.status !== 200) throw new Error(`concluir: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body;
+}
 
 // Próximo dia aberto a partir de depois de amanhã (evita depender da hora em que o teste roda).
 export function nextOpenDate(offset = 2) {

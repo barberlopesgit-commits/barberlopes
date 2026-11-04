@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { adminManageApi } from '../../services/api';
+import { adminManageApi, errorMessage } from '../../services/api';
 import { brl, formatDateBR, toISODate } from '../../services/calendar';
 import { useShop } from '../../context/ShopContext';
 import { useToast } from '../../context/ToastContext';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock } from '../ui/Spinner';
 
+// Formas de pagamento no balcão (o cliente paga pessoalmente; o dono registra).
+const METHODS = { CASH: 'Dinheiro', PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', OTHER: 'Outra' };
 const STATUS = { confirmed: ['Confirmado', 'text-gold'], completed: ['Concluído', 'text-green-400'], no_show: ['Faltou', 'text-red-300'], cancelled: ['Cancelado', 'text-zinc-500'] };
 
-// Agenda geral: todos os barbeiros num dia, com filtros. Cancelar avisa o cliente pelo WhatsApp.
+// Agenda geral: todos os barbeiros num dia, com filtros. O dono conclui ao receber no caixa (registrando a forma)
+// e pode cancelar (o cliente é avisado pelo WhatsApp).
 export default function AppointmentsAdmin() {
   const toast = useToast();
   const { barbers } = useShop();
@@ -19,6 +22,25 @@ export default function AppointmentsAdmin() {
   const [list, setList] = useState([]);
   const [state, setState] = useState('loading');
   const [cancelling, setCancelling] = useState(null);
+  const [paying, setPaying] = useState(null); // id do agendamento sendo concluído/registrado
+  const today = toISODate(new Date());
+  // Só o dono conclui: ao receber no caixa escolhe a forma; LATER conclui deixando a receber.
+  const complete = async (a, choice) => {
+    setPaying(a.id);
+    const method = choice === 'LATER' || choice === 'FREE' ? undefined : choice;
+    try {
+      await adminManageApi.completeAppointment(a.id, method);
+      toast.success(method ? `${a.status === 'confirmed' ? 'Atendimento concluído. ' : ''}Pagamento: ${METHODS[method]}.` : 'Atendimento concluído.');
+      load();
+    } catch (err) { toast.error(errorMessage(err)); } finally { setPaying(null); }
+  };
+  const MethodSelect = ({ a, placeholder, extra }) => (
+    <select aria-label={`Pagamento de ${a.clientName}`} className="input !w-auto !py-1.5 text-sm" disabled={paying === a.id} value="" onChange={(e) => e.target.value && complete(a, e.target.value)}>
+      <option value="">{placeholder}</option>
+      {Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      {extra}
+    </select>
+  );
   const load = useCallback(() => {
     setState('loading');
     adminManageApi.appointments({ from: date, to: date, ...(barberId && { barberId }), ...(status && { status }) })
@@ -51,6 +73,25 @@ export default function AppointmentsAdmin() {
               <span className="w-28 font-serif text-lg text-gold">{a.time}<span className="text-sm text-zinc-500"> – {a.endTime}</span></span>
               <div className="min-w-0 flex-1"><p className="font-semibold">{a.clientName} <span className={`ml-2 text-xs ${STATUS[a.status][1]}`}>{STATUS[a.status][0]}</span></p>
                 <p className="text-sm text-zinc-400">{a.serviceName} · {a.barberName} · {brl(a.price)}{a.clientPhone ? ` · ${a.clientPhone}` : ''}</p></div>
+              {a.status === 'confirmed' && a.date <= today && (a.toCharge > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-zinc-300">A cobrar <strong className="text-gold">{brl(a.toCharge)}</strong></span>
+                  <MethodSelect a={a} placeholder="Concluir: forma de pagamento" extra={<option value="LATER">Pagar depois (fica a receber)</option>} />
+                </div>
+              ) : <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={paying === a.id} onClick={() => complete(a, 'FREE')}>Concluir (coberto pelo VIP)</button>)}
+              {a.status === 'completed' && !a.payment && <span className="text-sm text-zinc-400">Coberto pelo plano VIP</span>}
+              {a.status === 'completed' && a.payment?.status === 'pending' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-amber-300">A receber {brl(a.payment.amount)}</span>
+                  <MethodSelect a={a} placeholder="Registrar pagamento" />
+                </div>
+              )}
+              {a.status === 'completed' && a.payment?.status === 'settled' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-green-400">Pago {brl(a.payment.amount)} · {METHODS[a.payment.method] ?? a.payment.method}</span>
+                  <MethodSelect a={a} placeholder="Alterar forma" />
+                </div>
+              )}
               {a.status === 'confirmed' && <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setCancelling(a)}><X className="h-4 w-4" />Cancelar</button>}
             </li>
           ))}

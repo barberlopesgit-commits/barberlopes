@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/app.js';
 import { testPayments } from '../src/services/paymentProvider.js';
-import { bringToToday, createUser, nextOpenDate, resetDb } from './helpers.js';
+import { completeAsOwner, createUser, nextOpenDate, resetDb } from './helpers.js';
 import { createPlan, remoteCharges, subscribeAs } from './vip-helpers.js';
 
 let admin, client, barber;
@@ -12,7 +12,7 @@ beforeEach(async () => {
   [admin, client, barber] = await Promise.all([createUser({ role: 'ADMIN' }), createUser(), createUser({ role: 'BARBER', barberId: 'rafael' })]);
 });
 const book = (time, serviceIds) => request(app).post('/api/appointments').set(client.auth).send({ serviceIds, barberId: 'rafael', date: nextOpenDate(), time }).expect(201).then((r) => r.body);
-const complete = async (id) => (await bringToToday(id), request(app).patch(`/api/barber/appointments/${id}/status`).set(barber.auth).send({ status: 'completed' }).expect(200).then((r) => r.body));
+const complete = (id) => completeAsOwner(admin, id);
 
 describe('VIP: uso dos benefícios', () => {
   it('cliente sem plano pago: nada coberto', async () => {

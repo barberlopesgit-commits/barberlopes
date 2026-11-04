@@ -15,6 +15,8 @@ const SAMPLES = {
   barbeiro_novo_agendamento: ['Ana Souza', 'Corte de cabelo - sábado, 25/10 às 10:00'],
   barbeiro_agendamento_cancelado: ['Ana Souza', 'Corte de cabelo - sábado, 25/10 às 10:00'],
   aviso_cliente: [config.SHOP_NAME, 'Seu pedido nº 12 está pronto para retirar.'],
+  retorno_cliente: ['Ana', config.SHOP_NAME, `${config.FRONTEND_URL}/agendar`],
+  retorno_cliente_desconto: ['Ana', config.SHOP_NAME, '15/11', 10, `${config.FRONTEND_URL}/agendar`],
 };
 if (name !== 'hello_world' && !TEMPLATES[name]) { console.error(`Modelo desconhecido. Use hello_world ou: ${Object.keys(TEMPLATES).join(', ')}`); process.exit(1); }
 

@@ -9,7 +9,7 @@ import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
 import { formatPrice, parsePrice } from './MenuManager';
 
 function ServiceModal({ service, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: service?.name ?? '', description: service?.description ?? '', price: service ? formatPrice(service.price) : '', duration: service?.duration ?? 30, active: service?.active ?? true });
+  const [form, setForm] = useState({ name: service?.name ?? '', description: service?.description ?? '', price: service ? formatPrice(service.price) : '', duration: service?.duration ?? 30, active: service?.active ?? true, kids: service?.kids ?? false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async (e) => {
@@ -18,7 +18,7 @@ function ServiceModal({ service, onClose, onSaved }) {
     if (!Number.isFinite(price) || price < 0) { setError('Informe um preço válido, ex.: 50,00.'); return; }
     setBusy(true); setError('');
     try {
-      const data = { name: form.name.trim(), description: form.description.trim(), price, duration: Number(form.duration), active: form.active };
+      const data = { name: form.name.trim(), description: form.description.trim(), price, duration: Number(form.duration), active: form.active, kids: form.kids };
       onSaved(service ? await adminManageApi.updateService(service.id, data) : await adminManageApi.createService(data), !!service);
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   };
@@ -36,6 +36,7 @@ function ServiceModal({ service, onClose, onSaved }) {
               {Array.from({ length: 48 }, (_, i) => (i + 1) * 5).map((m) => <option key={m} value={m}>{m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` : `${m} min`}</option>)}
             </select></div>
         </div>
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={form.kids} onChange={(e) => setForm({ ...form, kids: e.target.checked })} /><span>Corte infantil <span className="block text-sm text-zinc-400">O cliente escolhe quantas crianças (até 5). Preço e duração são por criança, e só os barbeiros marcados como corta infantil atendem.</span></span></label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Disponível para agendamento</label>
         {service && <p className="text-xs text-zinc-500">Novo preço e duração valem para os próximos agendamentos. Os já marcados mantêm o valor da reserva.</p>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
@@ -71,7 +72,7 @@ export default function ServicesAdmin() {
       <ul className="space-y-2">
         {list.map((s, i) => (
           <li key={s.id} className={`panel flex flex-wrap items-center gap-3 !py-3 ${s.active ? '' : 'opacity-60'}`}>
-            <div className="min-w-0 flex-1"><p className="font-semibold">{s.name}{!s.active && <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-zinc-500"><EyeOff className="h-3 w-3" />indisponível</span>}</p>
+            <div className="min-w-0 flex-1"><p className="font-semibold">{s.name}{s.kids && <span className="ml-2 rounded-full border border-sky-400/50 px-2 py-0.5 text-xs font-normal text-sky-300">Infantil</span>}{!s.active && <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-zinc-500"><EyeOff className="h-3 w-3" />indisponível</span>}</p>
               <p className="text-sm text-zinc-400">{brl(s.price)} · {s.duration} min{s.description ? ` · ${s.description}` : ''}</p></div>
             <div className="flex gap-2">
               <button className="btn-outline !px-2 !py-1.5" disabled={i === 0 || busy} onClick={() => move(i, -1)} aria-label={`Subir ${s.name}`}><ArrowUp className="h-4 w-4" /></button>

@@ -5,7 +5,7 @@ import { app } from '../src/app.js';
 import { prisma } from '../src/db.js';
 import { testPayments } from '../src/services/paymentProvider.js';
 import { reconcilePending, retryFailedWebhooks } from '../src/services/orders.js';
-import { bringToToday, createUser, nextOpenDate, resetDb } from './helpers.js';
+import { bringToToday, completeAsOwner, createUser, nextOpenDate, resetDb } from './helpers.js';
 import { checkoutAs, event, makeProduct, providerPayment, waitStatus, webhook } from './orders-helpers.js';
 import { testDatabaseUrl } from './env.js';
 
@@ -51,24 +51,25 @@ describe('ADMIN_EMAIL', () => {
 
 describe('comissões', () => {
   it('a primeira regra gera na hora as comissões dos atendimentos já concluídos', async () => {
-    const [admin, client, barber] = await Promise.all([createUser({ role: 'ADMIN' }), createUser(), createUser({ role: 'BARBER', barberId: 'rafael' })]);
+    const [admin, client] = await Promise.all([createUser({ role: 'ADMIN' }), createUser()]);
     const { body: a } = await request(app).post('/api/appointments').set(client.auth).send({ serviceIds: ['cabelo'], barberId: 'rafael', date: nextOpenDate(), time: '10:00' }).expect(201);
-    await bringToToday(a.id);
-    await request(app).patch(`/api/barber/appointments/${a.id}/status`).set(barber.auth).send({ status: 'completed' }).expect(200);
+    await completeAsOwner(admin, a.id);
     expect(await prisma.commission.count()).toBe(0); // ainda sem regra
     await request(app).put('/api/admin/finance/commission-rules').set(admin.auth).send({ barberId: null, serviceId: null, percent: 40 }).expect(200);
     expect(await prisma.commission.findMany({ select: { commissionCents: true, status: true } })).toEqual([{ commissionCents: 2000, status: 'PENDING' }]); // 40% de 50
   });
 
-  it('barbeiro não conclui nem marca falta em dia futuro; no próprio dia pode, mesmo antes do horário', async () => {
-    const [client, barber] = await Promise.all([createUser(), createUser({ role: 'BARBER', barberId: 'rafael' })]);
+  it('só o dono conclui, a partir do dia do atendimento; o barbeiro não conclui e só marca falta no próprio dia', async () => {
+    const [admin, client, barber] = await Promise.all([createUser({ role: 'ADMIN' }), createUser(), createUser({ role: 'BARBER', barberId: 'rafael' })]);
     const { body: a } = await request(app).post('/api/appointments').set(client.auth).send({ serviceIds: ['cabelo'], barberId: 'rafael', date: nextOpenDate(), time: '10:00' }).expect(201);
     const status = (s) => request(app).patch(`/api/barber/appointments/${a.id}/status`).set(barber.auth).send({ status: s });
-    expect((await status('completed').expect(409)).body.message).toContain('a partir do dia do atendimento');
-    await status('no_show').expect(409);
+    await status('completed').expect(400); // concluir é do dono
+    expect((await status('no_show').expect(409)).body.message).toContain('a partir do dia do atendimento');
+    const complete = () => request(app).post(`/api/admin/appointments/${a.id}/complete`).set(admin.auth).send({ method: 'CASH' });
+    expect((await complete().expect(409)).body.message).toContain('a partir do dia do atendimento');
     expect(await prisma.financialEntry.count()).toBe(0);
     await bringToToday(a.id);
-    await status('completed').expect(200);
+    await complete().expect(200); // no próprio dia pode, mesmo antes do horário
   });
 });
 

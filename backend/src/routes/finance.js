@@ -5,7 +5,7 @@ import { requireAuth, requireAdmin, requireBarber } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { isDateStr, nowLocal } from '../lib/time.js';
-import { describeRule, generateMissingCommissions, payCommissions, summary, syncAll } from '../services/finance.js';
+import { cashClosing, describeRule, forecast, generateMissingCommissions, payCommissions, summary, syncAll } from '../services/finance.js';
 
 // /api/admin/finance (admin) e /api/barber/commissions (o próprio barbeiro, só leitura).
 export const adminFinanceRouter = Router();
@@ -31,6 +31,11 @@ adminFinanceRouter.get('/finance/summary', validate(z.object({ from: date.option
   const p = period.safeParse(req.valid.query);
   if (!p.success) throw new HttpError(400, p.error.issues[0].message);
   res.json(await summary({ ...p.data, activity: up(req.valid.query.activity), barberId: req.valid.query.barberId }));
+});
+
+// Fechamento de caixa do dia, da semana (segunda a domingo) ou do mês da data escolhida (padrão: hoje).
+adminFinanceRouter.get('/finance/cash-closing', validate(z.object({ period: z.enum(['day', 'week', 'month']).default('day'), date: date.optional() }), 'query'), async (req, res) => {
+  res.json(await cashClosing(req.valid.query.period, req.valid.query.date ?? nowLocal().date));
 });
 
 adminFinanceRouter.post('/finance/sync', async (req, res) => res.json(await syncAll()));
@@ -187,3 +192,5 @@ adminFinanceRouter.get('/finance/payouts', async (req, res) => {
 barberFinanceRouter.get('/commissions', validate(commQuery.omit({ barberId: true }), 'query'), async (req, res) => {
   res.json(await listCommissions(req.valid.query, req.barber.id));
 });
+// Quanto ele recebe na semana e no mês se concluir os agendamentos confirmados que ainda faltam.
+barberFinanceRouter.get('/commissions/forecast', async (req, res) => res.json(await forecast(req.barber.id)));

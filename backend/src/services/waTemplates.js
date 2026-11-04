@@ -8,7 +8,11 @@ export const TEMPLATES = {
   agendamento_cancelado: 'Olá, {{1}}. Seu horário de {{2}} foi cancelado pela barbearia. Agende outro quando quiser pelo site.',
   barbeiro_novo_agendamento: 'Novo agendamento pelo site: {{1}} marcou {{2}}. Confira na sua agenda do painel.',
   barbeiro_agendamento_cancelado: 'Agendamento cancelado pelo cliente: {{1}} desmarcou {{2}}. O horário voltou a ficar livre na agenda.',
+  // Mesma mensagem com o desconto de retorno definido pelo dono (vale por 7 dias, aplicado sozinho no site).
+  retorno_cliente_desconto: 'Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Agende até {{3}} e ganhe {{4}}% de desconto, aplicado na hora pelo site: {{5}}. Te esperamos!',
   // Pedidos da loja, inscrições em eventos e plano VIP: um modelo só, com a frase do aviso na variável 2.
+  // 15 dias depois do atendimento concluído (uma vez só), se o cliente ainda não marcou outro horário.
+  retorno_cliente: 'Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Que tal agendar o próximo? É só acessar {{3}} e escolher o horário.',
   aviso_cliente: 'Olá! Temos uma atualização da {{1}} para você: {{2}} Qualquer dúvida, fale com a barbearia.',
 };
 

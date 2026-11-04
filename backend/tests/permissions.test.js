@@ -46,6 +46,6 @@ describe('permissões', () => {
   it('barbeiro só altera agendamentos dele', async () => {
     const { body: appt } = await request(app).post('/api/appointments').set(client.auth)
       .send({ serviceId: 'cabelo', barberId: 'bruno', date: nextOpenDate(), time: '11:00' }).expect(201);
-    await request(app).patch(`/api/barber/appointments/${appt.id}/status`).set(barber.auth).send({ status: 'completed' }).expect(404);
+    await request(app).patch(`/api/barber/appointments/${appt.id}/status`).set(barber.auth).send({ status: 'no_show' }).expect(404);
   });
 });

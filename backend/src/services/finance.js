@@ -1,6 +1,7 @@
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/errors.js';
-import { addDays, localDate, nowLocal } from '../lib/time.js';
+import { addDays, localDate, nowLocal, weekday } from '../lib/time.js';
+import { serviceNames } from '../lib/serialize.js';
 
 // Regras do financeiro (cada valor entra uma única vez):
 // - Barbearia: atendimento CONCLUÍDO gera receita "a receber" no valor dos serviços MENOS o que o plano VIP cobriu.
@@ -26,7 +27,7 @@ export async function syncAppointmentEntry(appointmentId) {
     if (existing && existing.status === 'PENDING') await prisma.financialEntry.update({ where: { id: existing.id }, data: { status: 'CANCELLED', notes: 'Coberto pelo plano VIP.' } });
     return null;
   }
-  const description = `${a.services.map((s) => s.name).join(' + ')} - ${a.user.name}${covered ? ` (VIP cobriu ${(covered / 100).toFixed(2).replace('.', ',')})` : ''}`;
+  const description = `${serviceNames(a)} - ${a.user.name}${covered ? ` (VIP cobriu ${(covered / 100).toFixed(2).replace('.', ',')})` : ''}`;
   if (existing) return prisma.financialEntry.update({ where: { id: existing.id }, data: { amountCents: amount, description } }); // status/recebimento são do admin
   try {
     return await prisma.financialEntry.create({ data: { type: 'INCOME', activity: 'BARBERSHOP', category: 'Serviços', description, amountCents: amount, date: a.date, status: 'PENDING', sourceType: 'appointment', sourceId: a.id } });
@@ -66,6 +67,10 @@ export function pickRule(rules, barberId, serviceId) {
   const score = (r) => (r.barberId === barberId && r.serviceId === serviceId ? 4 : r.barberId === barberId && !r.serviceId ? 3 : !r.barberId && r.serviceId === serviceId ? 2 : !r.barberId && !r.serviceId ? 1 : 0);
   return rules.map((r) => [score(r), r]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0])[0]?.[1] ?? null;
 }
+// Comissão de uma linha do atendimento: valor fixo vale por unidade (cada criança do serviço infantil).
+export const lineCommission = (rule, line) => (rule?.fixedCents != null && line.qty > 1
+  ? Math.min(rule.fixedCents, Math.round(line.priceCents / line.qty)) * line.qty
+  : commissionFor(rule, line.priceCents));
 export const commissionFor = (rule, baseCents) => (!rule ? 0 : rule.percentBps != null ? Math.round((baseCents * rule.percentBps) / 10000) : Math.min(rule.fixedCents, baseCents));
 
 export async function generateCommissions(appointmentId) {
@@ -80,10 +85,32 @@ export async function generateCommissions(appointmentId) {
     const rule = pickRule(rules, a.barberId, s.serviceId);
     const label = rule ? `${describeRule(rule)}${rule.barber || rule.service ? ` (${[rule.barber?.name, rule.service?.name].filter(Boolean).join(', ')})` : ' (regra geral)'}` : 'Sem regra de comissão';
     try {
-      created.push(await prisma.commission.create({ data: { appointmentId: a.id, serviceId: s.serviceId, barberId: a.barberId, date: a.date, baseCents: s.priceCents, commissionCents: commissionFor(rule, s.priceCents), rule: label } }));
+      created.push(await prisma.commission.create({ data: { appointmentId: a.id, serviceId: s.serviceId, barberId: a.barberId, date: a.date, baseCents: s.priceCents, commissionCents: lineCommission(rule, s), rule: label } }));
     } catch (e) { if (e.code !== 'P2002') throw e; } // já gerada: não duplica (e não muda com regra nova)
   }
   return created;
+}
+
+// Previsão do barbeiro: o que ele recebe se concluir os agendamentos confirmados de hoje até o fim da semana
+// (domingo; a semana vai de segunda a domingo) e até o fim do mês, com as mesmas regras de comissão.
+// commission = null quando a barbearia ainda não cadastrou nenhuma regra.
+export async function forecast(barberId) {
+  const today = nowLocal().date;
+  const [y, m] = today.split('-').map(Number);
+  const monthEnd = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const weekEnd = addDays(today, (7 - weekday(today)) % 7);
+  const last = weekEnd > monthEnd ? weekEnd : monthEnd;
+  const [appts, rules] = await Promise.all([
+    prisma.appointment.findMany({ where: { barberId, status: 'CONFIRMED', date: { gte: today, lte: last } }, include: { services: true } }),
+    prisma.commissionRule.findMany(),
+  ]);
+  const until = (to) => {
+    const list = appts.filter((a) => a.date <= to);
+    const services = list.flatMap((a) => a.services);
+    const sum = (f) => services.reduce((t, x) => t + f(x), 0) / 100;
+    return { from: today, to, appointments: list.length, gross: sum((x) => x.priceCents), commission: rules.length ? sum((x) => lineCommission(pickRule(rules, barberId, x.serviceId), x)) : null };
+  };
+  return { week: until(weekEnd), month: until(monthEnd) };
 }
 
 // Atendimentos concluídos ainda sem comissão (ex.: anteriores à primeira regra): gera agora.
@@ -126,6 +153,48 @@ export function startFinanceJobs() {
   const tick = () => syncAll().catch((e) => console.error('[finance]', e.message));
   setTimeout(tick, 30 * 1000).unref(); // logo após subir
   setInterval(tick, 10 * 60 * 1000).unref();
+}
+
+/* ---------- Fechamento de caixa ---------- */
+
+// Período do fechamento: o dia, a semana (segunda a domingo) ou o mês da data escolhida.
+export function closingRange(period, date) {
+  if (period === 'day') return { from: date, to: date };
+  if (period === 'week') { const from = addDays(date, -((weekday(date) + 6) % 7)); return { from, to: addDays(from, 6) }; }
+  const [y, m] = date.split('-').map(Number);
+  return { from: `${date.slice(0, 7)}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
+}
+
+// O que entrou no caixa no período (pela data do recebimento), separado em: balcão (atendimentos pagos
+// pessoalmente, por forma de pagamento), vendas online (loja, VIP e eventos, cada um na sua linha) e outros
+// lançamentos manuais. Também traz as despesas pagas e os atendimentos concluídos que ainda estão a receber.
+export async function cashClosing(period, date) {
+  const { from, to } = closingRange(period, date);
+  const settled = { status: 'SETTLED', settledOn: { gte: from, lte: to } };
+  const [incomes, expenses, pending] = await Promise.all([
+    prisma.financialEntry.findMany({ where: { type: 'INCOME', ...settled }, orderBy: [{ settledOn: 'asc' }, { createdAt: 'asc' }] }),
+    prisma.financialEntry.findMany({ where: { type: 'EXPENSE', ...settled }, orderBy: [{ settledOn: 'asc' }, { createdAt: 'asc' }] }),
+    prisma.financialEntry.findMany({ where: { sourceType: 'appointment', status: 'PENDING', date: { gte: from, lte: to } }, orderBy: { date: 'asc' } }),
+  ]);
+  const cents = (v) => v / 100;
+  const total = (xs) => cents(xs.reduce((t, e) => t + e.amountCents, 0));
+  const byMethod = (xs) => Object.entries(xs.reduce((acc, e) => { const k = e.method ?? 'NONE'; (acc[k] ??= []).push(e); return acc; }, {}))
+    .map(([method, list]) => ({ method, count: list.length, total: total(list) })).sort((a, b) => b.total - a.total);
+  const line = (e) => ({ id: e.id, date: e.settledOn ?? e.date, description: e.description, amount: cents(e.amountCents), fee: cents(e.feeCents), method: e.method });
+  const counter = incomes.filter((e) => e.sourceType === 'appointment');
+  const online = incomes.filter((e) => e.sourceType === 'payment');
+  const manual = incomes.filter((e) => !e.sourceType);
+  const onlineOf = (activity) => { const list = online.filter((e) => e.activity === activity); return { count: list.length, total: total(list), fees: cents(list.reduce((t, e) => t + e.feeCents, 0)), byMethod: byMethod(list) }; };
+  return {
+    period, from, to,
+    counter: { total: total(counter), count: counter.length, byMethod: byMethod(counter), entries: counter.map(line) },
+    online: { store: onlineOf('STORE'), vip: onlineOf('VIP'), events: onlineOf('EVENTS') },
+    other: { total: total(manual), entries: manual.map(line) },
+    expenses: { total: total(expenses), entries: expenses.map(line) },
+    received: total(incomes),
+    balance: cents(incomes.reduce((t, e) => t + e.amountCents, 0) - expenses.reduce((t, e) => t + e.amountCents, 0)),
+    receivable: { total: total(pending), count: pending.length, entries: pending.map(line) },
+  };
 }
 
 /* ---------- Relatório ---------- */

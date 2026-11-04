@@ -2,21 +2,30 @@ import { prisma } from '../db.js';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
 import { addDays, fromMin, isDateStr, nowLocal, overlaps, toMin } from '../lib/time.js';
-import { fitsDay, getDay } from './hours.js';
+import { breaksOf, fitsDay, getDay } from './hours.js';
+import { barberDayOn, loadBarberDays } from './barberHours.js';
 
 export const MAX_SERVICES = 5;
+export const MAX_KIDS = 5; // crianças no mesmo agendamento (serviço infantil repetido)
 const MAX_ACTIVE_PER_USER = 5;
 const ACTIVE = { status: { not: 'CANCELLED' } }; // concluído/faltou também ocupam o horário (já aconteceu)
 
 // Serviços escolhidos, na ordem do cliente, com preço e duração vindos do banco (nunca do navegador).
+// Repetir o serviço infantil = uma criança a mais (até MAX_KIDS); os outros serviços contam uma vez só.
+// Cada item tem qty, e o preço/duração do item já são o total (unitário x quantidade).
 export async function resolveServices(serviceIds, db = prisma) {
   const ids = [...new Set(serviceIds)];
   if (!ids.length) throw new HttpError(400, 'Escolha pelo menos um serviço.');
   if (ids.length > MAX_SERVICES) throw new HttpError(400, `Escolha no máximo ${MAX_SERVICES} serviços por agendamento.`);
   const found = await db.service.findMany({ where: { id: { in: ids }, active: true } });
   if (found.length !== ids.length) throw new HttpError(404, 'Serviço não encontrado ou indisponível.');
-  const list = ids.map((id) => found.find((s) => s.id === id));
-  return { list, duration: list.reduce((s, x) => s + x.duration, 0), priceCents: list.reduce((s, x) => s + x.priceCents, 0) };
+  const list = ids.map((id) => {
+    const s = found.find((x) => x.id === id);
+    const qty = s.kids ? serviceIds.filter((x) => x === id).length : 1;
+    if (qty > MAX_KIDS) throw new HttpError(400, `No máximo ${MAX_KIDS} crianças por agendamento.`);
+    return { ...s, qty, priceCents: s.priceCents * qty, duration: s.duration * qty };
+  });
+  return { list, kids: list.some((s) => s.kids), duration: list.reduce((s, x) => s + x.duration, 0), priceCents: list.reduce((s, x) => s + x.priceCents, 0) };
 }
 
 function assertDateInWindow(date) {
@@ -46,7 +55,7 @@ async function assertBookable(db, date, start, duration) {
 export function freeWindows(day, busy, from = 0) {
   if (!day.open) return [];
   const taken = [...busy];
-  if (day.breakStartMin != null) taken.push({ startMin: day.breakStartMin, endMin: day.breakEndMin });
+  for (const [bs, be] of breaksOf(day)) taken.push({ startMin: bs, endMin: be });
   taken.sort((a, b) => a.startMin - b.startMin);
   const out = [];
   let cursor = Math.max(day.openMin, from);
@@ -104,36 +113,64 @@ function rank(barbers, appts, date) {
 const activeBarbers = (db, barberId) =>
   db.barber.findMany({ where: { active: true, ...(barberId && barberId !== 'any' && { id: barberId }) } });
 
+// Barbeiros que podem fazer estes serviços: com serviço infantil, só quem corta infantil.
+async function barbersFor(db, barberId, kids) {
+  const barbers = await activeBarbers(db, barberId);
+  if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
+  if (!kids) return barbers;
+  const able = barbers.filter((b) => b.kids);
+  if (!able.length) throw new HttpError(400, barberId && barberId !== 'any' ? 'Este barbeiro não faz corte infantil. Escolha um barbeiro com o selo Corte infantil.' : 'Nenhum barbeiro faz corte infantil no momento.');
+  return able;
+}
+const servicesFor = async (serviceIds) => (serviceIds?.length ? resolveServices(serviceIds) : { duration: config.SLOT_STEP_MINUTES, kids: false });
+
 // Só os inícios válidos do dia para a duração total dos serviços, com o término previsto de cada um.
 // "Sem preferência": junta os inícios de todos os barbeiros (a reserva escolhe um que esteja livre).
 export async function availability(date, barberId, serviceIds) {
   if (!isDateStr(date)) throw new HttpError(400, 'Data inválida.');
-  const barbers = await activeBarbers(prisma, barberId);
-  if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
-  const duration = serviceIds?.length ? (await resolveServices(serviceIds)).duration : config.SLOT_STEP_MINUTES;
+  const { duration, kids } = await servicesFor(serviceIds);
+  const barbers = await barbersFor(prisma, barberId, kids);
   const now = nowLocal();
   const inWindow = date >= now.date && date <= addDays(now.date, config.BOOKING_WINDOW_DAYS);
   const day = await getDay(date);
   if (!inWindow || !day.open) return [];
-  const { busyOf } = await loadBusy(prisma, date, date, barbers.map((b) => b.id));
+  const ids = barbers.map((b) => b.id);
+  const [{ busyOf }, dayOf] = await Promise.all([loadBusy(prisma, date, date, ids), loadBarberDays(prisma, ids)]);
   const from = firstStart(date, now);
-  const starts = new Set(barbers.flatMap((b) => barberStarts(day, busyOf(b.id, date), duration, from)));
+  const starts = new Set(barbers.flatMap((b) => barberStarts(dayOf(day, b.id), busyOf(b.id, date), duration, from)));
   return [...starts].sort((a, b) => a - b).map((start) => ({ time: fromMin(start), endTime: fromMin(start + duration) }));
 }
 
+// Barbeiros livres para começar exatamente neste horário (o cliente escolhe o horário antes do barbeiro).
+export async function barbersAt(date, time, serviceIds) {
+  if (!isDateStr(date)) throw new HttpError(400, 'Data inválida.');
+  const start = toMin(time);
+  const { duration, kids } = await servicesFor(serviceIds);
+  const barbers = (await activeBarbers(prisma)).filter((b) => !kids || b.kids);
+  const now = nowLocal();
+  const day = await getDay(date);
+  if (date < now.date || date > addDays(now.date, config.BOOKING_WINDOW_DAYS) || !day.open) return [];
+  const ids = barbers.map((b) => b.id);
+  const [{ busyOf }, dayOf] = await Promise.all([loadBusy(prisma, date, date, ids), loadBarberDays(prisma, ids)]);
+  const from = firstStart(date, now);
+  return barbers.filter((b) => barberStarts(dayOf(day, b.id), busyOf(b.id, date), duration, from).includes(start))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((b) => ({ id: b.id, name: b.name, role: b.specialty, kids: b.kids }));
+}
+
 export async function nextAvailable(barberId = 'any', serviceIds) {
-  const barbers = await activeBarbers(prisma, barberId);
-  if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
-  const duration = serviceIds?.length ? (await resolveServices(serviceIds)).duration : config.SLOT_STEP_MINUTES;
+  const { duration, kids } = await servicesFor(serviceIds);
+  const barbers = await barbersFor(prisma, barberId, kids);
   const now = nowLocal();
   const last = addDays(now.date, config.BOOKING_WINDOW_DAYS);
-  const { appts, busyOf } = await loadBusy(prisma, now.date, addDays(last, 7), barbers.map((b) => b.id));
+  const ids = barbers.map((b) => b.id);
+  const [{ appts, busyOf }, dayOf] = await Promise.all([loadBusy(prisma, now.date, addDays(last, 7), ids), loadBarberDays(prisma, ids)]);
   for (let d = now.date; d <= last; d = addDays(d, 1)) {
     const day = await getDay(d);
     const from = firstStart(d, now);
     let best = null, free = [];
     for (const b of barbers) {
-      const first = barberStarts(day, busyOf(b.id, d), duration, from)[0];
+      const first = barberStarts(dayOf(day, b.id), busyOf(b.id, d), duration, from)[0];
       if (first == null || (best != null && first > best)) continue;
       if (first !== best) { best = first; free = []; }
       free.push(b);
@@ -150,52 +187,131 @@ export async function nextAvailable(barberId = 'any', serviceIds) {
 const isRetryable = (e) => ['P2034', 'P2028'].includes(e?.code) || /Appointment_no_overlap|23P01|40P01|40001/.test(`${e?.message} ${e?.meta?.code ?? ''}`);
 const TX = { isolationLevel: 'Serializable', maxWait: 5000, timeout: 10000 };
 
+// Checagens do cliente dentro da transação: limite de agendamentos ativos e nada dele no mesmo horário.
+async function checkClient(tx, userId, date, start, end, count = 1) {
+  const now = nowLocal();
+  const upcoming = await tx.appointment.count({
+    where: { userId, status: 'CONFIRMED', OR: [{ date: { gt: now.date } }, { date: now.date, startMin: { gt: now.min } }] },
+  });
+  if (upcoming + count > MAX_ACTIVE_PER_USER) throw new HttpError(409, `Você já tem ${upcoming} agendamento(s) ativo(s) (máximo ${MAX_ACTIVE_PER_USER}). Cancele um para marcar outro.`);
+  const mine = await tx.appointment.findMany({ where: { userId, date, status: 'CONFIRMED' }, select: { startMin: true, endMin: true } });
+  if (mine.some((a) => overlaps(start, end, a.startMin, a.endMin))) throw new HttpError(409, 'Você já tem um agendamento que coincide com esse horário.');
+}
+
+// Reserva um atendimento dentro da transação: recalcula a agenda com os dados da transação (o início precisa ser um
+// dos que a agenda oferece agora), escolhe o barbeiro e aplica o desconto de retorno, se houver.
+// avoid: barbeiros que não podem ser usados (o da outra parte da família, que atende no mesmo horário).
+async function bookInTx(tx, userId, { services, barberId, date, start, day, include, avoid = [], discount = true }) {
+  const now = nowLocal();
+  const end = start + services.duration;
+  const barbers = (await barbersFor(tx, barberId, services.kids)).filter((b) => !avoid.includes(b.id));
+  if (!barbers.length) throw new HttpError(409, 'Este barbeiro já está com a outra parte do agendamento. Escolha outro.');
+  const ids = barbers.map((b) => b.id);
+  const [{ appts, busyOf }, dayOf] = await Promise.all([loadBusy(tx, date, addDays(date, 7), ids), loadBarberDays(tx, ids)]);
+  const from = firstStart(date, now);
+  const free = barbers.filter((b) => barberStarts(dayOf(day, b.id), busyOf(b.id, date), services.duration, from).includes(start));
+  if (!free.length) {
+    // Período livre, mas fora dos inícios da agenda (ex.: 10:03): pedido inválido, não corrida com outro cliente.
+    const clear = start >= from && barbers.some((b) => fitsDay(dayOf(day, b.id), start, end) && !busyOf(b.id, date).some((x) => overlaps(start, end, x.startMin, x.endMin)));
+    if (clear) throw new HttpError(400, 'Escolha um dos horários oferecidos na agenda.');
+    throw new HttpError(409, 'Este horário não está mais disponível para a duração escolhida. Escolha outro.');
+  }
+  const barber = rank(free, appts, date)[0];
+
+  // Desconto de retorno válido: aplicado nesta reserva e consumido (volta se cancelar dentro da validade).
+  const u = discount ? await tx.user.findUnique({ where: { id: userId }, select: { returnDiscountPct: true, returnDiscountUntil: true } }) : null;
+  const pct = u?.returnDiscountPct && u.returnDiscountUntil > new Date() ? u.returnDiscountPct : 0;
+  const lines = services.list.map((x) => ({ ...x, priceCents: Math.round((x.priceCents * (100 - pct)) / 100) }));
+  if (pct) await tx.user.update({ where: { id: userId }, data: { returnDiscountPct: null, returnDiscountUntil: null } });
+
+  return tx.appointment.create({
+    data: {
+      userId, barberId: barber.id, date, time: fromMin(start), startMin: start, endMin: end,
+      priceCents: lines.reduce((t, x) => t + x.priceCents, 0), duration: services.duration,
+      ...(pct && { discountPct: pct, discountUntil: u.returnDiscountUntil }),
+      services: { create: lines.map((x, i) => ({ serviceId: x.id, name: x.name, priceCents: x.priceCents, duration: x.duration, qty: x.qty, sortOrder: i })) },
+    },
+    include,
+  });
+}
+
+// Tenta de novo em corrida com outro cliente ou pool ocupado (recalcula com os dados novos).
+async function withRetry(fn) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try { return await prisma.$transaction(fn, TX); }
+    catch (e) { if (!isRetryable(e)) throw e; }
+  }
+  throw new HttpError(409, 'Muitas pessoas agendando agora. Tente novamente.');
+}
+
 export async function createAppointment(userId, { serviceIds, barberId, date, time }, include) {
   const start = toMin(time);
   const services = await resolveServices(serviceIds);
-  const end = start + services.duration;
   const day = await assertBookable(prisma, date, start, services.duration);
+  return withRetry(async (tx) => {
+    await checkClient(tx, userId, date, start, start + services.duration);
+    return bookInTx(tx, userId, { services, barberId, date, start, day, include });
+  });
+}
 
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      return await prisma.$transaction(async (tx) => {
-        const now = nowLocal();
-        const upcoming = await tx.appointment.count({
-          where: { userId, status: 'CONFIRMED', OR: [{ date: { gt: now.date } }, { date: now.date, startMin: { gt: now.min } }] },
-        });
-        if (upcoming >= MAX_ACTIVE_PER_USER) throw new HttpError(409, `Você já tem ${MAX_ACTIVE_PER_USER} agendamentos ativos. Cancele um para marcar outro.`);
-        const mine = await tx.appointment.findMany({ where: { userId, date, status: 'CONFIRMED' }, select: { startMin: true, endMin: true } });
-        if (mine.some((a) => overlaps(start, end, a.startMin, a.endMin))) throw new HttpError(409, 'Você já tem um agendamento que coincide com esse horário.');
+/* ---------- Família: pai e crianças ao mesmo tempo, cada um com o seu barbeiro ---------- */
 
-        const barbers = await activeBarbers(tx, barberId);
-        if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
-        // Recalcula a agenda com os dados desta transação: o início precisa ser um dos que a agenda oferece agora.
-        const { appts, busyOf } = await loadBusy(tx, date, addDays(date, 7), barbers.map((b) => b.id));
-        const from = firstStart(date, now);
-        const free = barbers.filter((b) => barberStarts(day, busyOf(b.id, date), services.duration, from).includes(start));
-        if (!free.length) {
-          // Período livre, mas fora dos inícios da agenda (ex.: 10:03): pedido inválido, não corrida com outro cliente.
-          const clear = start >= from && barbers.some((b) => !busyOf(b.id, date).some((x) => overlaps(start, end, x.startMin, x.endMin)));
-          if (clear) throw new HttpError(400, 'Escolha um dos horários oferecidos na agenda.');
-          throw new HttpError(409, 'Este horário não está mais disponível para a duração escolhida. Escolha outro.');
-        }
-        const barber = rank(free, appts, date)[0];
+// Serviços do adulto (sem serviço infantil; pode ser vazio = só as crianças) e o serviço infantil x quantidade.
+async function familyServices(serviceIds, kidsServiceId, kids) {
+  const kidsServices = await resolveServices(Array(kids).fill(kidsServiceId));
+  if (!kidsServices.kids) throw new HttpError(400, 'Escolha o serviço infantil para as crianças.');
+  const parent = serviceIds?.length ? await resolveServices(serviceIds) : null;
+  if (parent?.kids) throw new HttpError(400, 'O corte das crianças vai à parte, com o barbeiro infantil.');
+  return { parent, kids: kidsServices };
+}
 
-        return tx.appointment.create({
-          data: {
-            userId, barberId: barber.id, date, time: fromMin(start), startMin: start, endMin: end,
-            priceCents: services.priceCents, duration: services.duration,
-            services: { create: services.list.map((s, i) => ({ serviceId: s.id, name: s.name, priceCents: s.priceCents, duration: s.duration, sortOrder: i })) },
-          },
-          include,
-        });
-      }, TX);
-    } catch (e) {
-      if (isRetryable(e)) continue; // corrida com outro cliente ou pool ocupado: recalcula com os dados novos
-      throw e;
-    }
+// Horários em que as crianças começam com um barbeiro infantil e o adulto, no mesmo horário, com outro barbeiro.
+// Sem serviços do adulto, é a agenda normal do serviço infantil.
+export async function familyAvailability(date, serviceIds, kidsServiceId, kids) {
+  const { parent, kids: k } = await familyServices(serviceIds, kidsServiceId, kids);
+  if (!parent) return availability(date, 'any', Array(kids).fill(kidsServiceId));
+  if (!isDateStr(date)) throw new HttpError(400, 'Data inválida.');
+  const now = nowLocal();
+  const day = await getDay(date);
+  if (date < now.date || date > addDays(now.date, config.BOOKING_WINDOW_DAYS) || !day.open) return [];
+  const barbers = await activeBarbers(prisma);
+  const ids = barbers.map((b) => b.id);
+  const [{ busyOf }, dayOf] = await Promise.all([loadBusy(prisma, date, date, ids), loadBarberDays(prisma, ids)]);
+  const from = firstStart(date, now);
+  const startsFor = (b, duration) => new Set(barberStarts(dayOf(day, b.id), busyOf(b.id, date), duration, from));
+  const parentStarts = new Map(barbers.map((b) => [b.id, startsFor(b, parent.duration)]));
+  const kidsStarts = new Map(barbers.filter((b) => b.kids).map((b) => [b.id, startsFor(b, k.duration)]));
+  const times = new Set();
+  for (const [kid, ks] of kidsStarts) {
+    for (const t of ks) if (barbers.some((b) => b.id !== kid && parentStarts.get(b.id).has(t))) times.add(t);
   }
-  throw new HttpError(409, 'Muitas pessoas agendando agora. Tente novamente.');
+  return [...times].sort((a, b) => a - b).map((t) => ({ time: fromMin(t), endTime: fromMin(t + parent.duration), kidsEndTime: fromMin(t + k.duration) }));
+}
+
+// Quem está livre no horário: para o adulto e (barbeiros infantis) para as crianças. Precisam ser pessoas diferentes.
+export async function familyBarbersAt(date, time, serviceIds, kidsServiceId, kids) {
+  const { parent } = await familyServices(serviceIds, kidsServiceId, kids);
+  return {
+    parent: parent ? await barbersAt(date, time, serviceIds) : [],
+    kids: await barbersAt(date, time, Array(kids).fill(kidsServiceId)),
+  };
+}
+
+// Reserva da família numa transação só: o atendimento das crianças (barbeiro infantil) e o do adulto (outro barbeiro),
+// no mesmo horário. Ou os dois são criados, ou nenhum. O desconto de retorno vai para o atendimento do adulto.
+export async function createFamilyAppointments(userId, { serviceIds, kidsServiceId, kids, barberId, kidsBarberId, date, time }, include) {
+  const start = toMin(time);
+  const { parent, kids: k } = await familyServices(serviceIds, kidsServiceId, kids);
+  const longest = Math.max(parent?.duration ?? 0, k.duration);
+  const day = await assertBookable(prisma, date, start, longest);
+  if (parent && barberId && barberId !== 'any' && barberId === kidsBarberId) throw new HttpError(400, 'Escolha barbeiros diferentes para você e para as crianças: os atendimentos são no mesmo horário.');
+  return withRetry(async (tx) => {
+    await checkClient(tx, userId, date, start, start + longest, parent ? 2 : 1);
+    const parentPick = parent && barberId && barberId !== 'any' ? [barberId] : []; // não tira do adulto o barbeiro que ele escolheu
+    const kidsAppt = await bookInTx(tx, userId, { services: k, barberId: kidsBarberId, date, start, day, include, avoid: parentPick, discount: !parent });
+    const parentAppt = parent && await bookInTx(tx, userId, { services: parent, barberId, date, start, day, include, avoid: [kidsAppt.barberId] });
+    return [parentAppt, kidsAppt].filter(Boolean);
+  });
 }
 
 // Bloqueio de um intervalo da agenda do barbeiro (ex.: 14:00 às 15:30), dentro do expediente.
@@ -203,8 +319,8 @@ export async function createBlock(barberId, { date, start: startTime, end: endTi
   const start = toMin(startTime), end = toMin(endTime);
   if (end <= start) throw new HttpError(400, 'O fim do bloqueio precisa ser depois do início.');
   assertDateInWindow(date);
-  const day = await getDay(date);
-  if (!day.open || start < day.openMin || end > day.closeMin) throw new HttpError(400, 'O bloqueio precisa estar dentro do expediente do dia.');
+  const day = await barberDayOn(barberId, date);
+  if (!day.open || start < day.openMin || end > day.closeMin) throw new HttpError(400, 'O bloqueio precisa estar dentro do seu expediente do dia.');
   try {
     return await prisma.$transaction(async (tx) => {
       const [appts, blocks] = await Promise.all([

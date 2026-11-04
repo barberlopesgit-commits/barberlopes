@@ -89,7 +89,7 @@ const isPastSlot = (date, start) => { const now = new Date(); return date < toIS
 export const shopApi = {
   async info() { return USE_MOCK ? delay(SHOP) : (await http.get('/shop')).data; },
   async services() { return USE_MOCK ? delay(SERVICES) : (await http.get('/services')).data; },
-  async barbers() { return USE_MOCK ? delay(BARBERS.map(({ id, name, role }) => ({ id, name, role }))) : (await http.get('/barbers')).data; },
+  async barbers() { return USE_MOCK ? delay(BARBERS.map(({ id, name, role, kids = false }) => ({ id, name, role, kids }))) : (await http.get('/barbers')).data; },
 };
 
 /* ---------- Autenticação ---------- */
@@ -159,6 +159,23 @@ export const appointmentApi = {
     // -> só os inícios válidos: [{ time, endTime }]
     return (await http.get('/appointments/availability', { params: { date, barberId, serviceIds: serviceIds?.join(',') } })).data;
   },
+  // Barbeiros livres para começar neste horário (o cliente escolhe o horário antes do barbeiro).
+  async barbersAt({ date, time, serviceIds }) {
+    if (USE_MOCK) {
+      const duration = mockDuration(serviceIds), start = toMin(time);
+      return delay(BARBERS.filter((b) => !isBusy(b.id, date, start, start + duration)).map(({ id, name, role, kids = false }) => ({ id, name, role, kids })));
+    }
+    return (await http.get('/appointments/barbers-at', { params: { date, time, serviceIds: serviceIds?.join(',') } })).data; // -> [{ id, name, role, kids }]
+  },
+  // Adulto + crianças no mesmo horário, cada um com o seu barbeiro (as crianças com quem corta infantil).
+  async familyAvailability({ date, serviceIds, kidsServiceId, kids }) {
+    if (USE_MOCK) throw new Error('Indisponível no modo simulado.');
+    return (await http.get('/appointments/family/availability', { params: { date, serviceIds: serviceIds?.join(',') || undefined, kidsServiceId, kids } })).data; // -> [{ time, endTime, kidsEndTime? }]
+  },
+  async familyBarbersAt({ date, time, serviceIds, kidsServiceId, kids }) {
+    return (await http.get('/appointments/family/barbers-at', { params: { date, time, serviceIds: serviceIds?.join(',') || undefined, kidsServiceId, kids } })).data; // -> { parent: [...], kids: [...] }
+  },
+  async createFamily(body) { return (await http.post('/appointments/family', body)).data; }, // -> { appointments: [...] }
   // Primeiro horário livre a partir de hoje (para sugerir quando o dia escolhido não tem vaga).
   async nextAvailable({ barberId, serviceIds }) {
     if (USE_MOCK) return delay(null);
@@ -239,6 +256,16 @@ export const barberApi = {
   async commissions(params) {
     if (USE_MOCK) return delay({ commissions: [], totals: { pending: 0, paid: 0, all: 0 }, period: params });
     return (await http.get('/barber/commissions', { params })).data;
+  },
+  // Folga num dia: bloqueia o expediente inteiro dele.
+  async dayOff(date, reason) { if (USE_MOCK) throw new Error('Indisponível no modo simulado.'); return (await http.post('/barber/day-off', { date, reason })).data; },
+  // Horário semanal do próprio barbeiro. body: { days: [7 dias] } ou { followShop: true }.
+  async hours() { if (USE_MOCK) throw new Error('Indisponível no modo simulado.'); return (await http.get('/barber/hours')).data; },
+  async saveHours(body) { return (await http.put('/barber/hours', body)).data; },
+  // Previsão da semana e do mês: quanto recebe se concluir os agendamentos confirmados que faltam.
+  async forecast() {
+    if (USE_MOCK) { const p = { appointments: 0, gross: 0, commission: null, from: toISODate(new Date()), to: toISODate(new Date()) }; return delay({ week: p, month: p }); }
+    return (await http.get('/barber/commissions/forecast')).data;
   },
 };
 
@@ -383,6 +410,8 @@ export const adminVipApi = {
 export const adminFinanceApi = {
   async summary(params) { if (USE_MOCK) noMock(); return (await http.get('/admin/finance/summary', { params })).data; },
   async sync() { return (await http.post('/admin/finance/sync')).data; },
+  // Fechamento de caixa: period = day | week | month; date = qualquer dia do período.
+  async cashClosing(params) { return (await http.get('/admin/finance/cash-closing', { params })).data; },
   async entries(params) { return (await http.get('/admin/finance/entries', { params })).data; },
   async createEntry(data) { return (await http.post('/admin/finance/entries', data)).data; },
   async updateEntry(id, data) { return (await http.patch(`/admin/finance/entries/${id}`, data)).data; },
@@ -409,8 +438,16 @@ export const adminManageApi = {
   async unlinkAccount(id) { return (await http.delete(`/admin/barbers/${id}/account`)).data; },
   async clients(params) { if (USE_MOCK) noMock(); return (await http.get('/admin/clients', { params })).data; },
   async client(id) { return (await http.get(`/admin/clients/${id}`)).data; },
+  // Desconto da mensagem de retorno (15 dias): { percent, days }.
+  async returnPromo() { return (await http.get('/admin/settings/return-promo')).data; },
+  async saveReturnPromo(percent) { return (await http.put('/admin/settings/return-promo', { percent })).data; },
   async appointments(params) { if (USE_MOCK) noMock(); return (await http.get('/admin/appointments', { params })).data; },
   async cancelAppointment(id) { return (await http.patch(`/admin/appointments/${id}/cancel`)).data; },
+  // Horário semanal de um barbeiro (o dono também edita).
+  async barberHours(id) { return (await http.get(`/admin/barbers/${id}/hours`)).data; },
+  async saveBarberHours(id, body) { return (await http.put(`/admin/barbers/${id}/hours`, body)).data; },
+  // Só o dono conclui, ao receber no caixa. Sem forma: fica a receber. Também corrige a forma depois.
+  async completeAppointment(id, method) { return (await http.post(`/admin/appointments/${id}/complete`, method ? { method } : {})).data; },
   async admins() { if (USE_MOCK) noMock(); return (await http.get('/admin/team/admins')).data; },
   async addAdmin(email) { return (await http.post('/admin/team/admins', { email })).data; },
   async removeAdmin(userId) { return (await http.delete(`/admin/team/admins/${userId}`)).data; },

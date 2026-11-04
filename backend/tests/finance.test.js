@@ -5,19 +5,19 @@ import { prisma } from '../src/db.js';
 import { addDays, nowLocal } from '../src/lib/time.js';
 import { syncAll } from '../src/services/finance.js';
 import { testPayments } from '../src/services/paymentProvider.js';
-import { bringToToday, createUser, nextOpenDate, resetDb } from './helpers.js';
+import { completeAsOwner, createUser, nextOpenDate, resetDb } from './helpers.js';
 import { checkoutAs, makeProduct, providerPayment } from './orders-helpers.js';
 import { createPlan, remoteCharges, subscribeAs } from './vip-helpers.js';
 
-let admin, client, barber;
+let admin, client;
 beforeEach(async () => {
   await resetDb();
   testPayments().calls.length = 0;
-  [admin, client, barber] = await Promise.all([createUser({ role: 'ADMIN' }), createUser(), createUser({ role: 'BARBER', barberId: 'rafael' })]);
+  [admin, client] = await Promise.all([createUser({ role: 'ADMIN' }), createUser(), createUser({ role: 'BARBER', barberId: 'rafael' })]);
 });
 const date = () => nextOpenDate();
 const book = (serviceIds, time = '10:00', u = client) => request(app).post('/api/appointments').set(u.auth).send({ serviceIds, barberId: 'rafael', date: date(), time }).expect(201).then((r) => r.body);
-const complete = async (id) => (await bringToToday(id), request(app).patch(`/api/barber/appointments/${id}/status`).set(barber.auth).send({ status: 'completed' }).expect(200));
+const complete = (id) => completeAsOwner(admin, id);
 const fin = (path) => request(app).get(`/api/admin/finance${path}`).set(admin.auth);
 const range = () => ({ from: addDays(nowLocal().date, -40), to: addDays(nowLocal().date, 40) });
 const summaryNow = async (q = {}) => (await fin('/summary').query({ ...range(), ...q }).expect(200)).body;

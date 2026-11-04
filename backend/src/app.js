@@ -66,11 +66,11 @@ api.get('/gallery', async (req, res) => {
 });
 api.get('/services', async (req, res) => {
   const list = await prisma.service.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } });
-  res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration })));
+  res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, kids: s.kids })));
 });
 api.get('/barbers', async (req, res) => {
   const list = await prisma.barber.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
-  res.json(list.map((b) => ({ id: b.id, name: b.name, role: b.specialty })));
+  res.json(list.map((b) => ({ id: b.id, name: b.name, role: b.specialty, kids: b.kids })));
 });
 api.use('/', publicContentRouter); // GET /api/menu e /api/events
 api.use('/', customerRegistrationsRouter); // inscrição em eventos (cliente logado)

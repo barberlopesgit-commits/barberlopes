@@ -5,9 +5,9 @@ import { config } from '../config.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
-import { addDays, nowLocal, TIME_RE, toMin, weekday } from '../lib/time.js';
+import { addDays, nowLocal, weekday } from '../lib/time.js';
 import { serviceNames } from '../lib/serialize.js';
-import { exceptionToApi, fitsDay, getDay, getWeek, weekToApi } from '../services/hours.js';
+import { checkHours, dayInput, exceptionToApi, fitsDay, getDay, getWeek, hoursFields, HOURS_UNIT, toMinutes, weekToApi } from '../services/hours.js';
 import { summary } from '../services/finance.js';
 import { LOW_STOCK } from '../services/catalog.js';
 
@@ -68,32 +68,6 @@ adminRouter.get('/overview', async (req, res) => {
 });
 
 /* ---------- Horário de funcionamento ---------- */
-
-const time = z.string().regex(TIME_RE, 'Horário inválido (use HH:mm)');
-// Expediente e intervalo em múltiplos de 5 min (mesma unidade da duração dos serviços), independente da precisão da agenda.
-const HOURS_UNIT = 5;
-const hoursFields = { openTime: time, closeTime: time, breakStart: time.nullish(), breakEnd: time.nullish() };
-
-// Regras comuns a um dia da semana e a uma exceção com horário especial (valores ainda em "HH:mm").
-function checkHours(d, ctx) {
-  const issue = (message) => ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-  const [open, close] = [toMin(d.openTime), toMin(d.closeTime)];
-  const [bs, be] = [d.breakStart ? toMin(d.breakStart) : null, d.breakEnd ? toMin(d.breakEnd) : null];
-  if (close <= open) issue('O fechamento precisa ser depois da abertura.');
-  if ([open, close, bs, be].some((m) => m != null && m % HOURS_UNIT !== 0)) issue(`Use horários múltiplos de ${HOURS_UNIT} minutos.`);
-  if ((bs == null) !== (be == null)) issue('Informe início e fim do intervalo, ou deixe os dois vazios.');
-  else if (bs != null && !(open < bs && bs < be && be < close)) issue('O intervalo precisa ficar dentro do expediente.');
-}
-const toMinutes = (d) => ({
-  openMin: toMin(d.openTime), closeMin: toMin(d.closeTime),
-  breakStartMin: d.breakStart ? toMin(d.breakStart) : null, breakEndMin: d.breakEnd ? toMin(d.breakEnd) : null,
-});
-
-const weekdayNum = z.number().int().min(0).max(6);
-const dayInput = z.discriminatedUnion('open', [
-  z.object({ weekday: weekdayNum, open: z.literal(false) }),
-  z.object({ weekday: weekdayNum, open: z.literal(true), ...hoursFields }),
-]).superRefine((d, ctx) => { if (d.open) checkHours(d, ctx); });
 
 const weekSchema = z.object({ days: z.array(dayInput).length(7) })
   .refine((b) => new Set(b.days.map((d) => d.weekday)).size === 7, 'Envie os 7 dias da semana, uma vez cada.');

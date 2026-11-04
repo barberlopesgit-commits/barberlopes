@@ -132,6 +132,24 @@ export async function coverageOn(userId, date) {
   return null;
 }
 
+const kidsServiceIds = async () => new Set((await prisma.service.findMany({ where: { kids: true }, select: { id: true } })).map((s) => s.id));
+
+// Quanto o plano cobre neste atendimento, sem gravar nada (o dono vê o valor a cobrar antes de concluir).
+export async function coveragePreview(a) {
+  const cov = await coverageOn(a.userId, a.date);
+  if (!cov) return 0;
+  const kidsIds = await kidsServiceIds();
+  let covered = 0;
+  for (const s of a.services) {
+    if (kidsIds.has(s.serviceId)) continue; // corte das crianças não entra no plano do assinante
+    const inc = cov.subscription.plan.services.find((x) => x.serviceId === s.serviceId);
+    if (!inc) continue;
+    const used = await prisma.vipUsage.count({ where: { subscriptionId: cov.subscription.id, periodStart: cov.periodStart, serviceId: s.serviceId, appointmentId: { not: a.id } } });
+    if (inc.quantityPerCycle == null || used < inc.quantityPerCycle) covered += s.priceCents;
+  }
+  return covered;
+}
+
 // Ao concluir um atendimento: registra o uso dos serviços incluídos no plano, respeitando a quantidade do mês.
 // Idempotente (único por atendimento + serviço): concluir de novo não conta duas vezes.
 export async function recordUsage(appointmentId) {
@@ -139,8 +157,10 @@ export async function recordUsage(appointmentId) {
   if (!a || a.status !== 'COMPLETED') return [];
   const cov = await coverageOn(a.userId, a.date);
   if (!cov) return [];
+  const kidsIds = await kidsServiceIds();
   const created = [];
   for (const s of a.services) {
+    if (kidsIds.has(s.serviceId)) continue; // corte das crianças não entra no plano do assinante
     const inc = cov.subscription.plan.services.find((x) => x.serviceId === s.serviceId);
     if (!inc) continue;
     const used = await prisma.vipUsage.count({ where: { subscriptionId: cov.subscription.id, periodStart: cov.periodStart, serviceId: s.serviceId } });

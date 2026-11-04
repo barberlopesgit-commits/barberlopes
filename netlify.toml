@@ -4,6 +4,8 @@
   base = "frontend"
   command = "npm run build"
   publish = "dist" # relativo a "base"
+  # Só publica quando muda o frontend ou este arquivo: push só de backend não gasta crédito da Netlify.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml"
 
 [build.environment]
   NODE_VERSION = "20"

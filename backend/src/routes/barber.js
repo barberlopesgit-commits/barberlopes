@@ -8,10 +8,10 @@ import { HttpError } from '../lib/errors.js';
 import { signState, verifyState } from '../lib/jwt.js';
 import { appointmentInclude as include, serializeAppointment as ser, serializeBlock } from '../lib/serialize.js';
 import { fromMin, nowLocal, TIME_RE } from '../lib/time.js';
-import { getDay } from '../services/hours.js';
-import { coverageOn, recordUsage } from '../services/vip.js';
-import { onAppointmentCompleted } from '../services/finance.js';
+import { coverageOn } from '../services/vip.js';
 import { createBlock } from '../services/scheduling.js';
+import { breaksOf } from '../services/hours.js';
+import { barberDayOn, getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
 import { afterCancel } from '../services/events.js';
 import * as google from '../services/google.js';
 
@@ -39,10 +39,10 @@ barberRouter.get('/agenda', validate(z.object({ date }), 'query'), async (req, r
   const [appointments, blocks, day] = await Promise.all([
     prisma.appointment.findMany({ where: { barberId: req.barber.id, date: d, status: { not: 'CANCELLED' } }, include, orderBy: { startMin: 'asc' } }),
     prisma.block.findMany({ where: { barberId: req.barber.id, date: d }, orderBy: { startMin: 'asc' } }),
-    getDay(d),
+    barberDayOn(req.barber.id, d), // expediente dele no dia (folga semanal, horário próprio e feriados)
   ]);
   const hours = day.open
-    ? { open: true, openTime: fromMin(day.openMin), closeTime: fromMin(day.closeMin), breakStart: day.breakStartMin != null ? fromMin(day.breakStartMin) : null, breakEnd: day.breakEndMin != null ? fromMin(day.breakEndMin) : null, reason: day.reason ?? null }
+    ? { open: true, openTime: fromMin(day.openMin), closeTime: fromMin(day.closeMin), breakStart: day.breakStartMin != null ? fromMin(day.breakStartMin) : null, breakEnd: day.breakEndMin != null ? fromMin(day.breakEndMin) : null, breaks: breaksOf(day).map(([s, e]) => ({ start: fromMin(s), end: fromMin(e) })), reason: day.reason ?? null }
     : { open: false, reason: day.reason };
   // Cliente com plano VIP em dia nesse dia: o barbeiro vê quais serviços o plano cobre.
   const vip = await Promise.all(appointments.map(async (a) => {
@@ -54,19 +54,15 @@ barberRouter.get('/agenda', validate(z.object({ date }), 'query'), async (req, r
   res.json({ appointments: appointments.map((a, i) => ({ ...ser(a), vip: vip[i] })), blocks: blocks.map(serializeBlock), hours });
 });
 
-barberRouter.patch('/appointments/:id/status', validate(z.object({ status: z.enum(['completed', 'no_show', 'cancelled']) })), async (req, res) => {
+// Concluir é do dono (ao receber no caixa). O barbeiro marca falta ou cancela.
+barberRouter.patch('/appointments/:id/status', validate(z.object({ status: z.enum(['no_show', 'cancelled']) })), async (req, res) => {
   const a = await prisma.appointment.findFirst({ where: { id: req.params.id, barberId: req.barber.id, status: 'CONFIRMED' }, include }); // só os do próprio barbeiro
   if (!a) throw new HttpError(404, 'Agendamento não encontrado ou já finalizado.');
   const status = req.valid.body.status.toUpperCase();
-  // Concluir antes do horário no mesmo dia pode (terminou mais cedo); em dia futuro não (geraria receita e comissão antes da hora).
-  if (status !== 'CANCELLED' && a.date > nowLocal().date) throw new HttpError(409, 'Só dá para concluir ou marcar falta a partir do dia do atendimento.');
+  if (status === 'NO_SHOW' && a.date > nowLocal().date) throw new HttpError(409, 'Só dá para marcar falta a partir do dia do atendimento.');
   const updated = await prisma.appointment.update({ where: { id: a.id }, data: { status }, include });
   if (status === 'CANCELLED') afterCancel(updated, 'barber');
-  // Concluído: registra o uso dos serviços cobertos pelo plano VIP (respeita a quantidade do mês; não conta duas vezes).
-  const usages = status === 'COMPLETED' ? await recordUsage(updated.id) : [];
-  if (status === 'COMPLETED') await onAppointmentCompleted(updated.id); // receita a receber + comissões
-  const covered = usages.reduce((s, u) => s + u.coveredCents, 0);
-  res.json({ ...ser(updated), vipCovered: covered / 100, toCharge: (updated.priceCents - covered) / 100 });
+  res.json(ser(updated));
 });
 
 const time = z.string().regex(TIME_RE, 'Horário inválido');
@@ -75,6 +71,19 @@ barberRouter.post('/blocks', validate(blockSchema), async (req, res) => {
   const b = await createBlock(req.barber.id, req.valid.body);
   res.status(201).json(serializeBlock(b));
 });
+// Folga num dia (ex.: compromisso pessoal): bloqueia o expediente inteiro dele. Com cliente marcado no dia, não deixa:
+// ele cancela antes (o cliente é avisado). Para desfazer, remove o bloqueio na agenda.
+barberRouter.post('/day-off', validate(z.object({ date, reason: z.string().trim().max(80).optional() })), async (req, res) => {
+  const day = await barberDayOn(req.barber.id, req.valid.body.date);
+  if (!day.open) throw new HttpError(409, 'Você já não trabalha neste dia.');
+  const b = await createBlock(req.barber.id, { date: req.valid.body.date, start: fromMin(day.openMin), end: fromMin(day.closeMin), reason: req.valid.body.reason || 'Folga' });
+  res.status(201).json(serializeBlock(b));
+});
+
+// Horário semanal do próprio barbeiro (dentro do funcionamento da barbearia).
+barberRouter.get('/hours', async (req, res) => res.json(await getBarberSchedule(req.barber.id)));
+barberRouter.put('/hours', validate(scheduleSchema), async (req, res) => res.json(await saveBarberSchedule(req.barber.id, scheduleInput(req.valid.body))));
+
 barberRouter.delete('/blocks/:id', async (req, res) => {
   const r = await prisma.block.deleteMany({ where: { id: req.params.id, barberId: req.barber.id } });
   if (!r.count) throw new HttpError(404, 'Bloqueio não encontrado.');

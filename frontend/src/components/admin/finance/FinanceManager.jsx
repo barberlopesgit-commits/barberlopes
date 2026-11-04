@@ -2,10 +2,11 @@ import { useState } from 'react';
 import FinanceSummary from './FinanceSummary';
 import EntriesManager from './EntriesManager';
 import CommissionsManager from './CommissionsManager';
+import CashClosing from './CashClosing';
 
-const TABS = [['summary', 'Resumo'], ['entries', 'Lançamentos'], ['commissions', 'Comissões']];
+const TABS = [['summary', 'Resumo'], ['closing', 'Fechamento de caixa'], ['entries', 'Lançamentos'], ['commissions', 'Comissões']];
 
-// Financeiro: resumo com números reais, lançamentos (receitas e despesas) e comissões.
+// Financeiro: resumo com números reais, fechamento de caixa, lançamentos (receitas e despesas) e comissões.
 export default function FinanceManager() {
   const [tab, setTab] = useState('summary');
   return (
@@ -17,6 +18,7 @@ export default function FinanceManager() {
         ))}
       </div>
       {tab === 'summary' && <FinanceSummary />}
+      {tab === 'closing' && <CashClosing />}
       {tab === 'entries' && <EntriesManager />}
       {tab === 'commissions' && <CommissionsManager />}
     </div>

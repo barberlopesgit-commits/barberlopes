@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Lock, Unlock, Check, X, UserX, MessageCircle, Plus } from 'lucide-react';
+import { Lock, Unlock, X, UserX, MessageCircle, Plus } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { Spinner } from '../ui/Spinner';
 import { errorMessage } from '../../services/api';
-import { brl } from '../../services/calendar';
 
 const STATUS = {
   confirmed: ['Confirmado', 'text-gold border-gold/50'],
@@ -20,7 +19,8 @@ function timeline({ appointments, blocks, hours }) {
     ...appointments.map((a) => ({ kind: 'appt', start: toMin(a.time), end: toMin(a.endTime), a })),
     ...blocks.map((b) => ({ kind: 'block', start: toMin(b.start), end: toMin(b.end), b })),
   ];
-  if (hours?.breakStart) items.push({ kind: 'break', start: toMin(hours.breakStart), end: toMin(hours.breakEnd) });
+  // intervalos: o da barbearia e, se tiver, o do próprio barbeiro
+  for (const br of hours?.breaks ?? (hours?.breakStart ? [{ start: hours.breakStart, end: hours.breakEnd }] : [])) items.push({ kind: 'break', start: toMin(br.start), end: toMin(br.end) });
   items.sort((x, y) => x.start - y.start);
   if (!hours?.open) return items;
   const out = [];
@@ -86,7 +86,7 @@ export default function DayAgenda({ data, user, shopName, busyKey, act, onCancel
   const busy = (k) => busyKey === k;
 
   if (!hours?.open) {
-    return <div className="panel text-zinc-400">Barbearia fechada neste dia{hours?.reason && hours.reason !== 'Fechado' ? ` (${hours.reason})` : ''}.{data.appointments.length > 0 && ' Ainda assim há atendimentos marcados:'}
+    return <div className="panel text-zinc-400">{hours?.reason === 'Folga do barbeiro' ? 'Você não trabalha neste dia (folga no seu horário semanal)' : `Barbearia fechada neste dia${hours?.reason && hours.reason !== 'Fechado' ? ` (${hours.reason})` : ''}`}.{data.appointments.length > 0 && ' Ainda assim há atendimentos marcados:'}
       {data.appointments.map((a) => <p key={a.id} className="mt-2 text-zinc-200">{a.time} · {a.clientName} · {a.serviceName}</p>)}
     </div>;
   }
@@ -95,9 +95,13 @@ export default function DayAgenda({ data, user, shopName, busyKey, act, onCancel
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-zinc-400">
-          Expediente {hours.openTime} às {hours.closeTime}{hours.breakStart ? ` · intervalo ${hours.breakStart} às ${hours.breakEnd}` : ''}{hours.reason ? ` · ${hours.reason}` : ''}
+          Seu expediente {hours.openTime} às {hours.closeTime}{(hours.breaks ?? []).map((b) => ` · intervalo ${b.start} às ${b.end}`).join('')}{hours.reason ? ` · ${hours.reason}` : ''}
         </p>
-        <button className="btn-outline !px-3 !py-2 text-sm" onClick={() => setBlocking({})}><Plus className="h-4 w-4" />Bloquear horário</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-outline !px-3 !py-2 text-sm" onClick={() => setBlocking({})}><Plus className="h-4 w-4" />Bloquear horário</button>
+          {/* Folga: bloqueia o dia inteiro (com cliente marcado o sistema não deixa; cancele antes) */}
+          <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => window.confirm('Tirar folga neste dia? Você some do agendamento do site neste dia.') && act('dayoff', actions.dayOff, 'Folga registrada. Para desfazer, remova o bloqueio do dia.')}>{busy('dayoff') ? <Spinner /> : <Lock className="h-4 w-4" />}Folga neste dia</button>
+        </div>
       </div>
       <ul className="space-y-2">
         {timeline(data).map((it) => {
@@ -132,7 +136,6 @@ export default function DayAgenda({ data, user, shopName, busyKey, act, onCancel
                   {a.clientPhone && <a className="btn-outline !px-3 !py-2 text-sm" target="_blank" rel="noreferrer" href={waClient(a.clientPhone, `Olá, ${a.clientName}! Aqui é o ${user.name} da ${shopName}. Seu horário: ${a.time}.`)}><MessageCircle className="h-4 w-4" />Cliente</a>}
                   {a.status === 'confirmed' && (
                     <>
-                      <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`done-${a.id}`, () => actions.setStatus(a.id, 'completed'), (r) => (r?.vipCovered ? `Concluído. Plano VIP cobriu ${brl(r.vipCovered)}; cobrar ${brl(r.toCharge)}.` : 'Atendimento concluído.'))}>{busy(`done-${a.id}`) ? <Spinner /> : <Check className="h-4 w-4" />}Concluir</button>
                       <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => act(`noshow-${a.id}`, () => actions.setStatus(a.id, 'no_show'), 'Falta registrada.')}>{busy(`noshow-${a.id}`) ? <Spinner /> : <UserX className="h-4 w-4" />}Faltou</button>
                       <button className="btn-outline !px-3 !py-2 text-sm" disabled={!!busyKey} onClick={() => onCancel(a)}><X className="h-4 w-4" />Cancelar</button>
                     </>
