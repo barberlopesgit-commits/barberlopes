@@ -11,6 +11,7 @@ import { appointmentApi, errorMessage, userApi } from '../services/api';
 import { formatDateBR, brl } from '../services/calendar';
 import ReminderBanner from '../components/ReminderBanner';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import PasswordInput from '../components/ui/PasswordInput';
 import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 
 const TABS = [
@@ -75,9 +76,9 @@ function Profile() {
       <div><label className="label" htmlFor="pn">Nome</label><input id="pn" className="input" value={form.name} onChange={set('name')} required /></div>
       <div><label className="label" htmlFor="pe">E-mail</label><input id="pe" type="email" className="input" value={form.email} onChange={set('email')} required /></div>
       <div><label className="label" htmlFor="pp">Celular (WhatsApp)</label><input id="pp" className="input" placeholder="(11) 99999-9999" value={form.phone} onChange={set('phone')} /></div>
-      <div><label className="label" htmlFor="pw">Nova senha</label><input id="pw" type="password" minLength={8} className="input" placeholder="Deixe em branco para manter a atual" value={form.password} onChange={set('password')} autoComplete="new-password" /></div>
+      <div><label className="label" htmlFor="pw">Nova senha</label><PasswordInput id="pw" minLength={8} placeholder="Deixe em branco para manter a atual" value={form.password} onChange={set('password')} autoComplete="new-password" /></div>
       {(form.password || form.email !== user.email) && (
-        <div><label className="label" htmlFor="pcw">Senha atual (para confirmar a troca)</label><input id="pcw" type="password" className="input" value={form.currentPassword} onChange={set('currentPassword')} autoComplete="current-password" /></div>
+        <div><label className="label" htmlFor="pcw">Senha atual (para confirmar a troca)</label><PasswordInput id="pcw" value={form.currentPassword} onChange={set('currentPassword')} autoComplete="current-password" /></div>
       )}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <button className="btn-gold" disabled={!!saving}>{saving ? <><Spinner />{saving}</> : 'Salvar alterações'}</button>

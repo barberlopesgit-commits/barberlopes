@@ -4,6 +4,7 @@ import { Facebook, Github } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../services/api';
 import { homePath } from '../routes/PrivateRoute';
+import PasswordInput from '../components/ui/PasswordInput';
 import { Spinner } from '../components/ui/Spinner';
 
 const GoogleIcon = () => (
@@ -63,7 +64,7 @@ export default function Login() {
           <div>
             <div className="flex items-center justify-between"><label className="label" htmlFor="password">Senha</label>
               {mode === 'login' && <Link to="/recuperar-senha" state={{ email: form.email }} className="mb-1 py-1 text-sm text-zinc-400 hover:text-gold">Esqueci minha senha</Link>}</div>
-            <input id="password" type="password" required minLength={8} className="input" value={form.password} onChange={set('password')} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+            <PasswordInput id="password" required minLength={8} value={form.password} onChange={set('password')} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
           </div>
           {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
           <button className="btn-gold w-full" disabled={loading}>{loading ? <><Spinner />Aguarde...</> : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>

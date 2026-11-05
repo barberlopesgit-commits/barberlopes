@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { authApi, errorMessage } from '../services/api';
 import { homePath } from '../routes/PrivateRoute';
+import PasswordInput from '../components/ui/PasswordInput';
 import { Spinner } from '../components/ui/Spinner';
 
 const STEPS = ['E-mail', 'Código', 'Nova senha'];
@@ -102,8 +103,8 @@ export default function ForgotPassword() {
         {step === 2 && (
           <form className="mt-6 space-y-4" onSubmit={save}>
             <p className="flex gap-2 text-sm text-zinc-300"><KeyRound className="h-5 w-5 shrink-0 text-gold" />Código confirmado. Escolha a nova senha{tokenExpired ? '' : ` (prazo: ${mmss(deadlines.token - now)})`}.</p>
-            <div><label className="label" htmlFor="fp-pw">Nova senha</label><input id="fp-pw" type="password" required minLength={8} maxLength={128} autoComplete="new-password" className="input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
-            <div><label className="label" htmlFor="fp-pw2">Repita a nova senha</label><input id="fp-pw2" type="password" required minLength={8} maxLength={128} autoComplete="new-password" className="input" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} /></div>
+            <div><label className="label" htmlFor="fp-pw">Nova senha</label><PasswordInput id="fp-pw" required minLength={8} maxLength={128} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
+            <div><label className="label" htmlFor="fp-pw2">Repita a nova senha</label><PasswordInput id="fp-pw2" required minLength={8} maxLength={128} autoComplete="new-password" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} /></div>
             <p className="text-xs text-zinc-500">Mínimo de 8 caracteres. Ao salvar, você sai de todos os outros aparelhos.</p>
             {tokenExpired && <p role="alert" className="text-sm text-red-400">O prazo acabou. <button type="button" className="underline" onClick={() => { setStep(0); setError(''); }}>Peça um novo código</button>.</p>}
             {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
