@@ -8,7 +8,7 @@ import { isDateStr, nowLocal } from '../lib/time.js';
 import { nationalPhone, normalizePhone } from '../lib/phone.js';
 import { appointmentInclude, serializeAppointment } from '../lib/serialize.js';
 import { afterCancel } from '../services/events.js';
-import { onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
+import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
 import { coveragePreview, recordUsage } from '../services/vip.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
 import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS, setSetting } from '../services/settings.js';
@@ -189,8 +189,14 @@ adminManageRouter.put('/settings/return-promo', validate(z.object({ percent: z.n
 adminManageRouter.get('/appointments', validate(z.object({
   from: date.optional(), to: date.optional(), barberId: z.string().max(40).optional(),
   status: z.enum(['confirmed', 'completed', 'no_show', 'cancelled']).optional(),
+  pending: z.literal('true').optional(), // só os que aguardam recebimento, de qualquer dia (os mesmos do aviso da visão geral)
 }), 'query'), async (req, res) => {
   const q = req.valid.query;
+  if (q.pending) {
+    const waiting = await prisma.financialEntry.findMany({ where: awaitingPaymentWhere() });
+    const list = await prisma.appointment.findMany({ where: { id: { in: waiting.map((e) => e.sourceId) } }, include: appointmentInclude, orderBy: [{ date: 'asc' }, { startMin: 'asc' }], take: 500 });
+    return res.json({ appointments: list.map((a) => ({ ...withPayment(a, waiting.find((e) => e.sourceId === a.id)), toCharge: null })) });
+  }
   const from = q.from ?? nowLocal().date, to = q.to ?? from;
   if (from > to) throw new HttpError(400, 'A data inicial precisa ser antes da final.');
   const list = await prisma.appointment.findMany({

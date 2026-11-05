@@ -444,7 +444,7 @@ Com a API em `api.`, os endereços de retorno são:
 **Google** (https://console.cloud.google.com, conta Google da barbearia):
 1. Crie um projeto e ative a **Google Calendar API**.
 2. **Tela de consentimento OAuth**: externo, nome da barbearia, e-mail do dono, domínio autorizado `seudominio.com.br`. Escopos: `openid`, `email`, `profile`, `calendar.events`.
-3. **Publique o app** (*Em produção*). Em modo *Teste*, o acesso ao Google Agenda expira a cada 7 dias. Até a verificação do Google, aparece o aviso “app não verificado” (para poucos barbeiros, dá para seguir em *Avançado → Continuar*).
+3. **Publique o app** (*Em produção*). Em modo *Teste*, o acesso ao Google Agenda expira a cada 7 dias. Enquanto o app não for verificado, o barbeiro vê o aviso “app não verificado” ao conectar a agenda e segue em *Avançado → Continuar*. **A verificação não é automática:** precisa ser pedida em *Verification Center*, com domínio confirmado no Search Console, página inicial pública, **política de privacidade no mesmo domínio** e vídeo de demonstração; a análise pode levar até 10 dias.
 4. **Credenciais → ID do cliente OAuth → Aplicativo da Web** com as duas URLs do Google. No Render: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
 
 Facebook e GitHub não estão no `render.yaml`; se for usar, crie as variáveis `FACEBOOK_*`/`GITHUB_*` em *Environment*. Vazio = botão some.

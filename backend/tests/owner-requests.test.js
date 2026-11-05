@@ -111,6 +111,28 @@ describe('pagamento registrado pelo dono', () => {
     await request(app).patch(`/api/appointments/${c.id}/cancel`).set(client.auth).expect(200);
     await pay(c.id, 'CASH').expect(409);
   });
+
+  it('aviso de recebimento leva à lista dos que faltam confirmar, de qualquer dia, e some ao dar baixa', async () => {
+    const list = () => request(app).get('/api/admin/appointments').set(admin.auth).query({ pending: 'true' }).expect(200).then((r) => r.body.appointments);
+    const alert = async () => (await request(app).get('/api/admin/overview').set(admin.auth).expect(200)).body.attention.find((x) => x.view === 'pending');
+    const old = await book('10:00', ['cabelo']), recent = await book('11:00', ['barba']);
+    await bringToToday(old.id); await bringToToday(recent.id);
+    await pay(old.id).expect(200); await pay(recent.id).expect(200);
+    const longAgo = addDays(nowLocal().date, -3);
+    await prisma.appointment.update({ where: { id: old.id }, data: { date: longAgo } });
+    await prisma.financialEntry.update({ where: { id: (await entryOf(old.id)).id }, data: { date: longAgo } });
+    await prisma.financialEntry.create({ data: { type: 'INCOME', activity: 'BARBERSHOP', category: 'Outros', description: 'Manual', amountCents: 1000, date: longAgo, status: 'PENDING' } }); // lançamento manual não é atendimento
+
+    expect(await alert()).toMatchObject({ area: 'appointments', text: '1 atendimento aguardando recebimento e confirmação no caixa.' });
+    const waiting = await list();
+    expect(waiting.map((a) => a.id)).toEqual([old.id]); // os mesmos do aviso
+    expect(waiting[0]).toMatchObject({ date: longAgo, payment: { status: 'pending', amount: 50 } });
+
+    await pay(old.id, 'PIX').expect(200);
+    expect(await list()).toEqual([]);
+    expect(await alert()).toBeUndefined();
+    await request(app).get('/api/admin/appointments').set(client.auth).query({ pending: 'true' }).expect(403);
+  });
 });
 
 describe('mensagem de retorno 15 dias depois', () => {

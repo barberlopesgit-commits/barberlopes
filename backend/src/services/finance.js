@@ -15,6 +15,9 @@ import { serviceNames } from '../lib/serialize.js';
 
 const METHOD = { PIX: 'PIX', CREDIT_CARD: 'CREDIT_CARD', DEBIT_CARD: 'DEBIT_CARD', BOLETO: 'BOLETO' };
 
+// Atendimentos concluídos como "pagar depois" há mais de um dia: a mesma regra no aviso da visão geral e na lista para dar baixa.
+export const awaitingPaymentWhere = () => ({ type: 'INCOME', status: 'PENDING', activity: 'BARBERSHOP', sourceType: 'appointment', date: { lt: addDays(nowLocal().date, -1) } });
+
 /* ---------- Lançamentos automáticos ---------- */
 
 export async function syncAppointmentEntry(appointmentId) {

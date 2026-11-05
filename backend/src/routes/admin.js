@@ -8,7 +8,7 @@ import { HttpError } from '../lib/errors.js';
 import { addDays, nowLocal, weekday } from '../lib/time.js';
 import { serviceNames } from '../lib/serialize.js';
 import { checkHours, dayInput, exceptionToApi, fitsDay, getDay, getWeek, hoursFields, HOURS_UNIT, toMinutes, weekToApi } from '../services/hours.js';
-import { summary } from '../services/finance.js';
+import { awaitingPaymentWhere, summary } from '../services/finance.js';
 import { LOW_STOCK } from '../services/catalog.js';
 
 export const adminRouter = Router();
@@ -27,7 +27,7 @@ adminRouter.get('/overview', async (req, res) => {
     prisma.event.findMany({ where: { status: 'PUBLISHED', date: { gte: now.date } }, orderBy: [{ date: 'asc' }, { startTime: 'asc' }], take: 3, select: { id: true, title: true, date: true, startTime: true } }),
     prisma.commission.aggregate({ where: { status: 'PENDING' }, _sum: { commissionCents: true }, _count: true }),
     prisma.financialEntry.aggregate({ where: { type: 'EXPENSE', status: 'PENDING', dueDate: { lt: now.date } }, _sum: { amountCents: true }, _count: true }),
-    prisma.financialEntry.aggregate({ where: { type: 'INCOME', status: 'PENDING', activity: 'BARBERSHOP', date: { lt: addDays(now.date, -1) } }, _sum: { amountCents: true }, _count: true }),
+    prisma.financialEntry.aggregate({ where: awaitingPaymentWhere(), _sum: { amountCents: true }, _count: true }),
     prisma.eventRegistration.count({ where: { status: 'PAYMENT_REVIEW' } }),
   ]);
   const count = (rows, s) => rows.find((r) => r.status === s)?._count ?? 0;
@@ -41,7 +41,7 @@ adminRouter.get('/overview', async (req, res) => {
     orders.toSeparate && { level: 'warning', area: 'orders', text: `${orders.toSeparate} pedido(s) pago(s) para separar.` },
     vip.overdue && { level: 'warning', area: 'vip', text: `${vip.overdue} assinatura(s) VIP em atraso.` },
     outOfStock && { level: 'warning', area: 'store', text: `${outOfStock} variação(ões) de produto esgotada(s).` },
-    receivableOld._count && { level: 'warning', area: 'finance', text: `${receivableOld._count} ${receivableOld._count === 1 ? 'atendimento' : 'atendimentos'} aguardando recebimento e confirmação no caixa.` },
+    receivableOld._count && { level: 'warning', area: 'appointments', view: 'pending', text: `${receivableOld._count} ${receivableOld._count === 1 ? 'atendimento' : 'atendimentos'} aguardando recebimento e confirmação no caixa.` },
     lowStock && { level: 'info', area: 'store', text: `${lowStock} variação(ões) com estoque baixo (até ${LOW_STOCK}).` },
     pendingCommissions._count && { level: 'info', area: 'finance', text: `${pendingCommissions._count} comissão(ões) pendente(s): ${(pendingCommissions._sum.commissionCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` },
   ].filter(Boolean);

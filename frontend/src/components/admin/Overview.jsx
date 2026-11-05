@@ -34,7 +34,7 @@ export default function Overview({ onOpen }) {
               const [Icon, cls, label] = LEVEL[a.level];
               return (
                 <li key={i}>
-                  <button onClick={() => onOpen(a.area)} className={`panel flex w-full items-center gap-3 !py-3 text-left transition-colors hover:bg-stone-900 ${cls}`}>
+                  <button onClick={() => onOpen(a.area, a.view)} className={`panel flex w-full items-center gap-3 !py-3 text-left transition-colors hover:bg-stone-900 ${cls}`}>
                     <Icon className="h-5 w-5 shrink-0" aria-hidden="true" /><span className="sr-only">{label}:</span>
                     <span className="flex-1 text-sm text-zinc-200">{a.text}</span><ArrowRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
                   </button>

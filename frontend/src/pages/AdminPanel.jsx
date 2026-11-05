@@ -47,7 +47,8 @@ export default function AdminPanel() {
   const { user } = useAuth();
   const [tab, setTab] = useState('overview');
   const [visited, setVisited] = useState({});
-  const open = (id) => { setTab(id); setVisited((v) => ({ ...v, [id]: true })); window.scrollTo({ top: 0 }); };
+  const [view, setView] = useState(null); // filtro pedido pelo aviso da visão geral (ex.: atendimentos aguardando recebimento)
+  const open = (id, nextView = null) => { setTab(id); setView(nextView); setVisited((v) => ({ ...v, [id]: true })); window.scrollTo({ top: 0 }); };
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -83,7 +84,7 @@ export default function AdminPanel() {
         <div className="min-w-0 flex-1">
           {/* A visão geral recarrega a cada visita; as demais abas ficam montadas (só escondidas) para não perder rascunhos. */}
           {tab === 'overview' && <Overview onOpen={open} />}
-          {TABS.filter((t) => t.C).map(({ id, C }) => <div key={id} hidden={tab !== id}>{visited[id] && <C />}</div>)}
+          {TABS.filter((t) => t.C).map(({ id, C }) => <div key={id} hidden={tab !== id}>{visited[id] && <C view={view} />}</div>)}
         </div>
       </div>
     </div>
