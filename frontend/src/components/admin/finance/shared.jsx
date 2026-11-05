@@ -10,7 +10,8 @@ export const signed = (v) => (v < 0 ? `− ${brl(-v)}` : brl(v));
 const pad = (n) => String(n).padStart(2, '0');
 export function presetRange(preset) {
   const d = new Date();
-  if (preset === 'month') return { from: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`, to: toISODate(d) };
+  // Mês inteiro (até o último dia): o "Previsto" já mostra os agendamentos que faltam no mês, sem precisar filtrar.
+  if (preset === 'month') return { from: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`, to: toISODate(new Date(d.getFullYear(), d.getMonth() + 1, 0)) };
   if (preset === 'last-month') {
     const first = new Date(d.getFullYear(), d.getMonth() - 1, 1), last = new Date(d.getFullYear(), d.getMonth(), 0);
     return { from: toISODate(first), to: toISODate(last) };

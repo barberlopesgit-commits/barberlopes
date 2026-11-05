@@ -9,7 +9,7 @@ import { syncPaymentEntry } from './finance.js';
 import { waMessage } from './waTemplates.js';
 
 // Regras do plano VIP:
-// - Adesão cria a assinatura MENSAL no Asaas; a cobrança de cada mês é gerada por ele e paga pelo cliente (Pix/cartão).
+// - Adesão cria a assinatura MENSAL no Asaas, só Pix; a cobrança de cada mês é gerada por ele e paga pelo cliente no site.
 // - Um pagamento aprovado cobre um mês a partir do vencimento da cobrança (ex.: vence 21/10 -> cobre até 20/11).
 // - Situação: ACTIVE se hoje está coberto; OVERDUE se há cobrança vencida sem pagamento; PENDING se aguardando.
 // - Cancelar encerra a assinatura no Asaas (ele remove as cobranças em aberto); o que já foi pago vale até o fim do período.

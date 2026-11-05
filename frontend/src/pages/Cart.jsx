@@ -65,7 +65,7 @@ export default function Cart() {
           <p className="text-sm text-zinc-500">Retirada na barbearia, sem frete. Preços e estoque conferidos agora{state === 'loading' ? ' (atualizando...)' : ''}.</p>
           {!quote.ok && <p role="alert" className="text-sm text-red-400">Ajuste os itens marcados para continuar.</p>}
           <button className="btn-gold w-full" disabled={!quote.ok || state === 'loading'} onClick={() => navigate('/checkout')}>Finalizar compra</button>
-          <p className="text-xs text-zinc-500">Pagamento por Pix ou cartão. Se ainda não entrou na sua conta, pediremos o login.</p>
+          <p className="text-xs text-zinc-500">Pagamento por Pix. Se ainda não entrou na sua conta, pediremos o login.</p>
         </div>
       )}
       <Link to="/loja" className="mt-6 inline-block text-sm text-zinc-400 hover:text-gold">Continuar comprando</Link>

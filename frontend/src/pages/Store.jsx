@@ -48,7 +48,7 @@ export default function Store() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="flex items-center gap-4 text-3xl font-bold"><img src="/brand/galeria-lopes.webp" alt="Galeria Lopes" width="320" height="250" className="h-16 w-auto" /><span>Loja</span></h1>
-      <p className="mt-1 text-zinc-400">Retirada na barbearia. Pagamento por Pix ou cartão.</p>
+      <p className="mt-1 text-zinc-400">Retirada na barbearia. Pagamento por Pix.</p>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>

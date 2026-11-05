@@ -20,7 +20,7 @@ const limiter = (limit) => rateLimit({ windowMs: 60 * 1000, limit, message: { me
 const planInclude = { services: { include: { service: true } } };
 const servicesOf = (p) => p.services.map((s) => ({ serviceId: s.serviceId, name: s.service.name, quantityPerCycle: s.quantityPerCycle, value: s.service.priceCents / 100 }));
 const serializePlan = (p) => ({ id: p.id, name: p.name, description: p.description, price: p.priceCents / 100, benefits: p.benefits, rules: p.rules, services: servicesOf(p) });
-const serializePayment = (p) => ({ id: p.id, status: p.status.toLowerCase(), method: p.billingType, amount: p.amountCents / 100, dueDate: p.dueDate, confirmedAt: p.confirmedAt, invoiceUrl: ['PENDING', 'OVERDUE'].includes(p.status) ? p.invoiceUrl : null });
+const serializePayment = (p) => ({ id: p.id, status: p.status.toLowerCase(), method: p.billingType, amount: p.amountCents / 100, dueDate: p.dueDate, confirmedAt: p.confirmedAt });
 async function serializeSub(s, { admin = false } = {}) {
   return {
     id: s.id, status: s.status.toLowerCase(), planId: s.planId, planName: s.planName, price: s.priceCents / 100,
@@ -75,7 +75,7 @@ vipRouter.get('/me/pix', limiter(20), async (req, res) => {
     await syncPayment(open.providerPaymentId).catch(() => {}); // talvez tenha acabado de ser paga
     const now = await current(req.user.id);
     if (!now.payments.some((p) => p.id === open.id && ['PENDING', 'OVERDUE'].includes(p.status))) return res.status(409).json({ message: 'Esta mensalidade não está mais em aberto.', subscription: await serializeSub(now) });
-    throw new HttpError(502, 'Não foi possível gerar o QR Code agora. Use o pagamento pela página do Asaas.');
+    throw new HttpError(502, 'Não foi possível gerar o QR Code agora. Tente de novo em instantes.');
   }
 });
 

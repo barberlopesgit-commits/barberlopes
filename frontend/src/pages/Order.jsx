@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CheckCircle2, Clock, ExternalLink, RefreshCw, Store } from 'lucide-react';
+import { CheckCircle2, Clock, RefreshCw, Store } from 'lucide-react';
 import { errorMessage, ordersApi } from '../services/api';
 import { brl } from '../services/calendar';
 import { useToast } from '../context/ToastContext';
@@ -67,15 +67,8 @@ export default function Order() {
             <h2 id="pay-pix" className="mb-3 text-lg font-semibold">Pagar com Pix</h2>
             <PixBox fetchPix={fetchPix} onStale={onStale} />
           </section>
-          {order.payment?.invoiceUrl && (
-            <section aria-labelledby="pay-card" className="rounded-lg border border-zinc-800 p-4">
-              <h2 id="pay-card" className="mb-1 text-lg font-semibold">Pagar com cartão ou outra forma</h2>
-              <p className="mb-3 text-sm text-zinc-400">Abre a página segura do Asaas, com as formas disponíveis (ex.: cartão de crédito ou débito). Os dados do cartão não passam pelo nosso site.</p>
-              <a className="btn-outline w-full" href={order.payment.invoiceUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-5 w-5" />Abrir página de pagamento</a>
-            </section>
-          )}
           <button className="btn-outline w-full" onClick={check} disabled={checking}>{checking ? <><Spinner />Verificando...</> : <><RefreshCw className="h-4 w-4" />Já paguei, verificar</>}</button>
-          <p className="text-xs text-zinc-500">A confirmação é feita pelo nosso servidor junto ao Asaas; esta página atualiza sozinha.</p>
+          <p className="text-xs text-zinc-500">Pague pelo app do seu banco com o QR Code ou o copia e cola. A confirmação é feita pelo nosso servidor junto ao Asaas; esta página atualiza sozinha.</p>
         </div>
       )}
       {['paid', 'ready_for_pickup'].includes(order.status) && (

@@ -73,7 +73,7 @@ customerOrdersRouter.get('/orders/:id/pix', limiter(20), async (req, res) => {
     await syncPayment(o.payments[0].providerPaymentId).catch(() => {});
     const now = await mine(req);
     if (now.status !== 'PENDING_PAYMENT') return res.status(409).json({ message: 'Este pedido não está mais aguardando pagamento.', order: serializeOrder(now) });
-    throw new HttpError(502, 'Não foi possível gerar o QR Code agora. Use o pagamento pela página do Asaas.');
+    throw new HttpError(502, 'Não foi possível gerar o QR Code agora. Tente de novo em instantes.');
   }
 });
 

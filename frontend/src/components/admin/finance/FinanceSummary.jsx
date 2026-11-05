@@ -52,7 +52,7 @@ export default function FinanceSummary() {
             <Kpi label="Recebido" value={brl(t.received)} hint="Dinheiro que entrou no período (antes das taxas)" />
             <Kpi label="A receber" value={brl(t.receivable)} hint="Atendimentos concluídos ainda não confirmados no caixa" />
             <Kpi label="Previsto" value={brl(t.forecast)} hint="Agendamentos confirmados daqui até o fim do período" />
-            <Kpi label="Taxas do meio de pagamento" value={brl(t.fees)} hint="Asaas (Pix/cartão) nas vendas online e no VIP" />
+            <Kpi label="Taxas do meio de pagamento" value={brl(t.fees)} hint="Asaas (Pix) nas vendas online, eventos e VIP" />
             <Kpi label="Despesas" value={brl(t.expenses)} hint={`Pagas ${brl(t.expensesPaid)} · a pagar ${brl(t.expensesPending)}`} />
             <Kpi label="Comissões" value={brl(t.commissions)} hint={`Pagas ${brl(t.commissionsPaid)} · pendentes ${brl(t.commissionsPending)}`} />
             <Kpi emphasis label="Lucro estimado" value={signed(t.estimatedProfit)} hint="Faturamento − taxas − despesas − comissões" />

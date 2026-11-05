@@ -95,7 +95,7 @@ export default function Checkout() {
           )}
           <div><label className="label" htmlFor="co-phone">Celular (para avisos do pedido)</label><input id="co-phone" className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(11) 99999-9999" /></div>
           <p className="flex items-start gap-2 text-sm text-zinc-400"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-            Os itens ficam reservados por {info.reservationMinutes} minutos. Você paga por Pix ou cartão na página segura do Asaas; os dados do cartão não passam pelo nosso site.</p>
+            Os itens ficam reservados por {info.reservationMinutes} minutos. Você paga por Pix (QR Code ou copia e cola) na próxima tela.</p>
           {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
           <button className="btn-gold w-full" disabled={busy}>{busy ? <><Spinner />Gerando cobrança...</> : <><Lock className="h-4 w-4" />Ir para o pagamento ({brl(quote.total)})</>}</button>
         </form>

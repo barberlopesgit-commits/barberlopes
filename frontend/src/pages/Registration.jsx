@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, Clock, ExternalLink, MapPin, RefreshCw } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, MapPin, RefreshCw } from 'lucide-react';
 import { errorMessage, registrationsApi } from '../services/api';
 import { brl, formatDateBR } from '../services/calendar';
 import { useToast } from '../context/ToastContext';
@@ -12,7 +12,7 @@ import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-// Inscrição em evento: pagamento (Pix no site ou cartão no Asaas) e situação real, lida do servidor.
+// Inscrição em evento: pagamento por Pix no site e situação real, lida do servidor.
 export default function Registration() {
   const { id } = useParams();
   const toast = useToast();
@@ -67,15 +67,8 @@ export default function Registration() {
             <h2 id="pay-pix" className="mb-3 text-lg font-semibold">Pagar com Pix</h2>
             <PixBox fetchPix={fetchPix} onStale={onStale} />
           </section>
-          {reg.payment?.invoiceUrl && (
-            <section aria-labelledby="pay-card" className="rounded-lg border border-zinc-800 p-4">
-              <h2 id="pay-card" className="mb-1 text-lg font-semibold">Pagar com cartão ou outra forma</h2>
-              <p className="mb-3 text-sm text-zinc-400">Abre a página segura do Asaas, com as formas disponíveis (ex.: cartão de crédito ou débito). Os dados do cartão não passam pelo nosso site.</p>
-              <a className="btn-outline w-full" href={reg.payment.invoiceUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-5 w-5" />Abrir página de pagamento</a>
-            </section>
-          )}
           <button className="btn-outline w-full" onClick={check} disabled={checking}>{checking ? <><Spinner />Verificando...</> : <><RefreshCw className="h-4 w-4" />Já paguei, verificar</>}</button>
-          <p className="text-xs text-zinc-500">A confirmação é feita pelo nosso servidor junto ao Asaas; esta página atualiza sozinha.</p>
+          <p className="text-xs text-zinc-500">Pague pelo app do seu banco com o QR Code ou o copia e cola. A confirmação é feita pelo nosso servidor junto ao Asaas; esta página atualiza sozinha.</p>
         </div>
       )}
       {reg.status === 'confirmed' && <p className="panel mt-6 flex items-center gap-2 border-green-700/50 text-green-400"><CheckCircle2 className="h-5 w-5" />Inscrição confirmada! Te esperamos no evento.</p>}

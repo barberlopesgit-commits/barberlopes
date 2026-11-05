@@ -26,7 +26,8 @@ describe('compra: criação do pedido', () => {
     expect(info).toMatchObject({ enabled: true, needsCpf: true });
 
     const { body: order } = await checkoutAs(c, { items: [{ variantId, qty: 2, price: 0.01 }] }).expect(201);
-    expect(order).toMatchObject({ status: 'pending_payment', total: 100, payment: { status: 'pending', invoiceUrl: expect.stringContaining('https://') } });
+    expect(order).toMatchObject({ status: 'pending_payment', total: 100, payment: { status: 'pending', method: 'PIX' } });
+    expect(order.payment.invoiceUrl).toBeUndefined(); // só Pix no site: sem página de pagamento do Asaas
     expect(order.items[0]).toMatchObject({ productName: 'Boné Imperial', qty: 2, unitPrice: 50 });
     expect(await stockOf(variantId)).toBe(1); // reservado
     const created = testPayments().calls.find(([k]) => k === 'createPayment')[1];

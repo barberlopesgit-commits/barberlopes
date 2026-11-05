@@ -54,7 +54,7 @@ Fontes: [render.com/pricing](https://render.com/pricing), [Render Free](https://
 |---|---|---|
 | Domínio `.com.br` (registro.br) | ~R$ 40/ano | 4 |
 | HTTPS / certificado | **grátis** (Netlify e Render emitem e renovam sozinhos). **Não compre certificado SSL.** | 7 |
-| Asaas | sem mensalidade; por cobrança recebida (Pix R$ 1,99; cartão 2,99% + R$ 0,49) | 8 |
+| Asaas | sem mensalidade; R$ 1,99 por Pix recebido (R$ 0,99 nos 3 primeiros meses). O site aceita só Pix | 8 |
 | WhatsApp pela Z-API | ~R$ 99/mês fixo (opcional, mas recomendado) | 10 |
 | Resend (e-mail) | grátis até o limite do plano gratuito | 9 |
 | Cloudinary (imagens) | grátis no plano gratuito | 11 |
@@ -93,7 +93,7 @@ Fontes: [render.com/pricing](https://render.com/pricing), [Render Free](https://
 | **Render** | API e banco | dono (cartão dele); você entra como membro, se preferir | acesso ao workspace |
 | **Netlify** | site | dono (cartão dele) | acesso à equipe |
 | **GitHub** | o código que Render e Netlify publicam | você (repositório **privado** recomendado) | — |
-| **Asaas** (produção) | receber Pix e cartão | **dono** (documentos dele) | ele gera a chave de API e cadastra a chave Pix |
+| **Asaas** (produção) | receber os Pix da loja, eventos e VIP | **dono** (documentos dele) | ele gera a chave de API e cadastra a chave Pix |
 | **Resend** | e-mail de recuperação de senha | dono (ou você) | acesso ao DNS para verificar o domínio |
 | **WhatsApp** (Z-API) | avisos e lembretes | **dono** (cartão dele) | um chip só da barbearia e o celular para ler o QR Code |
 | **Cloudinary** | fotos | dono (ou manter a sua conta) | as 3 chaves |
@@ -321,9 +321,9 @@ Como o sistema trata os pagamentos (já implementado e testado):
 ### 8.5 Taxas do Asaas (descontadas de cada venda)
 Tabela oficial: https://www.asaas.com/precos-e-taxas. Em outubro de 2026:
 - **Pix:** R$ 1,99 por cobrança recebida (R$ 0,99 nos 3 primeiros meses).
-- **Cartão de crédito à vista:** 2,99% + R$ 0,49 (1,99% nos 3 primeiros meses). Cai na conta em ~30 dias.
-- **Formas na página do Asaas:** além de Pix, o cliente escolhe na página segura do Asaas as formas que a conta oferecer (no sandbox apareceu também **cartão de débito**). As taxas de débito e boleto estão na mesma tabela oficial.
-- **Estorno:** o botão *Estornar* do painel funciona para **Pix e cartão de crédito** (limite do Asaas). Boleto e cartão de débito: devolução pelo painel do Asaas. O estorno sai do **saldo** da conta Asaas (sem saldo, é recusado) e as taxas não voltam.
+- **Só Pix:** o site cria as cobranças e assinaturas do Asaas como Pix (`billingType: PIX`). Cartão e boleto não são oferecidos.
+- **Sem página de pagamento externa:** o cliente paga pelo QR Code ou copia e cola no próprio site.
+- **Estorno:** o botão *Estornar* do painel devolve o Pix pelo Asaas. O estorno sai do saldo do Asaas e a taxa não é devolvida.
 - **Notificações do Asaas** (e-mail, SMS, WhatsApp, R$ 0,55 a R$ 0,99): o sistema **já desliga** ao cadastrar cada cliente. Não reative no painel, ou o dono paga duas vezes.
 
 ---

@@ -84,7 +84,7 @@ function EventModal({ event, defaultLocation, onClose, onSaved }) {
           {form.registrationOpen && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div><label className="label" htmlFor="ev-fee">Valor da inscrição (R$)</label><input id="ev-fee" className="input" inputMode="decimal" value={form.fee} onChange={set('fee')} placeholder="Vazio = gratuita" aria-describedby="ev-fee-hint" />
-                <p id="ev-fee-hint" className="mt-1 text-xs text-zinc-500">Pago pelo site (Pix ou cartão de crédito). Mínimo R$ 5,00.</p></div>
+                <p id="ev-fee-hint" className="mt-1 text-xs text-zinc-500">Pago pelo site por Pix. Mínimo R$ 5,00.</p></div>
               <div><label className="label" htmlFor="ev-cap">Vagas</label><input id="ev-cap" type="number" min={Math.max(1, event?.seatsTaken ?? 1)} className="input" value={form.capacity} onChange={set('capacity')} placeholder="Vazio = sem limite" />
                 {event?.seatsTaken > 0 && <p className="mt-1 text-xs text-zinc-500">{event.seatsTaken} já ocupada(s).</p>}</div>
             </div>

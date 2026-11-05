@@ -28,7 +28,7 @@ export function serializeRegistration(r, { admin = false } = {}) {
     participantName: r.participantName, artistName: r.artistName, phone: r.phone?.replace(/^55/, ''), notes: r.notes,
     event: r.event ? { ...r.event, title: r.eventTitle } : { title: r.eventTitle },
     createdAt: r.createdAt, expiresAt: r.expiresAt, confirmedAt: r.confirmedAt,
-    payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType, invoiceUrl: r.status === 'PENDING_PAYMENT' ? pay.invoiceUrl : null } : null,
+    payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType } : null,
     ...(admin && {
       note: r.note, customer: r.user,
       payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType, providerStatus: pay.providerStatus, providerPaymentId: pay.providerPaymentId, amount: pay.amountCents / 100, net: pay.netAmountCents != null ? pay.netAmountCents / 100 : null, confirmedAt: pay.confirmedAt } : null,
@@ -106,7 +106,6 @@ export async function register(user, eventId, { participantName, artistName, pho
     const p = await provider().createPayment({
       customer, value: fee / 100, dueDate: nowLocal().date,
       description: `Inscrição #${reg.number} - ${event.title} (${brDate(event.date)}) - ${config.SHOP_NAME}`, externalReference: `reg:${reg.id}`,
-      successUrl: `${config.FRONTEND_URL}/inscricoes/${reg.id}`,
     });
     await prisma.payment.create({ data: { providerPaymentId: p.id, registrationId: reg.id, providerStatus: p.status, billingType: p.billingType, amountCents: p.amountCents, invoiceUrl: p.invoiceUrl, dueDate: p.dueDate } });
   } catch (e) {

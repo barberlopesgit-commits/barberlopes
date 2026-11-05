@@ -25,7 +25,8 @@ describe('VIP: assinatura', () => {
     await subscribeAs(client, plan.id, { cpf: undefined }).expect(400); // CPF exigido pelo provedor
     const { body: sub } = await subscribeAs(client, plan.id).expect(201);
     expect(sub).toMatchObject({ status: 'pending', planName: 'VIP Imperial', price: 99.9, paidUntil: null });
-    expect(sub.payments).toEqual([expect.objectContaining({ status: 'pending', amount: 99.9, dueDate: today(), invoiceUrl: expect.stringContaining('https://') })]);
+    expect(sub.payments).toEqual([expect.objectContaining({ status: 'pending', amount: 99.9, dueDate: today(), method: 'PIX' })]);
+    expect(sub.payments[0].invoiceUrl).toBeUndefined();
     const call = testPayments().calls.find(([k]) => k === 'createSubscription')[1];
     expect(call).toMatchObject({ value: 99.9, nextDueDate: today(), externalReference: expect.any(String) });
     await subscribeAs(client, plan.id).expect(409);
@@ -43,7 +44,7 @@ describe('VIP: assinatura', () => {
     await webhook(event(charge.id)).expect(200);
     const active = await settle(async () => { const s = await mySub(client); return s.status === 'active' && s; });
     expect(active).toMatchObject({ status: 'active', paidUntil: periodEnd(today()) });
-    expect(active.payments[0]).toMatchObject({ status: 'approved', invoiceUrl: null });
+    expect(active.payments[0]).toMatchObject({ status: 'approved' });
     expect(active.usage).toMatchObject({ periodStart: today(), services: expect.arrayContaining([expect.objectContaining({ serviceId: 'cabelo', included: 1, used: 0 })]) });
   });
 

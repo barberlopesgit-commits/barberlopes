@@ -40,7 +40,7 @@ const memory = {
   async createCustomer(c) { const id = `cus_${randomBytes(6).toString('hex')}`; mem.customers.set(id, c); mem.calls.push(['createCustomer', c]); return id; },
   async createPayment(p) {
     const id = `pay_${randomBytes(6).toString('hex')}`;
-    const row = { id, status: 'PENDING', billingType: 'UNDEFINED', value: p.value, netValue: null, externalReference: p.externalReference, invoiceUrl: `https://sandbox.test/i/${id}`, dueDate: p.dueDate, deleted: false };
+    const row = { id, status: 'PENDING', billingType: 'PIX', value: p.value, netValue: null, externalReference: p.externalReference, invoiceUrl: `https://sandbox.test/i/${id}`, dueDate: p.dueDate, deleted: false };
     mem.payments.set(id, row); mem.calls.push(['createPayment', p]);
     return normalize(row);
   },
@@ -68,7 +68,7 @@ const memory = {
   addSubscriptionCharge(subId, dueDate) {
     const s = mem.subscriptions.get(subId);
     const pid = `pay_${randomBytes(6).toString('hex')}`;
-    mem.payments.set(pid, { id: pid, status: 'PENDING', billingType: 'UNDEFINED', value: s.value, netValue: null, externalReference: s.externalReference, invoiceUrl: `https://sandbox.test/i/${pid}`, dueDate, deleted: false, subscription: subId });
+    mem.payments.set(pid, { id: pid, status: 'PENDING', billingType: 'PIX', value: s.value, netValue: null, externalReference: s.externalReference, invoiceUrl: `https://sandbox.test/i/${pid}`, dueDate, deleted: false, subscription: subId });
     return pid;
   },
   async listSubscriptionPayments(subId) { return [...mem.payments.values()].filter((p) => p.subscription === subId).map(normalize); },
@@ -94,15 +94,9 @@ const real = {
     const c = await asaas('POST', '/customers', { name, cpfCnpj, email, mobilePhone, externalReference, notificationDisabled: true });
     return c.id;
   },
-  async createPayment({ customer, value, dueDate, description, externalReference, successUrl }) {
-    const body = { customer, billingType: 'UNDEFINED', value, dueDate, description, externalReference }; // UNDEFINED: o cliente escolhe Pix ou cartão na fatura
-    try {
-      return normalize(await asaas('POST', '/payments', { ...body, callback: { successUrl, autoRedirect: true } }));
-    } catch (e) {
-      // O redirecionamento de volta exige domínio cadastrado no Asaas (não funciona com localhost): cria sem ele.
-      if (e.status === 400 && /callback|successUrl|dom[ií]nio/i.test(e.message)) return normalize(await asaas('POST', '/payments', body));
-      throw e;
-    }
+  // Só Pix: o cliente paga pelo QR Code ou copia e cola no próprio site (sem cartão, sem página do Asaas).
+  async createPayment({ customer, value, dueDate, description, externalReference }) {
+    return normalize(await asaas('POST', '/payments', { customer, billingType: 'PIX', value, dueDate, description, externalReference }));
   },
   async getPayment(id) { return normalize(await asaas('GET', `/payments/${encodeURIComponent(id)}`)); },
   async cancelPayment(id) {
@@ -112,9 +106,9 @@ const real = {
   async pixQrCode(id) { return asaas('GET', `/payments/${encodeURIComponent(id)}/pixQrCode`); },
   // Estorno integral (sem 'value'). Falha com 400 se a cobrança não puder ser estornada ou faltar saldo na conta.
   async refundPayment(id, { description } = {}) { return normalize(await asaas('POST', `/payments/${encodeURIComponent(id)}/refund`, { description })); },
-  // Assinatura mensal: UNDEFINED = a cada mês o cliente paga a cobrança por Pix ou cartão (sem débito automático).
+  // Assinatura mensal só Pix: a cada mês o Asaas gera a cobrança e o cliente paga pelo QR Code no site (sem débito automático).
   async createSubscription({ customer, value, nextDueDate, description, externalReference }) {
-    const s = await asaas('POST', '/subscriptions', { customer, billingType: 'UNDEFINED', value, nextDueDate, cycle: 'MONTHLY', description, externalReference });
+    const s = await asaas('POST', '/subscriptions', { customer, billingType: 'PIX', value, nextDueDate, cycle: 'MONTHLY', description, externalReference });
     return { id: s.id, nextDueDate: s.nextDueDate };
   },
   async listSubscriptionPayments(subId) {

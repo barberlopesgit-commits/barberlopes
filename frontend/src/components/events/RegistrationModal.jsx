@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, Clock, CreditCard, MapPin, QrCode, Ticket, Users } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock, MapPin, QrCode, Ticket, Users } from 'lucide-react';
 import { errorMessage, registrationsApi } from '../../services/api';
 import { brl, formatDateBR } from '../../services/calendar';
 import { useAuth } from '../../context/AuthContext';
@@ -139,10 +139,9 @@ export default function RegistrationModal({ event: e, onClose }) {
           {info && paid && info.paymentsEnabled && (
             <>
               <div className="rounded-lg border border-zinc-800 p-4 text-sm">
-                <p className="mb-2 font-semibold">Formas de pagamento</p>
+                <p className="mb-2 font-semibold">Pagamento</p>
                 <p className="flex items-center gap-2 text-zinc-300"><QrCode className="h-4 w-4 text-gold" aria-hidden="true" />Pix: QR Code ou copia e cola, aqui no site.</p>
-                <p className="mt-1 flex items-center gap-2 text-zinc-300"><CreditCard className="h-4 w-4 text-gold" aria-hidden="true" />Cartão e outras formas: na página segura do Asaas.</p>
-                <p className="mt-2 text-xs text-zinc-500">Você escolhe na próxima tela. A vaga fica reservada por alguns minutos enquanto aguarda o pagamento.</p>
+                <p className="mt-2 text-xs text-zinc-500">A vaga fica reservada por alguns minutos enquanto aguarda o pagamento.</p>
               </div>
               {info.needsCpf && (
                 <div><label className="label" htmlFor="rg-cpf">CPF (exigido pelo meio de pagamento)</label>

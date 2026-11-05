@@ -35,7 +35,7 @@ export function serializeOrder(o, { admin = false } = {}) {
     id: o.id, number: o.number, status: o.status.toLowerCase(), total: o.totalCents / 100,
     createdAt: o.createdAt, expiresAt: o.expiresAt, paidAt: o.paidAt,
     items: o.items.map((i) => ({ productName: i.productName, size: i.size, color: i.color, qty: i.qty, unitPrice: i.unitPriceCents / 100, lineTotal: (i.unitPriceCents * i.qty) / 100 })),
-    payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType, invoiceUrl: o.status === 'PENDING_PAYMENT' ? pay.invoiceUrl : null } : null,
+    payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType } : null,
     ...(admin && {
       note: o.note, customer: o.user,
       payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType, providerStatus: pay.providerStatus, providerPaymentId: pay.providerPaymentId, amount: pay.amountCents / 100, net: pay.netAmountCents != null ? pay.netAmountCents / 100 : null, confirmedAt: pay.confirmedAt } : null,
@@ -109,7 +109,6 @@ export async function checkout(user, { items, idempotencyKey, cpf, phone }) {
     const p = await provider().createPayment({
       customer, value: order.totalCents / 100, dueDate: nowLocal().date,
       description: `Pedido #${order.number} - ${config.SHOP_NAME}`, externalReference: order.id,
-      successUrl: `${config.FRONTEND_URL}/pedidos/${order.id}`,
     });
     await prisma.payment.create({ data: { providerPaymentId: p.id, orderId: order.id, providerStatus: p.status, billingType: p.billingType, amountCents: p.amountCents, invoiceUrl: p.invoiceUrl, dueDate: p.dueDate } });
   } catch (e) {

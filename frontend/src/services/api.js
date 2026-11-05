@@ -345,7 +345,7 @@ export const adminProductsApi = {
 
 /* ---------- Compra e pedidos ---------- */
 const noMockPay = () => { throw new Error('Pagamentos não estão disponíveis no modo simulado.'); };
-// Inscrições em eventos: mesma cobrança do Asaas da loja (Pix no site ou cartão na página segura do Asaas).
+// Inscrições em eventos: mesma cobrança Pix do Asaas da loja (QR Code e copia e cola no site).
 export const registrationsApi = {
   async info(eventId) { if (USE_MOCK) noMockPay(); return (await http.get(`/events/${eventId}/registration-info`)).data; },
   async register(eventId, { participantName, artistName, phone, notes, idempotencyKey, cpf }) {

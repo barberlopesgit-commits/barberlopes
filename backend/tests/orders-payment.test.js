@@ -44,7 +44,7 @@ describe('pagamento: confirmação só pelo provedor', () => {
     expect(body.status).toBe('pending_payment');
     ctx.pay.status = 'CONFIRMED'; ctx.pay.billingType = 'CREDIT_CARD';
     ({ body } = await request(app).post(`/api/store/orders/${ctx.order.id}/refresh`).set(ctx.c.auth).expect(200));
-    expect(body).toMatchObject({ status: 'paid', payment: { status: 'approved', method: 'CREDIT_CARD', invoiceUrl: null } });
+    expect(body).toMatchObject({ status: 'paid', payment: { status: 'approved', method: 'CREDIT_CARD' } }); // pagamento antigo com cartão continua aparecendo certo
   });
 
   it('Pix: QR e copia e cola só do dono; cobrança já paga devolve o pedido atualizado em vez de erro', async () => {

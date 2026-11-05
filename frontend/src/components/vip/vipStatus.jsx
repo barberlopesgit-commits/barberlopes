@@ -14,7 +14,7 @@ export function SubBadge({ status }) {
 }
 
 // Como a renovação funciona (texto único, usado no site, na adesão e na assinatura do cliente).
-export const RENEWAL_NOTE = 'A cobrança de cada mês é gerada automaticamente e fica disponível para você pagar por Pix ou cartão. Não há débito automático: os benefícios valem enquanto o mês estiver pago.';
+export const RENEWAL_NOTE = 'A cobrança de cada mês é gerada automaticamente e fica disponível para você pagar por Pix aqui no site. Não há débito automático: os benefícios valem enquanto o mês estiver pago.';
 
 export function IncludedServices({ services }) {
   if (!services?.length) return null;

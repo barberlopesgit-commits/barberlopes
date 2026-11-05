@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Crown, ExternalLink, Info, RefreshCw } from 'lucide-react';
+import { Crown, Info, RefreshCw } from 'lucide-react';
 import { errorMessage, vipApi } from '../services/api';
 import { brl } from '../services/calendar';
 import { useToast } from '../context/ToastContext';
@@ -9,7 +9,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 import { brDate, PAY_STATUS, RENEWAL_NOTE, SubBadge } from '../components/vip/vipStatus';
 
-// Assinatura do cliente: situação, mensalidade em aberto (Pix/cartão), uso do mês e históricos.
+// Assinatura do cliente: situação, mensalidade em aberto (Pix), uso do mês e históricos.
 export function SubscriptionPanel() {
   const toast = useToast();
   const [data, setData] = useState(null);
@@ -70,13 +70,6 @@ export function SubscriptionPanel() {
             <h3 id="vip-pix" className="mb-3 font-semibold">Pagar com Pix</h3>
             <PixBox key={openCharge.id} fetchPix={fetchPix} onStale={onStale} />
           </section>
-          {openCharge.invoiceUrl && (
-            <section aria-labelledby="vip-card" className="rounded-lg border border-zinc-800 p-4">
-              <h3 id="vip-card" className="mb-1 font-semibold">Pagar com cartão de crédito</h3>
-              <p className="mb-3 text-sm text-zinc-400">Abre a página segura do Asaas. Os dados do cartão não passam pelo nosso site.</p>
-              <a className="btn-outline w-full" href={openCharge.invoiceUrl} target="_blank" rel="noreferrer"><ExternalLink className="h-5 w-5" />Pagar com cartão</a>
-            </section>
-          )}
           <button className="btn-outline w-full" onClick={check} disabled={checking}>{checking ? <><Spinner />Verificando...</> : <><RefreshCw className="h-4 w-4" />Já paguei, verificar</>}</button>
         </div>
       )}

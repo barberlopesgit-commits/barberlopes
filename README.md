@@ -93,7 +93,7 @@ No site: /loja, carrinho, /checkout, /pedidos. Retirada na barbearia (sem frete)
 
 **Como o pagamento funciona**
 - Valor mínimo de **R$ 5,00** por compra online (regra do Asaas, conferida no sandbox); abaixo disso o checkout avisa antes de reservar o estoque.
-- Ao finalizar, o estoque é reservado e é criada uma cobrança no Asaas (`billingType: UNDEFINED`): o cliente escolhe Pix ou cartão na página segura do Asaas. Dados de cartão nunca passam pelo nosso servidor. O CPF (exigido pelo Asaas) vai só para o Asaas.
+- Ao finalizar, o estoque é reservado e é criada uma cobrança **Pix** no Asaas (`billingType: PIX`): o cliente paga pelo QR Code ou copia e cola no próprio site. Não há cartão nem página de pagamento do Asaas.
 - O pedido só vira **pago** quando o nosso servidor lê a cobrança na API do Asaas e ela está `CONFIRMED`/`RECEIVED` com o valor e a referência certos. Isso acontece por 3 caminhos: webhook, botão "Já paguei, verificar" e uma rotina a cada minuto (que cobre webhook perdido).
 - Sem pagamento em `STORE_RESERVATION_MINUTES` (padrão 30): a cobrança é cancelada no Asaas e o estoque volta. Pago depois disso: reserva de novo se houver estoque; senão, o pedido fica **Em revisão** para estorno no painel do Asaas.
 - Estorno feito no Asaas marca o pedido como estornado (o estoque não volta sozinho: a peça pode estar com o cliente).
@@ -112,13 +112,13 @@ No site: `/vip` (planos e adesão) e `/minha-assinatura` (também na aba "Plano 
 
 **Como funciona (confirmado no sandbox)**
 - A adesão cria uma assinatura **mensal** no Asaas (`billingType: UNDEFINED`). A 1ª mensalidade vence no dia; o Asaas gera sozinho a cobrança de cada mês seguinte.
-- **Renovação: o Asaas gera a cobrança, o cliente paga** (Pix pelo QR Code no site ou cartão na página do Asaas). **Não há débito automático** neste fluxo, e o site diz isso ao cliente.
+- **Renovação: o Asaas gera a cobrança Pix do mês, o cliente paga** pelo QR Code no site. **Não há débito automático** neste fluxo, e o site diz isso ao assinante.
 - Cada mensalidade paga cobre um mês a partir do vencimento (ex.: 21/10 a 20/11). Situação: **ativa** (mês pago), **aguardando** (mensalidade em aberto), **em atraso** (vencida sem pagamento: benefícios suspensos), **cancelada** (benefícios até o fim do período pago).
 - Confirmação igual à da loja: só com dados lidos da API do Asaas (webhook, "já paguei" e rotina a cada 10 min, que também descobre as mensalidades novas).
 - Ao concluir um atendimento, os serviços incluídos no plano são registrados como uso (até a quantidade do mês); o barbeiro vê quanto o plano cobriu e quanto cobrar.
 - Mudar o preço do plano vale para novas adesões; quem já assina mantém o valor. Plano com assinantes é arquivado, não excluído. Uma assinatura em aberto por cliente (trava no banco).
 
-**Débito automático no cartão (não implementado):** exige o Checkout recorrente do Asaas (cartão digitado na página dele) e o endereço completo do cliente. Enviar o cartão pela nossa API está fora de questão (dados de cartão não passam pelo servidor).
+**Só Pix:** loja, eventos e VIP aceitam apenas Pix (QR Code e copia e cola no site). Pagamentos antigos com cartão continuam aparecendo no histórico e no financeiro.
 
 ## 5.6 Financeiro e comissões
 *Administração > Financeiro*: **Resumo** (período, atividade, barbeiro), **Lançamentos** (receitas e despesas) e **Comissões** (regras, pagamentos aos barbeiros). O barbeiro vê as próprias comissões em *Painel > Minhas comissões*.
@@ -186,7 +186,7 @@ Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbear
 - Loja: só retirada na barbearia (sem cálculo de frete/entrega).
 - Token fica no localStorage do front (em produção, o ideal é cookie httpOnly + HTTPS).
 - WhatsApp pela API oficial da Meta (`cloud`) ainda sem modelos de mensagem aprovados: use Z-API (ver PRODUCAO.md).
-- Débito automático no cartão para o VIP não foi ativado (o cliente paga cada mensalidade por Pix ou cartão na fatura do Asaas).
+- O VIP não tem débito automático: o cliente paga cada mensalidade por Pix no site.
 
 ## Colocar no ar
 Passo a passo completo, com custos, DNS, HTTPS e o que pedir ao dono em cada serviço: **[PRODUCAO.md](PRODUCAO.md)**. Arquitetura: site na **Netlify** (`netlify.toml`) em `www.seudominio.com.br` e API + PostgreSQL no **Render** (`render.yaml`) em `api.seudominio.com.br`, com HTTPS automático nas duas. `docker-compose.prod.yml` fica como alternativa para servidor próprio.
