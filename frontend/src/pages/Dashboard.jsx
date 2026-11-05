@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Camera, CalendarDays, History, User, Trash2, Smartphone, ShoppingBag, Crown, Mic2 } from 'lucide-react';
 import { OrdersList } from './MyOrders';
 import { SubscriptionPanel } from './MySubscription';
@@ -82,6 +82,66 @@ function Profile() {
       )}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <button className="btn-gold" disabled={!!saving}>{saving ? <><Spinner />{saving}</> : 'Salvar alterações'}</button>
+    </form>
+  );
+}
+
+// Convite de retorno e descontos por WhatsApp: o cliente decide. Avisos do que ele contratou continuam.
+function ReturnMessages() {
+  const { user, updateUser } = useAuth();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const change = async (e) => {
+    const on = e.target.checked;
+    setSaving(true);
+    try { await updateUser({ returnMessages: on }); toast.success(on ? 'Você voltará a receber os convites.' : 'Você não receberá mais os convites.'); }
+    catch (err) { toast.error(errorMessage(err)); } finally { setSaving(false); }
+  };
+  return (
+    <section className="panel" aria-labelledby="msg-title">
+      <h2 id="msg-title" className="font-semibold">Mensagens no WhatsApp</h2>
+      <label className="mt-3 flex items-start gap-3 text-sm">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#d4af37]" checked={user.returnMessages !== false} disabled={saving} onChange={change} />
+        <span>Quero receber o convite para voltar e os descontos de retorno, cerca de 15 dias depois de cada atendimento.</span>
+      </label>
+      <p className="mt-2 text-xs text-zinc-500">Os avisos de agendamentos, pedidos e inscrições continuam sendo enviados.</p>
+    </section>
+  );
+}
+
+// Exclusão da conta: confirma de propósito, porque não dá para desfazer.
+function DeleteAccount() {
+  const { user, logout } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      await userApi.deleteAccount({ confirm, ...(user.hasPassword ? { password } : {}) });
+      toast.success('Sua conta foi excluída.');
+      navigate('/', { replace: true });
+      logout();
+    } catch (err) { setError(errorMessage(err, 'Não foi possível excluir a conta.')); setBusy(false); }
+  };
+  if (!open) return <button type="button" className="text-sm text-red-300 underline hover:text-red-200" onClick={() => setOpen(true)}>Excluir minha conta</button>;
+  return (
+    <form onSubmit={submit} className="panel space-y-4 border-red-400/40">
+      <h2 className="font-semibold text-red-300">Excluir minha conta</h2>
+      <p className="text-sm text-zinc-300">Seu acesso, nome, e-mail, celular e foto serão apagados, e isso <strong>não pode ser desfeito</strong>. Os registros de atendimentos e compras continuam na barbearia sem identificar você, porque são exigidos para a contabilidade.</p>
+      <p className="text-sm text-zinc-400">Se tiver horário marcado, pedido em andamento ou plano VIP, resolva isso antes.</p>
+      {user.hasPassword && <div><label className="label" htmlFor="del-pw">Sua senha</label><PasswordInput id="del-pw" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></div>}
+      <div><label className="label" htmlFor="del-confirm">Digite EXCLUIR para confirmar</label><input id="del-confirm" className="input" required autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></div>
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-outline !border-red-400/60 !py-2 !text-red-300" disabled={busy || confirm !== 'EXCLUIR'}>{busy ? <><Spinner />Excluindo...</> : 'Excluir definitivamente'}</button>
+        <button type="button" className="btn-outline !py-2" disabled={busy} onClick={() => { setOpen(false); setError(''); setConfirm(''); setPassword(''); }}>Manter minha conta</button>
+      </div>
     </form>
   );
 }
@@ -179,7 +239,7 @@ export default function Dashboard() {
         ))}
       </div>
       <div className="mt-6">
-        {tab === 'vip' ? <SubscriptionPanel /> : tab === 'orders' ? <OrdersList /> : tab === 'registrations' ? <RegistrationsList /> : tab === 'profile' ? <Profile /> : (
+        {tab === 'vip' ? <SubscriptionPanel /> : tab === 'orders' ? <OrdersList /> : tab === 'registrations' ? <RegistrationsList /> : tab === 'profile' ? <div className="max-w-xl space-y-4"><Profile />{user.role === 'client' && <><ReturnMessages /><DeleteAccount /></>}</div> : (
           <>
             {status === 'loading' && <LoadingBlock />}
             {status === 'error' && <ErrorBlock message="Não foi possível carregar seus agendamentos." onRetry={() => { setStatus('loading'); load(); }} />}

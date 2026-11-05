@@ -25,8 +25,6 @@ const schema = z.object({
   BOOKING_BUFFER_MINUTES: z.coerce.number().int().min(0).max(60).default(0),
   TZ_SHOP: z.string().default('America/Sao_Paulo'),
   GOOGLE_CLIENT_ID: opt, GOOGLE_CLIENT_SECRET: opt,
-  FACEBOOK_CLIENT_ID: opt, FACEBOOK_CLIENT_SECRET: opt,
-  GITHUB_CLIENT_ID: opt, GITHUB_CLIENT_SECRET: opt,
   WHATSAPP_PROVIDER: z.enum(['console', 'zapi', 'cloud']).default('console'),
   ZAPI_INSTANCE_ID: opt, ZAPI_TOKEN: opt, ZAPI_CLIENT_TOKEN: opt,
   WA_CLOUD_TOKEN: opt, WA_CLOUD_PHONE_ID: opt,

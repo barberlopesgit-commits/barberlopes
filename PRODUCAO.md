@@ -18,7 +18,7 @@ Este guia leva o sistema do seu computador (testes) para a internet:
 | Ponto | Situação |
 |---|---|
 | Site e API em domínios diferentes | **Pronto.** O site chama a API pelo endereço em `VITE_API_URL`; o login usa token no cabeçalho `Authorization` (não depende de cookie entre domínios). O CORS libera só o endereço em `FRONTEND_URL`. É o mesmo modelo do desenvolvimento (porta 5173 → 3333). |
-| Login social (Google/Facebook/GitHub) | **Pronto.** O cookie de segurança do login fica no próprio domínio da API (`SameSite=Lax`), que funciona com o site em outro domínio. |
+| Login com Google | **Pronto.** O cookie de segurança do login fica no próprio domínio da API (`SameSite=Lax`), que funciona com o site em outro domínio. |
 | Banco | **Compatível.** PostgreSQL 16 com a extensão `btree_gist` (impede agendamentos sobrepostos), que o Render suporta. As migrations rodam sozinhas a cada deploy. |
 | Rotinas automáticas (lembretes, conferência de pagamentos, expiração, VIP, financeiro) | Rodam **dentro da API**. Exigem a API **sempre ligada** (plano pago Starter) e **uma única instância**. |
 | **Imagens** | **Ajustado.** Todas (galeria, cardápio, loja, eventos e perfil) são otimizadas em webp e gravadas num disco persistente do Render. Trocar o endereço da API não quebra nenhuma foto. |
@@ -441,8 +441,6 @@ Com a API em `api.`, os endereços de retorno são:
 |---|---|
 | Google (login) | `https://api.seudominio.com.br/api/auth/google/callback` |
 | Google Agenda (barbeiros) | `https://api.seudominio.com.br/api/barber/google/callback` |
-| Facebook | `https://api.seudominio.com.br/api/auth/facebook/callback` |
-| GitHub | `https://api.seudominio.com.br/api/auth/github/callback` |
 
 **Google** (https://console.cloud.google.com, conta Google da barbearia):
 1. Crie um projeto e ative a **Google Calendar API**.
@@ -450,7 +448,6 @@ Com a API em `api.`, os endereços de retorno são:
 3. **Publique o app** (*Em produção*). Em modo *Teste*, o acesso ao Google Agenda expira a cada 7 dias. Enquanto o app não for verificado, o barbeiro vê o aviso “app não verificado” ao conectar a agenda e segue em *Avançado → Continuar*. **A verificação não é automática:** precisa ser pedida em *Verification Center*, com domínio confirmado no Search Console, página inicial pública, **política de privacidade no mesmo domínio** e vídeo de demonstração; a análise pode levar até 10 dias.
 4. **Credenciais → ID do cliente OAuth → Aplicativo da Web** com as duas URLs do Google. No Render: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
 
-Facebook e GitHub não estão no `render.yaml`; se for usar, crie as variáveis `FACEBOOK_*`/`GITHUB_*` em *Environment*. Vazio = botão some.
 
 ---
 

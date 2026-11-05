@@ -10,13 +10,13 @@ export const FOLLOW_UP_DAYS = 15;
 
 // Mensagem de retorno: 15 dias depois de cada atendimento concluído, uma vez só, das 9h às 20h.
 // Só atendimentos de 15 ou 16 dias atrás (quem cortou antes desta função existir não recebe tudo de uma vez).
-// Não envia se o cliente já tem horário marcado ou se voltou depois desse atendimento.
+// Não envia se o cliente recusou no perfil, se já tem horário marcado ou se voltou depois desse atendimento.
 export async function sendFollowUps(now = nowLocal()) {
   if (now.min < 9 * 60 || now.min >= 20 * 60) return;
   const target = addDays(now.date, -FOLLOW_UP_DAYS);
   const percent = await getNumberSetting(RETURN_DISCOUNT); // lido a cada rodada: vale o que o dono definiu na hora do envio
   const due = await prisma.appointment.findMany({
-    where: { status: 'COMPLETED', followUpSentAt: null, date: { gte: addDays(target, -1), lte: target } },
+    where: { status: 'COMPLETED', followUpSentAt: null, date: { gte: addDays(target, -1), lte: target }, user: { returnMessages: true } },
     include: { user: true }, orderBy: [{ date: 'desc' }, { startMin: 'desc' }],
   });
   for (const a of due) {

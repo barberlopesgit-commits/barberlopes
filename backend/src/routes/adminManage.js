@@ -136,7 +136,7 @@ adminManageRouter.delete('/barbers/:id/account', async (req, res) => {
 adminManageRouter.get('/clients', validate(z.object({ q: z.string().trim().max(60).optional(), page: z.coerce.number().int().min(1).max(1000).default(1) }), 'query'), async (req, res) => {
   const { q, page } = req.valid.query;
   const digits = q?.replace(/\D/g, '');
-  const where = { role: 'CLIENT', ...(q && { OR: [{ name: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }, ...(digits?.length >= 4 ? [{ phone: { contains: digits } }] : [])] }) };
+  const where = { role: 'CLIENT', deletedAt: null, ...(q && { OR: [{ name: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }, ...(digits?.length >= 4 ? [{ phone: { contains: digits } }] : [])] }) };
   const [total, users] = await Promise.all([prisma.user.count({ where }), prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * 50, take: 50 })]);
   const ids = users.map((u) => u.id);
   const today = nowLocal().date;
@@ -159,7 +159,7 @@ adminManageRouter.get('/clients', validate(z.object({ q: z.string().trim().max(6
 });
 
 adminManageRouter.get('/clients/:id', async (req, res) => {
-  const u = await prisma.user.findFirst({ where: { id: req.params.id, role: 'CLIENT' } });
+  const u = await prisma.user.findFirst({ where: { id: req.params.id, role: 'CLIENT', deletedAt: null } });
   if (!u) throw new HttpError(404, 'Cliente não encontrado.');
   const [appointments, orders, subscription] = await Promise.all([
     prisma.appointment.findMany({ where: { userId: u.id }, include: appointmentInclude, orderBy: [{ date: 'desc' }, { startMin: 'desc' }], take: 30 }),

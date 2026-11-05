@@ -13,6 +13,7 @@ import { phoneSchema } from '../lib/phone.js';
 import { serializeUser } from '../lib/serialize.js';
 import { detectImage } from '../lib/images.js';
 import { deleteImage, publicUrl, uploadImage } from '../services/storage.js';
+import { deleteAccount } from '../services/account.js';
 
 export const usersRouter = Router();
 usersRouter.use(requireAuth);
@@ -25,6 +26,7 @@ const updateSchema = z.object({
   phone: phoneSchema.nullish(),
   password: z.string().min(8, 'A senha precisa ter 8+ caracteres').max(128).optional(),
   currentPassword: z.string().max(128).optional(),
+  returnMessages: z.boolean().optional(),
 });
 
 usersRouter.put('/me', validate(updateSchema), async (req, res) => {
@@ -38,6 +40,7 @@ usersRouter.put('/me', validate(updateSchema), async (req, res) => {
   if (d.name) data.name = d.name;
   if (emailChanged) { data.email = d.email; data.emailVerified = false; }
   if (d.phone !== undefined) data.phone = d.phone;
+  if (d.returnMessages !== undefined) data.returnMessages = d.returnMessages;
   if (d.password) { data.passwordHash = await hashPassword(d.password); data.tokenVersion = { increment: 1 }; }
   let updated;
   try { updated = await prisma.user.update({ where: { id: u.id }, data, include: { barber: true } }); }
@@ -58,6 +61,21 @@ usersRouter.post('/me/avatar', uploadLimiter, upload.single('avatar'), async (re
   await prisma.user.update({ where: { id: req.user.id }, data: { avatarUrl: up.url } });
   if (old) deleteImage(old).catch((e) => console.error('[avatar] foto antiga não apagada:', e.message));
   res.json({ avatar: publicUrl(up.url) });
+});
+
+const deleteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, message: { message: 'Muitas tentativas. Tente mais tarde.' } });
+const deleteSchema = z.object({ confirm: z.literal('EXCLUIR', { errorMap: () => ({ message: 'Digite EXCLUIR para confirmar.' }) }), password: z.string().max(128).optional() });
+
+// O próprio cliente exclui a conta. Barbeiro e administrador têm vínculos com a equipe: o dono precisa desfazer antes.
+usersRouter.post('/me/delete', deleteLimiter, validate(deleteSchema), async (req, res) => {
+  const u = req.user;
+  if (u.role !== 'CLIENT') throw new HttpError(403, 'Conta de barbeiro ou administrador não pode ser excluída por aqui. Fale com o dono da barbearia.');
+  if (u.passwordHash && (!req.valid.body.password || !(await verifyPassword(req.valid.body.password, u.passwordHash)))) throw new HttpError(400, 'Senha incorreta.');
+  const { blocked, avatarUrl } = await deleteAccount(u.id);
+  if (blocked) throw new HttpError(409, `Antes de excluir a conta: ${blocked.join('; ')}.`);
+  const old = storedAvatarId(avatarUrl);
+  if (old) deleteImage(old).catch((e) => console.error('[conta] foto não apagada:', e.message));
+  res.json({ ok: true });
 });
 
 // Identificador da foto antiga, só se for uma foto de perfil nossa (a do login com Google não é apagada).

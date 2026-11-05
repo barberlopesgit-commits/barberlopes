@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useLocation, Navigate, Link } from 'react-router-dom';
-import { Facebook, Github } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../services/api';
 import { homePath } from '../routes/PrivateRoute';
@@ -33,24 +32,14 @@ export default function Login() {
   };
   const submit = (e) => { e.preventDefault(); run(() => (mode === 'login' ? login(form) : register(form))); };
  
-  const social = [
-    { id: 'google', label: 'Google', icon: <GoogleIcon /> },
-    { id: 'facebook', label: 'Facebook', icon: <Facebook className="h-5 w-5 text-blue-500" /> },
-    { id: 'github', label: 'GitHub', icon: <Github className="h-5 w-5" /> },
-  ];
-
   return (
     <div className="wood flex min-h-[80vh] items-center justify-center px-4 py-12">
       <div className="panel w-full max-w-md bg-zinc-950/80 p-8">
         <h1 className="text-3xl font-bold">{mode === 'login' ? 'Entrar na sua conta' : 'Criar conta'}</h1>
-        <div className="mt-6 grid grid-cols-3 gap-2">
-          {social.map((s) => (
-            <button key={s.id} type="button" onClick={() => run(() => socialLogin(s.id))} disabled={loading} aria-label={`Continuar com ${s.label}`}
-              className="flex items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 py-3 text-sm transition-all duration-300 hover:border-gold disabled:opacity-50">
-              {s.icon}<span className="hidden sm:inline">{s.label}</span>
-            </button>
-          ))}
-        </div>
+        <button type="button" onClick={() => run(() => socialLogin('google'))} disabled={loading}
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-900 py-3 text-sm transition-all duration-300 hover:border-gold disabled:opacity-50">
+          <GoogleIcon />Continuar com Google
+        </button>
         <p className="my-5 text-center text-sm text-zinc-500">ou use seu e-mail</p>
 
         <form onSubmit={submit} className="space-y-4">

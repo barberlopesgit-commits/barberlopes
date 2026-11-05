@@ -15,24 +15,6 @@ const providers = {
       return { id: p.sub, email: p.email, verified: p.email_verified === true, name: p.name, avatar: p.picture };
     },
   },
-  github: {
-    id: config.GITHUB_CLIENT_ID, secret: config.GITHUB_CLIENT_SECRET, scope: 'read:user user:email',
-    authUrl: 'https://github.com/login/oauth/authorize', tokenUrl: 'https://github.com/login/oauth/access_token',
-    async profile(token) {
-      const p = await getJson('https://api.github.com/user', token);
-      const emails = await getJson('https://api.github.com/user/emails', token);
-      const main = emails.find((e) => e.primary && e.verified);
-      return { id: String(p.id), email: main?.email, verified: !!main, name: p.name || p.login, avatar: p.avatar_url };
-    },
-  },
-  facebook: {
-    id: config.FACEBOOK_CLIENT_ID, secret: config.FACEBOOK_CLIENT_SECRET, scope: 'email,public_profile',
-    authUrl: 'https://www.facebook.com/v19.0/dialog/oauth', tokenUrl: 'https://graph.facebook.com/v19.0/oauth/access_token',
-    async profile(token) {
-      const p = await getJson('https://graph.facebook.com/me?fields=id,name,email', token);
-      return { id: p.id, email: p.email, verified: false, name: p.name }; // Facebook não garante e-mail verificado
-    },
-  },
 };
 
 async function getJson(url, token) {

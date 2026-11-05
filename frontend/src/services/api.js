@@ -136,6 +136,7 @@ export const userApi = {
     if (USE_MOCK) { const u = { ...read(USER_KEY, {}), ...data }; delete u.password; delete u.currentPassword; return delay(u); }
     return (await http.put('/users/me', data)).data;
   },
+  async deleteAccount(data) { return (await http.post('/users/me/delete', data)).data; },
   async uploadAvatar(file, dataUrl) {
     if (USE_MOCK) { write(USER_KEY, { ...read(USER_KEY, {}), avatar: dataUrl }); return delay({ avatar: dataUrl }); }
     const form = new FormData(); form.append('avatar', file);

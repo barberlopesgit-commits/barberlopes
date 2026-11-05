@@ -29,7 +29,6 @@ export function applyTestEnv() {
     MEDIA_PROVIDER: 'memory', MEDIA_DIR: path.join(tmpdir(), `barbearia-teste-${process.pid}`), PAYMENT_PROVIDER: 'memory', ASAAS_API_KEY: '', ASAAS_ENV: 'sandbox',
     ASAAS_WEBHOOK_TOKEN: 'webhook-token-de-teste-'.padEnd(48, 'w'), STORE_RESERVATION_MINUTES: '30', CLOUDINARY_CLOUD_NAME: '', CLOUDINARY_API_KEY: '', CLOUDINARY_API_SECRET: '',
     // Vazios de propósito: impedem que as chaves reais do backend/.env sejam usadas nos testes.
-    GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '',
-    FACEBOOK_CLIENT_ID: '', FACEBOOK_CLIENT_SECRET: '',
+    GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '',
   });
 }

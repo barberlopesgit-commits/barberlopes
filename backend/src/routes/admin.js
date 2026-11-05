@@ -46,7 +46,7 @@ adminRouter.get('/overview', async (req, res) => {
     pendingCommissions._count && { level: 'info', area: 'finance', text: `${pendingCommissions._count} comissão(ões) pendente(s): ${(pendingCommissions._sum.commissionCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` },
   ].filter(Boolean);
   const [clients, barbers, today, upcoming, byStatus, revenue] = await Promise.all([
-    prisma.user.count({ where: { role: 'CLIENT' } }),
+    prisma.user.count({ where: { role: 'CLIENT', deletedAt: null } }),
     prisma.barber.count({ where: { active: true } }),
     prisma.appointment.count({ where: { date: now.date, status: { not: 'CANCELLED' } } }),
     prisma.appointment.count({ where: { status: 'CONFIRMED', date: { gte: now.date, lte: addDays(now.date, 7) } } }),

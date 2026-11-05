@@ -46,8 +46,8 @@ export default function Privacidade() {
       <Section title="2. Quais dados usamos">
         <List items={[
           'Cadastro: nome, e-mail, celular e senha. A senha é guardada em forma protegida (hash), nunca em texto aberto.',
-          'Foto de perfil, se você enviar uma ou se ela vier do serviço usado para entrar no site.',
-          'Entrada com Google ou outro serviço oferecido na tela de login: identificador da conta, nome, e-mail e foto de perfil.',
+          'Foto de perfil, se você enviar uma ou se ela vier da sua conta Google.',
+          'Entrada com Google: identificador da conta, nome, e-mail e foto de perfil.',
           'Agendamentos: serviços, barbeiro, data, horário, valor, situação, forma de pagamento informada no caixa e histórico de atendimentos. No serviço infantil, guardamos apenas a quantidade de crianças, sem nome ou outros dados delas.',
           'Compras, plano VIP e eventos: itens, valores, situação do pagamento, uso do plano e, nas inscrições em eventos, nome do participante, nome artístico, telefone e observações.',
           'CPF: pedido apenas para cobranças online, por exigência do meio de pagamento. É enviado ao Asaas e não fica guardado no nosso banco de dados.',
@@ -62,7 +62,7 @@ export default function Privacidade() {
           'Enviar avisos sobre agendamentos e pedidos, além do código de recuperação de senha (execução de contrato).',
           'Manter registros financeiros e fiscais (cumprimento de obrigação legal).',
           'Proteger o site contra fraudes e abusos, e organizar a operação da barbearia, como agenda, caixa e comissões (legítimo interesse).',
-          'Enviar, cerca de 15 dias depois de um atendimento, uma mensagem por WhatsApp convidando a agendar novamente, que pode trazer um desconto (legítimo interesse). Se não quiser receber, fale conosco.',
+          'Enviar, cerca de 15 dias depois de um atendimento, uma mensagem por WhatsApp convidando a agendar novamente, que pode trazer um desconto (legítimo interesse). Você pode desligar essa mensagem em Perfil, quando quiser.',
         ]} />
         <p>Não vendemos os seus dados e não usamos ferramentas de publicidade ou de rastreamento de terceiros neste site.</p>
       </Section>
@@ -93,7 +93,7 @@ export default function Privacidade() {
       </Section>
 
       <Section title="6. Armazenamento no navegador">
-        <p>Guardamos no seu navegador apenas o necessário: a sessão de login, os dados básicos da sua conta e o carrinho da loja. Durante a entrada com Google ou outro serviço, usamos um cookie temporário de segurança. Sair da conta encerra a sessão neste aparelho.</p>
+        <p>Guardamos no seu navegador apenas o necessário: a sessão de login, os dados básicos da sua conta e o carrinho da loja. Durante a entrada com Google, usamos um cookie temporário de segurança. Sair da conta encerra a sessão neste aparelho.</p>
       </Section>
 
       <Section title="7. Por quanto tempo guardamos">
@@ -102,6 +102,7 @@ export default function Privacidade() {
 
       <Section title="8. Seus direitos">
         <p>Você pode pedir a confirmação de que tratamos os seus dados, o acesso a eles, a correção, a anonimização ou eliminação quando cabível, a portabilidade, informações sobre o compartilhamento e a oposição a um tratamento. Quando o tratamento depender de consentimento, você pode revogá-lo. Nome, e-mail, celular e senha podem ser alterados na sua própria conta. Os demais pedidos são feitos pelos canais da seção 1.</p>
+        <p><strong>Excluir a conta:</strong> em Perfil, use a opção “Excluir minha conta”. Antes é preciso encerrar o que estiver em andamento, como horários marcados, pedidos, inscrições e plano VIP. Apagamos seu acesso, nome, e-mail, celular, foto e os dados das inscrições em eventos, e encerramos as sessões. Os registros de atendimentos, compras e pagamentos continuam, sem o seu nome, para a contabilidade. O CPF e os dados da cobrança ficam com o Asaas, conforme as obrigações legais dele. Avisos já enviados aos barbeiros e eventos antigos que estejam na agenda deles não são alterados.</p>
         <p>Você também pode apresentar uma reclamação à Autoridade Nacional de Proteção de Dados (ANPD).</p>
       </Section>
 

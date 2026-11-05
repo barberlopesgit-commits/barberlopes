@@ -51,10 +51,8 @@ No Google Cloud Console (https://console.cloud.google.com):
 4. Copie o ID e a chave para `backend/.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) e rode `docker compose up -d` de novo.
 5. No painel do barbeiro, aba **Google Agenda** > Conectar.
 
-## 5. Login social (opcional)
-- **GitHub:** Settings > Developer settings > OAuth Apps. Callback: `http://localhost:3333/api/auth/github/callback`.
-- **Facebook:** developers.facebook.com > criar app > Login do Facebook. Callback: `http://localhost:3333/api/auth/facebook/callback`.
-Preencha as chaves em `backend/.env`. Provedor sem chave mostra um aviso na tela de login.
+## 5. Login com Google
+Usa as mesmas chaves da seção anterior. Sem chave, a tela de login mostra um aviso.
 
 ## 5.1 Recuperação de senha por e-mail (Resend)
 Fluxo: "Esqueci minha senha" no login → e-mail → código de 6 números (vale 15 min, 5 tentativas) → nova senha. Ao trocar, todas as sessões abertas são encerradas e a pessoa já entra com a sessão nova.
@@ -182,7 +180,7 @@ A migration `20261021010000_flexible_schedule_multi_services` (horários com min
 Backup antes de mudanças grandes: `docker compose exec -T db pg_dump -U barbearia -d barbearia --no-owner > backups/arquivo.sql` (a pasta `backups/` não vai para o git).
 
 ## Limitações do MVP (próximos passos)
-- Sem verificação de e-mail no cadastro (o e-mail é marcado como verificado quando a pessoa recupera a senha ou entra com Google/GitHub).
+- Sem verificação de e-mail no cadastro (o e-mail é marcado como verificado quando a pessoa recupera a senha ou entra com Google).
 - Loja: só retirada na barbearia (sem cálculo de frete/entrega).
 - Token fica no localStorage do front (em produção, o ideal é cookie httpOnly + HTTPS).
 - WhatsApp pela API oficial da Meta (`cloud`) ainda sem modelos de mensagem aprovados: use Z-API (ver PRODUCAO.md).
