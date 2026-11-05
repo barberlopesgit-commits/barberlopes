@@ -24,6 +24,7 @@ import MyOrders from "./pages/MyOrders";
 import Vip from "./pages/Vip";
 import MySubscription from "./pages/MySubscription";
 import Registration from "./pages/Registration";
+import Privacidade from "./pages/Privacidade";
 import { LoadingBlock } from "./components/ui/Spinner";
 
 const panel = (el) => <Suspense fallback={<div className="mx-auto max-w-5xl px-4 py-10"><LoadingBlock label="Carregando painel..." lines={3} /></div>}>{el}</Suspense>;
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/loja/:id" element={<Product />} />
           <Route path="/carrinho" element={<Cart />} />
           <Route path="/vip" element={<Vip />} />
+          <Route path="/privacidade" element={<Privacidade />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route element={<PrivateRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />

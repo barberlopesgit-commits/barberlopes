@@ -74,6 +74,7 @@ export default function Login() {
           {mode === 'login' ? 'Ainda não tem conta? Cadastre-se' : 'Já tem conta? Entrar'}
         </button>
         <p className="mt-4 text-center text-xs text-zinc-600">A senha precisa ter 8 ou mais caracteres.</p>
+        <p className="mt-2 text-center text-xs text-zinc-500">Veja como usamos os seus dados na <Link to="/privacidade" className="underline hover:text-gold">Política de privacidade</Link>.</p>
       </div>
     </div>
   );

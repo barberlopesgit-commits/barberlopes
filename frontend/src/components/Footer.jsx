@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useShop, hoursLabel } from '../context/ShopContext';
 
 export default function Footer() {
@@ -11,6 +12,7 @@ export default function Footer() {
           <p>{hoursLabel(shop)}</p>
         </>
       )}
+      <p className="mt-3"><Link to="/privacidade" className="underline transition-colors hover:text-gold">Política de privacidade</Link></p>
     </footer>
   );
 }

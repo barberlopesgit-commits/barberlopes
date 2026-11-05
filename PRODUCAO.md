@@ -180,6 +180,9 @@ O Render fica na frente da API. Com o valor errado, todos os clientes pareceriam
 | Variável | Valor |
 |---|---|
 | `VITE_API_URL` | `https://api.seudominio.com.br/api` (até o domínio existir: `https://barbearia-api.onrender.com/api`) |
+| `VITE_COMPANY_NAME` | razão social do dono (aparece na política de privacidade) |
+| `VITE_COMPANY_CNPJ` | CNPJ do dono (aparece na política de privacidade) |
+| `VITE_CONTACT_EMAIL` | e-mail para pedidos sobre dados pessoais |
 
 `VITE_API_URL` não é segredo (vai dentro do site), mas precisa estar certo: **sem ele, o build falha de propósito** com a mensagem “Defina VITE_API_URL na Netlify...”.
 
@@ -443,7 +446,7 @@ Com a API em `api.`, os endereços de retorno são:
 
 **Google** (https://console.cloud.google.com, conta Google da barbearia):
 1. Crie um projeto e ative a **Google Calendar API**.
-2. **Tela de consentimento OAuth**: externo, nome da barbearia, e-mail do dono, domínio autorizado `seudominio.com.br`. Escopos: `openid`, `email`, `profile`, `calendar.events`.
+2. **Tela de consentimento OAuth**: externo, nome da barbearia, e-mail do dono, domínio autorizado `seudominio.com.br`, página inicial `https://seudominio.com.br`, política de privacidade `https://seudominio.com.br/privacidade`. Escopos: `openid`, `email`, `profile`, `calendar.events`.
 3. **Publique o app** (*Em produção*). Em modo *Teste*, o acesso ao Google Agenda expira a cada 7 dias. Enquanto o app não for verificado, o barbeiro vê o aviso “app não verificado” ao conectar a agenda e segue em *Avançado → Continuar*. **A verificação não é automática:** precisa ser pedida em *Verification Center*, com domínio confirmado no Search Console, página inicial pública, **política de privacidade no mesmo domínio** e vídeo de demonstração; a análise pode levar até 10 dias.
 4. **Credenciais → ID do cliente OAuth → Aplicativo da Web** com as duas URLs do Google. No Render: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
 
