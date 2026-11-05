@@ -5,7 +5,7 @@ import { requireAuth, requireAdmin, requireBarber } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { isDateStr, nowLocal } from '../lib/time.js';
-import { cashClosing, describeRule, forecast, generateMissingCommissions, payCommissions, summary, syncAll } from '../services/finance.js';
+import { cashClosing, closingCsv, describeRule, forecast, generateMissingCommissions, payCommissions, summary, syncAll } from '../services/finance.js';
 
 // /api/admin/finance (admin) e /api/barber/commissions (o próprio barbeiro, só leitura).
 export const adminFinanceRouter = Router();
@@ -34,8 +34,14 @@ adminFinanceRouter.get('/finance/summary', validate(z.object({ from: date.option
 });
 
 // Fechamento de caixa do dia, da semana (segunda a domingo) ou do mês da data escolhida (padrão: hoje).
-adminFinanceRouter.get('/finance/cash-closing', validate(z.object({ period: z.enum(['day', 'week', 'month']).default('day'), date: date.optional() }), 'query'), async (req, res) => {
+const closingQuery = z.object({ period: z.enum(['day', 'week', 'month']).default('day'), date: date.optional() });
+adminFinanceRouter.get('/finance/cash-closing', validate(closingQuery, 'query'), async (req, res) => {
   res.json(await cashClosing(req.valid.query.period, req.valid.query.date ?? nowLocal().date));
+});
+
+adminFinanceRouter.get('/finance/cash-closing/export', validate(closingQuery, 'query'), async (req, res) => {
+  const c = await cashClosing(req.valid.query.period, req.valid.query.date ?? nowLocal().date);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="fechamento-${c.from}-a-${c.to}.csv"` }).send(closingCsv(c));
 });
 
 adminFinanceRouter.post('/finance/sync', async (req, res) => res.json(await syncAll()));

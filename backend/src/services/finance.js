@@ -165,36 +165,91 @@ export function closingRange(period, date) {
   return { from: `${date.slice(0, 7)}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
 }
 
-// O que entrou no caixa no período (pela data do recebimento), separado em: balcão (atendimentos pagos
-// pessoalmente, por forma de pagamento), vendas online (loja, VIP e eventos, cada um na sua linha) e outros
-// lançamentos manuais. Também traz as despesas pagas e os atendimentos concluídos que ainda estão a receber.
+// O que aconteceu no período, para o fechamento:
+// - dinheiro (pela data do recebimento): balcão por forma de pagamento, vendas online (loja, VIP e eventos, cada um na
+//   sua linha), outros lançamentos, despesas pagas, taxas e estornos das vendas do período;
+// - atendimentos (pela data do atendimento): concluídos, ainda confirmados, faltas e cancelados, e as comissões;
+// - prévia do próximo dia: atendimentos já agendados (no fechamento do dia, o dia seguinte; na semana e no mês, amanhã).
+const ST = { confirmed: 'CONFIRMED', completed: 'COMPLETED', noShow: 'NO_SHOW', cancelled: 'CANCELLED' };
 export async function cashClosing(period, date) {
   const { from, to } = closingRange(period, date);
+  const tomorrow = addDays(nowLocal().date, 1);
+  const nextDate = period === 'day' ? addDays(date, 1) : tomorrow;
   const settled = { status: 'SETTLED', settledOn: { gte: from, lte: to } };
-  const [incomes, expenses, pending] = await Promise.all([
-    prisma.financialEntry.findMany({ where: { type: 'INCOME', ...settled }, orderBy: [{ settledOn: 'asc' }, { createdAt: 'asc' }] }),
-    prisma.financialEntry.findMany({ where: { type: 'EXPENSE', ...settled }, orderBy: [{ settledOn: 'asc' }, { createdAt: 'asc' }] }),
+  const byDate = [{ settledOn: 'asc' }, { createdAt: 'asc' }];
+  const apptInclude = { user: { select: { name: true } }, barber: { select: { name: true } }, services: { orderBy: { sortOrder: 'asc' } } };
+  const apptOrder = [{ date: 'asc' }, { startMin: 'asc' }];
+  const [incomes, expenses, pending, refunded, appts, next, comms] = await Promise.all([
+    prisma.financialEntry.findMany({ where: { type: 'INCOME', ...settled }, orderBy: byDate }),
+    prisma.financialEntry.findMany({ where: { type: 'EXPENSE', ...settled }, orderBy: byDate }),
     prisma.financialEntry.findMany({ where: { sourceType: 'appointment', status: 'PENDING', date: { gte: from, lte: to } }, orderBy: { date: 'asc' } }),
+    prisma.financialEntry.findMany({ where: { sourceType: 'payment', status: 'CANCELLED', notes: { startsWith: 'Estornado' }, settledOn: { gte: from, lte: to } }, orderBy: byDate }),
+    prisma.appointment.findMany({ where: { date: { gte: from, lte: to } }, include: apptInclude, orderBy: apptOrder }),
+    prisma.appointment.findMany({ where: { date: nextDate, status: 'CONFIRMED' }, include: apptInclude, orderBy: apptOrder }),
+    prisma.commission.findMany({ where: { date: { gte: from, lte: to }, status: { not: 'CANCELLED' } }, select: { status: true, commissionCents: true } }),
   ]);
   const cents = (v) => v / 100;
-  const total = (xs) => cents(xs.reduce((t, e) => t + e.amountCents, 0));
+  const sumOf = (xs, field = 'amountCents') => xs.reduce((t, e) => t + e[field], 0);
+  const total = (xs) => cents(sumOf(xs));
   const byMethod = (xs) => Object.entries(xs.reduce((acc, e) => { const k = e.method ?? 'NONE'; (acc[k] ??= []).push(e); return acc; }, {}))
-    .map(([method, list]) => ({ method, count: list.length, total: total(list) })).sort((a, b) => b.total - a.total);
+    .map(([method, list]) => ({ method, count: list.length, total: total(list) })).sort((x, y) => y.total - x.total);
   const line = (e) => ({ id: e.id, date: e.settledOn ?? e.date, description: e.description, amount: cents(e.amountCents), fee: cents(e.feeCents), method: e.method });
+  const apptLine = (x) => ({ id: x.id, date: x.date, time: x.time, client: x.user.name, barber: x.barber.name, services: serviceNames(x), price: cents(x.priceCents) });
+  const apptGroup = (list) => ({ count: list.length, total: cents(sumOf(list, 'priceCents')), entries: list.map(apptLine) });
   const counter = incomes.filter((e) => e.sourceType === 'appointment');
   const online = incomes.filter((e) => e.sourceType === 'payment');
   const manual = incomes.filter((e) => !e.sourceType);
-  const onlineOf = (activity) => { const list = online.filter((e) => e.activity === activity); return { count: list.length, total: total(list), fees: cents(list.reduce((t, e) => t + e.feeCents, 0)), byMethod: byMethod(list) }; };
+  const onlineOf = (activity) => { const list = online.filter((e) => e.activity === activity); return { count: list.length, total: total(list), fees: cents(sumOf(list, 'feeCents')), byMethod: byMethod(list), entries: list.map(line) }; };
+  const paidComms = comms.filter((c) => c.status === 'PAID');
+  const barbers = Object.entries(next.reduce((acc, x) => { (acc[x.barber.name] ??= []).push(x); return acc; }, {}))
+    .map(([name, list]) => ({ name, count: list.length })).sort((x, y) => y.count - x.count);
   return {
     period, from, to,
     counter: { total: total(counter), count: counter.length, byMethod: byMethod(counter), entries: counter.map(line) },
     online: { store: onlineOf('STORE'), vip: onlineOf('VIP'), events: onlineOf('EVENTS') },
-    other: { total: total(manual), entries: manual.map(line) },
-    expenses: { total: total(expenses), entries: expenses.map(line) },
+    other: { total: total(manual), count: manual.length, entries: manual.map(line) },
+    expenses: { total: total(expenses), count: expenses.length, entries: expenses.map(line) },
     received: total(incomes),
-    balance: cents(incomes.reduce((t, e) => t + e.amountCents, 0) - expenses.reduce((t, e) => t + e.amountCents, 0)),
+    fees: cents(sumOf(incomes, 'feeCents')),
+    balance: cents(sumOf(incomes) - sumOf(incomes, 'feeCents') - sumOf(expenses)), // o que sobra: entradas - taxas - despesas
     receivable: { total: total(pending), count: pending.length, entries: pending.map(line) },
+    refunds: { total: total(refunded), count: refunded.length, entries: refunded.map(line) },
+    appointments: Object.fromEntries(Object.entries(ST).map(([k, st]) => [k, apptGroup(appts.filter((x) => x.status === st))])),
+    commissions: { count: comms.length, total: cents(sumOf(comms, 'commissionCents')), paid: cents(sumOf(paidComms, 'commissionCents')), pending: cents(sumOf(comms, 'commissionCents') - sumOf(paidComms, 'commissionCents')) },
+    next: { date: nextDate, isTomorrow: nextDate === tomorrow, ...apptGroup(next), barbers },
   };
+}
+
+// Planilha do fechamento para o Excel em português: BOM de UTF-8, ponto e vírgula e vírgula decimal.
+const METHOD_NAMES = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', CASH: 'Dinheiro', TRANSFER: 'Transferência', BOLETO: 'Boleto', OTHER: 'Outra', NONE: 'Não informada' };
+export function closingCsv(c) {
+  const brDate = (iso) => iso.split('-').reverse().join('/');
+  const money = (v) => v.toFixed(2).replace('.', ',');
+  // Aspas para o separador; apóstrofo impede que o Excel execute como fórmula um nome digitado por um cliente.
+  const cell = (v) => { const t = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
+  const rows = [['Fechamento', `${brDate(c.from)} a ${brDate(c.to)}`], [], ['Resumo', 'Valor']];
+  const add = (...r) => rows.push(r);
+  const num = (v) => ({ num: money(v) });
+  add('Entradas', num(c.received)); add('Taxas', num(c.fees)); add('Despesas pagas', num(c.expenses.total)); add('Saldo', num(c.balance));
+  add('A receber', num(c.receivable.total)); add('Estornos', num(c.refunds.total)); add('Comissões geradas', num(c.commissions.total));
+  const entries = (title, list) => {
+    if (!list.length) return;
+    rows.push([], [title], ['Data', 'Descrição', 'Forma', 'Valor', 'Taxa']);
+    for (const e of list) add(brDate(e.date), e.description, METHOD_NAMES[e.method] ?? '', num(e.amount), num(e.fee));
+  };
+  entries('Balcão (atendimentos pagos)', c.counter.entries);
+  entries('Loja', c.online.store.entries); entries('Plano VIP', c.online.vip.entries); entries('Eventos', c.online.events.entries);
+  entries('Outras entradas', c.other.entries); entries('Despesas pagas', c.expenses.entries);
+  entries('A receber', c.receivable.entries); entries('Estornos', c.refunds.entries);
+  const appts = (title, g) => {
+    if (!g.count) return;
+    rows.push([], [`${title} (${g.count})`], ['Data', 'Hora', 'Cliente', 'Barbeiro', 'Serviços', 'Valor']);
+    for (const x of g.entries) add(brDate(x.date), x.time, x.client, x.barber, x.services, num(x.price));
+  };
+  appts('Atendimentos concluídos', c.appointments.completed); appts('Agendamentos confirmados', c.appointments.confirmed);
+  appts('Faltas', c.appointments.noShow); appts('Cancelados', c.appointments.cancelled);
+  appts(`Agendados para ${brDate(c.next.date)}`, c.next);
+  return `\uFEFF${rows.map((r) => r.map((v) => (v?.num !== undefined ? v.num : cell(v))).join(';')).join('\r\n')}\r\n`;
 }
 
 /* ---------- Relatório ---------- */

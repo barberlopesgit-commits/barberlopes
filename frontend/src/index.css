@@ -17,3 +17,14 @@
   .input { @apply w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-zinc-100 placeholder-zinc-500 transition-colors duration-300 focus:border-gold focus:outline-none; }
   .label { @apply mb-1 block text-sm text-zinc-400; }
 }
+
+/* Impressão do fechamento de caixa: só ele, em fundo branco (o tema escuro gasta tinta e fica ilegível). */
+@media print {
+  @page { margin: 12mm; }
+  html, body { background: #fff !important; }
+  body:has(.closing-print) * { visibility: hidden; }
+  body:has(.closing-print) .closing-print, body:has(.closing-print) .closing-print * { visibility: visible; color: #111 !important; background: transparent !important; border-color: #ccc !important; }
+  body:has(.closing-print) .closing-print { position: absolute; left: 0; top: 0; width: 100%; }
+  body:has(.closing-print) nav, body:has(.closing-print) footer, body:has(.closing-print) aside { display: none !important; }
+  .closing-print details, .closing-print section { break-inside: avoid; }
+}

@@ -412,6 +412,7 @@ export const adminFinanceApi = {
   async sync() { return (await http.post('/admin/finance/sync')).data; },
   // Fechamento de caixa: period = day | week | month; date = qualquer dia do período.
   async cashClosing(params) { return (await http.get('/admin/finance/cash-closing', { params })).data; },
+  async cashClosingCsv(params) { return (await http.get('/admin/finance/cash-closing/export', { params, responseType: 'blob' })).data; },
   async entries(params) { return (await http.get('/admin/finance/entries', { params })).data; },
   async createEntry(data) { return (await http.post('/admin/finance/entries', data)).data; },
   async updateEntry(id, data) { return (await http.patch(`/admin/finance/entries/${id}`, data)).data; },

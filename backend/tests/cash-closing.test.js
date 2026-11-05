@@ -46,7 +46,7 @@ describe('fechamento de caixa', () => {
     expect(body.online.events).toMatchObject({ count: 0, total: 0 });
     expect(body.other).toMatchObject({ total: 25 });
     expect(body.expenses).toMatchObject({ total: 15 });
-    expect(body).toMatchObject({ received: 145, balance: 130 }); // 90 + 30 + 25 - 15
+    expect(body).toMatchObject({ received: 145, fees: 1.99, balance: 128.01 }); // 90 + 30 + 25 - 1,99 de taxa - 15
     expect(body.receivable).toMatchObject({ total: 20, count: 1 });
 
     const { body: month } = await closing({ period: 'month' }).expect(200);

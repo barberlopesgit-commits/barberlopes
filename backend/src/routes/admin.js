@@ -41,7 +41,7 @@ adminRouter.get('/overview', async (req, res) => {
     orders.toSeparate && { level: 'warning', area: 'orders', text: `${orders.toSeparate} pedido(s) pago(s) para separar.` },
     vip.overdue && { level: 'warning', area: 'vip', text: `${vip.overdue} assinatura(s) VIP em atraso.` },
     outOfStock && { level: 'warning', area: 'store', text: `${outOfStock} variação(ões) de produto esgotada(s).` },
-    receivableOld._count && { level: 'warning', area: 'finance', text: `${receivableOld._count} atendimento(s) concluído(s) sem recebimento confirmado no caixa.` },
+    receivableOld._count && { level: 'warning', area: 'finance', text: `${receivableOld._count} ${receivableOld._count === 1 ? 'atendimento' : 'atendimentos'} aguardando recebimento e confirmação no caixa.` },
     lowStock && { level: 'info', area: 'store', text: `${lowStock} variação(ões) com estoque baixo (até ${LOW_STOCK}).` },
     pendingCommissions._count && { level: 'info', area: 'finance', text: `${pendingCommissions._count} comissão(ões) pendente(s): ${(pendingCommissions._sum.commissionCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` },
   ].filter(Boolean);
