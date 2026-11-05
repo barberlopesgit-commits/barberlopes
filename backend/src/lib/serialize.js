@@ -1,8 +1,9 @@
+import { publicUrl } from '../services/storage.js';
 import { nationalPhone } from './phone.js';
 import { fromMin } from './time.js';
 
 export const serializeUser = (u) => ({
-  id: u.id, name: u.name, email: u.email, phone: nationalPhone(u.phone), avatar: u.avatarUrl || '',
+  id: u.id, name: u.name, email: u.email, phone: nationalPhone(u.phone), avatar: publicUrl(u.avatarUrl) || '',
   role: u.role.toLowerCase(), barberId: u.barber?.id,
   // desconto de retorno ainda válido (o site mostra o preço com desconto)
   returnDiscount: u.returnDiscountPct && u.returnDiscountUntil > new Date() ? { percent: u.returnDiscountPct, until: u.returnDiscountUntil } : null,

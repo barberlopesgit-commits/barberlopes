@@ -16,7 +16,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } });
 const uploadLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 120, message: { message: 'Muitos envios de imagem. Tente mais tarde.' } });
 
-// Envia a imagem ao Cloudinary e devolve o id do registro. Ela fica "sem uso" até ser ligada a um item;
+// Grava a imagem e devolve o id do registro. Ela fica "sem uso" até ser ligada a um item;
 // se o formulário não for salvo, a rotina de órfãos apaga depois de 1h.
 mediaRouter.post('/media', uploadLimiter, upload.single('image'), async (req, res) => {
   const purpose = String(req.body?.purpose || '');
@@ -52,7 +52,7 @@ mediaRouter.post('/gallery', validate(z.object({ assetId: z.string().min(1).max(
   res.status(201).json(serializeItem(item));
 });
 
-// Editar texto, ativar/desativar ou trocar a foto. Ao trocar, a antiga é apagada do Cloudinary (se não estiver em uso).
+// Editar texto, ativar/desativar ou trocar a foto. Ao trocar, a antiga é apagada (se não estiver em uso).
 mediaRouter.patch('/gallery/:id', validate(z.object({ alt: alt.optional(), kind: kind.optional(), active: z.boolean().optional(), assetId: z.string().min(1).max(40).optional() })), async (req, res) => {
   const current = await prisma.galleryItem.findUnique({ where: { id: req.params.id } });
   if (!current) throw new HttpError(404, 'Foto não encontrada.');

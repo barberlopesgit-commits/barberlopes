@@ -231,8 +231,8 @@ model Notification {
 // Uma imagem só é apagada quando nenhum registro a usa (FK com Restrict + rotina de órfãos).
 model MediaAsset {
   id          String   @id @default(cuid())
-  publicId    String   @unique // identificador no Cloudinary (único por upload: trocar a foto gera outro)
-  url         String // secure_url, já com a versão
+  publicId    String   @unique // identificador do arquivo (único por upload: trocar a foto gera outro)
+  url         String // caminho relativo no disco (/uploads/...) ou URL completa do Cloudinary
   width       Int
   height      Int
   bytes       Int

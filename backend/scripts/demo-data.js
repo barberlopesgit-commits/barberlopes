@@ -17,7 +17,7 @@ if (!remove && config.ASAAS_ENV === 'production') {
   process.exit(1);
 }
 
-// Fotos públicas do Unsplash (conferidas). Sem Cloudinary ou se o download falhar, o item fica sem foto
+// Fotos públicas do Unsplash (conferidas). Se o download falhar ou não houver armazenamento, o item fica sem foto
 // e o site mostra a imagem padrão.
 const photo = (id) => `https://images.unsplash.com/photo-${id}?w=1200&q=80&fm=jpg`;
 async function image(url, purpose) {

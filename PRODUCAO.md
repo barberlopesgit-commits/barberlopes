@@ -5,7 +5,7 @@ Este guia leva o sistema do seu computador (testes) para a internet:
 - **Site (React)** na **Netlify**: `https://www.seudominio.com.br`
 - **API (Node) + banco PostgreSQL** no **Render**: `https://api.seudominio.com.br`
 - **HTTPS (cadeado)** automático e grátis nas duas plataformas
-- Pagamentos reais no **Asaas**, e-mail pelo **Resend**, avisos por **WhatsApp**, imagens no **Cloudinary**
+- Pagamentos reais no **Asaas** (só Pix), e-mail pelo **Resend**, avisos por **WhatsApp**, imagens no **disco do Render**
 
 **Regra de ouro:** cada serviço pago fica **no nome e no cartão do dono da barbearia**, não no seu. Você só configura. Assim o dinheiro das vendas cai na conta dele, as mensalidades são dele e, se um dia você sair do projeto, nada para.
 
@@ -21,11 +21,11 @@ Este guia leva o sistema do seu computador (testes) para a internet:
 | Login social (Google/Facebook/GitHub) | **Pronto.** O cookie de segurança do login fica no próprio domínio da API (`SameSite=Lax`), que funciona com o site em outro domínio. |
 | Banco | **Compatível.** PostgreSQL 16 com a extensão `btree_gist` (impede agendamentos sobrepostos), que o Render suporta. As migrations rodam sozinhas a cada deploy. |
 | Rotinas automáticas (lembretes, conferência de pagamentos, expiração, VIP, financeiro) | Rodam **dentro da API**. Exigem a API **sempre ligada** (plano pago Starter) e **uma única instância**. |
-| **Fotos de perfil** | **Ajustado.** Eram gravadas no disco do servidor, que o Render apaga a cada deploy. Agora vão para o Cloudinary (o disco só é usado no desenvolvimento sem Cloudinary). |
+| **Imagens** | **Ajustado.** Todas (galeria, cardápio, loja, eventos e perfil) são otimizadas em webp e gravadas num disco persistente do Render. Trocar o endereço da API não quebra nenhuma foto. |
 | Build do site sem endereço da API | **Ajustado.** Na Netlify, o build falha com mensagem clara se `VITE_API_URL` faltar ou não for `https` (antes o site sairia apontando para `localhost`). |
 | Chave do Asaas do ambiente errado | **Ajustado.** A API não sobe se `ASAAS_ENV=production` estiver com chave de sandbox (`$aact_hmlg_`) ou o contrário. |
 | IP real do cliente atrás do proxy do Render | **Ajustado.** Nova rota `GET /health/ip` para conferir o `TRUST_PROXY` (limite de tentativas por IP). |
-| Configuração das plataformas | **Novo:** `render.yaml` (cria API + banco no Render) e `netlify.toml` (build, rotas do site, cabeçalhos de segurança e cache). |
+| Configuração das plataformas | **Novo:** `render.production.yaml` (API, banco e disco no Render), `render.yaml` (só a demonstração grátis) e `netlify.toml` (build, rotas do site, cabeçalhos de segurança e cache). |
 | Segredos no repositório | Conferido: nenhum `.env`, backup ou chave no Git (nem no histórico). Os segredos de produção ficam só nos painéis do Render e da Netlify. |
 
 ---
@@ -39,14 +39,14 @@ Este guia leva o sistema do seu computador (testes) para a internet:
 | API no Render | Web Service **Starter** (512 MB, 0,5 CPU) | **US$ 7,00** | Sempre ligada. O Free “dorme” após 15 min sem acesso e pararia lembretes e a conferência de pagamentos: não serve. |
 | Banco no Render | Postgres **Basic-256mb** (256 MB, 0,1 CPU) | **US$ 6,00** | O Postgres Free **expira em 30 dias** (e é apagado 14 dias depois) e **não tem backup**: não serve. |
 | Disco do banco | 1 GB | **US$ 0,30** | US$ 0,30 por GB. O padrão do Basic é **15 GB (US$ 4,50)**: o `render.yaml` já fixa **1 GB**, que sobra para uma barbearia e pode aumentar depois (não diminui). |
-| Workspace Render | **Hobby** | US$ 0 | Inclui **2 domínios** (usamos 1: `api.`) e **5 GB de tráfego/mês**; acima disso, US$ 0,15/GB. A API só troca dados (as fotos vêm do Cloudinary), então 5 GB dá folga. |
-| Disco persistente no Render | não usado | US$ 0 | Desnecessário depois do ajuste das fotos de perfil (custaria US$ 0,25/GB). |
-| Site na Netlify | **Personal** | **US$ 9,00** | 1.000 créditos/mês. Cada publicação do site gasta 15 créditos; cada GB de tráfego, 20. Ex.: 20 publicações (300) + 35 GB de tráfego (700). O site pesa ~150 KB por visita (as fotos vêm do Cloudinary), então 35 GB são centenas de milhares de visitas. |
-| **Total das plataformas** | | **≈ US$ 22,30/mês** | + IOF de compra internacional no cartão e a variação do dólar. |
+| Workspace Render | **Hobby** | US$ 0 | Inclui **2 domínios** (usamos 1: `api.`) e **5 GB de tráfego/mês**; acima disso, US$ 0,15/GB. As fotos agora passam pela API (cerca de 30 KB a miniatura e 100 KB a principal, com cache longo no navegador). |
+| Disco das imagens | 2 GB | **US$ 0,50** | US$ 0,25 por GB. 1 GB guarda milhares de fotos. Aumenta em segundos, sem parar o site, mas **nunca diminui**. |
+| Site na Netlify | **Free** | **US$ 0** | 300 créditos/mês. Cada publicação do site gasta 15 créditos; cada GB de tráfego, 20. As fotos cadastradas no painel não passam pela Netlify. |
+| **Total das plataformas** | | **≈ US$ 14/mês** | + IOF de compra internacional no cartão e a variação do dólar. A proposta usa ≈ US$ 15 como margem. |
 
 Fontes: [render.com/pricing](https://render.com/pricing), [Render Free](https://render.com/docs/free), [Render custom domains](https://render.com/docs/custom-domains), [netlify.com/pricing](https://www.netlify.com/pricing/), [créditos da Netlify](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/).
 
-**Sobre a Netlify:** o plano **Free** (300 créditos) também teria domínio próprio e HTTPS, mas tem **limite rígido**: se os créditos acabarem, o site sai do ar até o mês virar. O Personal permite **recarga automática** (500 créditos por US$ 5), que vem **desligada**: ligue em *Billing* se quiser garantir que o site nunca pare.
+**Sobre a Netlify:** no plano **Free**, se os 300 créditos acabarem, o site sai do ar até o mês virar. Acompanhe em *Billing*. Se chegar perto do limite, o **Personal** custa US$ 9/mês (1.000 créditos, com recarga automática opcional).
 
 ### 2.2 Serviços externos (à parte das plataformas)
 
@@ -57,7 +57,7 @@ Fontes: [render.com/pricing](https://render.com/pricing), [Render Free](https://
 | Asaas | sem mensalidade; R$ 1,99 por Pix recebido (R$ 0,99 nos 3 primeiros meses). O site aceita só Pix | 8 |
 | WhatsApp pela Z-API | ~R$ 99/mês fixo (opcional, mas recomendado) | 10 |
 | Resend (e-mail) | grátis até o limite do plano gratuito | 9 |
-| Cloudinary (imagens) | grátis no plano gratuito | 11 |
+| Imagens | sem custo à parte: ficam no disco do Render | 11 |
 | Google (login e agenda) | grátis | 12 |
 
 ### 2.3 Limitações a conhecer antes de contratar
@@ -78,12 +78,20 @@ Fontes: [render.com/pricing](https://render.com/pricing), [Render Free](https://
 5. **Ajustes finais de URL:** `FRONTEND_URL`, `API_PUBLIC_URL`, `VITE_API_URL` com o domínio definitivo; confere `TRUST_PROXY`. *(seções 5.4 e 6.3)*
 6. **Primeiro admin e dados reais** pelo painel. *(seção 13)*
 7. **Teste completo ainda em sandbox:** agendar, comprar (Pix de teste), inscrição em evento. *(seção 14)*
-8. **Cloudinary, Resend, WhatsApp, Google.** *(seções 9 a 12)*
+8. **Resend, WhatsApp, Google.** *(seções 9, 10 e 12)*
 9. **Asaas de produção** (por último): troca a chave, configura o webhook e faz **uma compra real de R$ 5**, estornada em seguida. *(seção 8)*
 10. **Backups e monitoramento** configurados e testados. *(seções 15 e 16)*
 11. Checklist final e divulgação. *(seção 18)*
 
 ---
+
+### 3.1 Da demonstração para as contas do dono
+1. **Repositório:** crie o GitHub privado do dono e envie o código. Nunca envie `.env` (o `.gitignore` já bloqueia).
+2. **Render e Netlify:** crie tudo do zero nas contas dele, ligadas ao repositório novo, usando o `render.production.yaml`.
+3. **Segredos novos:** deixe o Render gerar `JWT_SECRET` e `ENCRYPTION_KEY`, e crie um `ASAAS_WEBHOOK_TOKEN` novo. **Não copie os da demonstração.**
+4. **Banco novo e limpo:** não copie dados de teste. Sem `DEMO_DATA`. `ADMIN_EMAIL` com o e-mail do dono.
+5. **Chaves do dono:** Asaas, Z-API, Resend e Google nas contas dele.
+6. **Encerre a demonstração** depois que a produção estiver no ar: apague os serviços antigos e revogue as chaves antigas.
 
 ## 4. O que pedir ao dono
 
@@ -96,7 +104,7 @@ Fontes: [render.com/pricing](https://render.com/pricing), [Render Free](https://
 | **Asaas** (produção) | receber os Pix da loja, eventos e VIP | **dono** (documentos dele) | ele gera a chave de API e cadastra a chave Pix |
 | **Resend** | e-mail de recuperação de senha | dono (ou você) | acesso ao DNS para verificar o domínio |
 | **WhatsApp** (Z-API) | avisos e lembretes | **dono** (cartão dele) | um chip só da barbearia e o celular para ler o QR Code |
-| **Cloudinary** | fotos | dono (ou manter a sua conta) | as 3 chaves |
+| **Fotos** | ficam no disco do Render | dono | as fotos reais (com autorização das pessoas que aparecem) |
 | **Google** (opcional) | login com Google e Google Agenda | dono (conta Google da barbearia) | acesso ao Google Cloud Console |
 
 Dados da barbearia: **nome**, **endereço completo**, **WhatsApp público** (botão do site), **horário de funcionamento** (ajustado depois no painel), **e-mail do dono** (para virar administrador).
@@ -109,11 +117,11 @@ O dono registra em https://registro.br. Você vai precisar do painel dele na se�
 ## 5. Render: API e banco
 
 ### 5.1 Criar pelo Blueprint
-O arquivo `render.yaml` (na raiz do projeto) descreve tudo: API em Docker (pasta `backend`), plano Starter, região Virginia, verificação de saúde em `/health`, banco Postgres 16 Basic-256mb com **1 GB** e **sem acesso pela internet** (só a API conecta, pela rede interna).
+O arquivo `render.production.yaml` (na raiz do projeto) descreve tudo: API em Docker (pasta `backend`), plano Starter, disco de 2 GB para as imagens, região Virginia, verificação de saúde em `/health`, banco Postgres 16 Basic-256mb com **1 GB** e **sem acesso pela internet** (só a API conecta, pela rede interna). O `render.yaml` é só da demonstração grátis: não use em produção.
 
 1. Envie o código para o GitHub (repositório privado).
 2. https://dashboard.render.com → **New → Blueprint** → conecte o GitHub e escolha o repositório.
-3. O Render lê o `render.yaml` e mostra o que vai criar: **barbearia-api** (Web Service) e **barbearia-db** (Postgres). Confira os planos (Starter e Basic-256mb) antes de confirmar.
+3. Em **Blueprint Path**, escreva `render.production.yaml`. O Render mostra o que vai criar: **barbearia-api** (Web Service, com disco) e **barbearia-db** (Postgres). Confira os planos (Starter e Basic-256mb) antes de confirmar.
 4. Ele pede os valores das variáveis marcadas como “sync: false”. Preencha agora só o essencial (o resto pode ficar vazio e ser preenchido depois em *Environment*):
 
 | Variável | Valor agora | Observação |
@@ -124,7 +132,7 @@ O arquivo `render.yaml` (na raiz do projeto) descreve tudo: API em Docker (pasta
 | `SHOP_WHATSAPP` | `5511999999999` | só dígitos, 55 + DDD + número; vazio esconde o botão do WhatsApp |
 | `ASAAS_API_KEY` | chave **de sandbox** (`$aact_hmlg_...`) | o `render.yaml` já põe `ASAAS_ENV=sandbox`; produção só na seção 8 |
 | `ASAAS_WEBHOOK_TOKEN` | texto aleatório (veja abaixo) | **não** é a chave do Asaas |
-| `CLOUDINARY_*` | as 3 chaves | sem elas o admin não envia fotos |
+| `ADMIN_EMAIL` | e-mail do dono | a conta criada no site com esse e-mail vira o primeiro administrador; os próximos são criados em *Permissões* |
 | demais | vazio | preenchidos nas seções 9 a 12 |
 
 Gerar o `ASAAS_WEBHOOK_TOKEN` (no seu computador; copie direto para o Render, não salve em arquivo):
@@ -154,8 +162,8 @@ npm run admin:create -- email-do-dono@gmail.com
 O Render fica na frente da API. Com o valor errado, todos os clientes pareceriam o mesmo IP (e um bloquearia o outro no limite de tentativas de login).
 1. Descubra seu IP (pesquise “meu ip” no Google).
 2. Abra `https://api.seudominio.com.br/health/ip` (ou o `.onrender.com`).
-3. **Bateu com o seu IP** → está certo (o `render.yaml` já usa `1`).
-4. **Mostrou outro IP** (ex.: começando com `10.`) → em *Environment*, mude `TRUST_PROXY` para `2`, salve (o Render refaz o deploy) e confira de novo. Use o menor número que mostre o seu IP real.
+3. **Bateu com o seu IP** → está certo.
+4. **Mostrou outro IP** (ex.: começando com `10.` ou um IP da Cloudflare) → em *Environment*, aumente `TRUST_PROXY` em 1, salve (o Render refaz o deploy) e confira de novo. Na demonstração, no endereço `onrender.com`, o certo foi `3`. Use o menor número que mostre o seu IP real, e **confira de novo depois de ligar o domínio próprio**.
 
 ### 5.5 Mudar variáveis depois
 *barbearia-api → Environment → Edit*. Ao salvar, o Render publica de novo com o valor novo (cerca de 2 a 5 minutos, sem tirar o site do ar).
@@ -413,11 +421,13 @@ O primeiro envia o `hello_world` (já vem aprovado; testa token e número). O se
 
 ---
 
-## 11. Imagens (Cloudinary)
-- Pode manter a sua conta ou criar uma no nome do dono (plano grátis): https://cloudinary.com.
-- `CLOUDINARY_FOLDER=barbearia-producao` (já no `render.yaml`) separa as imagens de produção das de teste.
-- As 3 chaves ficam em *Settings → API Keys*.
-- Fotos do admin (galeria, cardápio, loja, eventos) e, agora, as **fotos de perfil** ficam lá. Nada depende do disco do Render.
+## 11. Imagens (disco do Render)
+- As fotos enviadas pelo painel são convertidas para webp (1600 px e miniatura de 600 px), sem os metadados da câmera, e gravadas no disco persistente montado em `/app/uploads`.
+- **Tem que ser o `render.production.yaml`:** sem disco, as fotos somem a cada deploy. Para conferir, envie uma foto, faça *Manual Deploy* e veja se ela continua no site.
+- **Com disco, a API fica uma instância só**, e cada deploy deixa o site fora do ar por alguns segundos. Pagamentos não se perdem: o Asaas reenvia e o sistema confere a cada minuto.
+- **Disco cheio:** o painel avisa ao enviar a foto. Aumente em *barbearia-api → Disks* (não precisa parar o site).
+- **Trazer fotos do Cloudinary:** no *Shell* da API, `npm run media:to-disk`. Pode repetir; as imagens originais não são apagadas de lá.
+- Se o log mostrar `[media] O disco de imagens ... não aceita gravação`, confira se o disco está montado em `/app/uploads`.
 
 ---
 
@@ -502,7 +512,7 @@ Toda **semana** (e antes de qualquer atualização grande): *Recovery → Create
 **Treine a restauração uma vez** (num banco de teste) antes de precisar dela.
 
 ### 15.4 Outros dados
-- **Imagens:** ficam no Cloudinary (não estão no banco).
+- **Imagens:** ficam no disco do Render, que faz uma cópia automática a cada 24 horas e guarda por 7 dias. A restauração volta o disco inteiro para aquele momento (*barbearia-api → Disks*). Essas cópias ficam no próprio Render.
 - **Variáveis de ambiente:** guarde uma cópia no gerenciador de senhas do dono, principalmente `ENCRYPTION_KEY`, `JWT_SECRET` e `ASAAS_WEBHOOK_TOKEN`.
 
 ---

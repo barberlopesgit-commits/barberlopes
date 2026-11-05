@@ -1,5 +1,12 @@
 #!/bin/sh
 set -e
+# O disco persistente do Render chega como root: acerta o dono e continua como o usuário node (sem root).
+if [ "$(id -u)" = "0" ]; then
+  mkdir -p "${MEDIA_DIR:-uploads}"
+  chown -R node:node "${MEDIA_DIR:-uploads}"
+  export HOME=/home/node
+  exec setpriv --reuid=node --regid=node --init-groups sh "$0" "$@"
+fi
 if [ -d prisma/migrations ] && [ -n "$(ls -A prisma/migrations 2>/dev/null)" ]; then
   npx prisma migrate deploy
 else

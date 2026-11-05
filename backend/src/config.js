@@ -38,8 +38,11 @@ const schema = z.object({
   EMAIL_PROVIDER: z.enum(['console', 'resend', 'memory']).default('console'),
   RESEND_API_KEY: opt,
   EMAIL_FROM: opt, // ex.: "Barbearia Lopes <nao-responda@seudominio.com.br>" (domínio verificado no Resend)
-  // Imagens administráveis (galeria, cardápio, loja, eventos). memory: só para os testes automatizados.
-  MEDIA_PROVIDER: z.enum(['cloudinary', 'memory']).default('cloudinary'),
+  // Imagens (galeria, cardápio, loja, eventos, perfil). disk: no disco do servidor, em MEDIA_DIR (em produção, disco
+  // persistente do Render). cloudinary: para servidor sem disco persistente, como o plano grátis do Render.
+  // memory: só para os testes automatizados.
+  MEDIA_PROVIDER: z.enum(['disk', 'cloudinary', 'memory']).default('disk'),
+  MEDIA_DIR: z.string().default('uploads'),
   CLOUDINARY_CLOUD_NAME: opt, CLOUDINARY_API_KEY: opt, CLOUDINARY_API_SECRET: opt,
   CLOUDINARY_FOLDER: z.string().regex(/^[\w-]+$/, 'CLOUDINARY_FOLDER: só letras, números, - e _').default('barbearia'),
   // Pagamentos (loja e, depois, plano VIP). sandbox: testes gratuitos; production: dinheiro real.

@@ -16,7 +16,7 @@ export async function storeUpload(file, purpose, userId) {
   try {
     return await prisma.mediaAsset.create({ data: { ...up, purpose, createdById: userId } });
   } catch (e) {
-    await deleteImage(up.publicId).catch(() => {}); // não deixa arquivo sem registro no Cloudinary
+    await deleteImage(up.publicId).catch(() => {}); // não deixa arquivo sem registro
     throw e;
   }
 }
@@ -24,7 +24,7 @@ export async function storeUpload(file, purpose, userId) {
 const usageCount = (asset) => USAGE.reduce((n, rel) => n + asset._count[rel], 0);
 const withUsage = { _count: { select: Object.fromEntries(USAGE.map((r) => [r, true])) } };
 
-// Apaga do Cloudinary e do banco SÓ se nenhum registro usa a imagem. Seguro chamar a qualquer momento:
+// Apaga o arquivo e o registro no banco SÓ se nenhum registro usa a imagem. Seguro chamar a qualquer momento:
 // se o provedor falhar, o registro fica e a rotina de órfãos tenta de novo depois.
 export async function purgeIfUnused(assetId) {
   const asset = await prisma.mediaAsset.findUnique({ where: { id: assetId }, include: withUsage });
@@ -62,7 +62,33 @@ export function startMediaCleanup() {
   setInterval(tick, 60 * 60 * 1000).unref();
 }
 
-// Dados enviados ao front: original + versões otimizadas para tela.
+// Copia para o disco o que ainda está no Cloudinary (npm run media:to-disk). Só troca o registro depois de gravar;
+// a imagem falha fica como estava e pode ser tentada de novo.
+export async function moveImagesToDisk() {
+  const download = async (url) => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  };
+  const result = { moved: 0, avatars: 0, failed: 0 };
+  for (const a of await prisma.mediaAsset.findMany({ where: { NOT: { url: { startsWith: '/uploads/' } } } })) {
+    try {
+      const up = await uploadImage(await download(a.url), { purpose: a.purpose });
+      await prisma.mediaAsset.update({ where: { id: a.id }, data: up });
+      result.moved++;
+    } catch (e) { result.failed++; console.error('[media] não movida:', a.id, e.message); }
+  }
+  for (const u of await prisma.user.findMany({ where: { avatarUrl: { contains: '/image/upload/' } }, select: { id: true, avatarUrl: true } })) {
+    try {
+      const up = await uploadImage(await download(u.avatarUrl), { purpose: 'avatar' });
+      await prisma.user.update({ where: { id: u.id }, data: { avatarUrl: up.url } });
+      result.avatars++;
+    } catch (e) { result.failed++; console.error('[media] foto de perfil não movida:', u.id, e.message); }
+  }
+  return result;
+}
+
+// Dados enviados ao front: versões otimizadas para tela.
 export const serializeAsset = (a) => ({
   id: a.id, url: deliveryUrl(a.url, 1600), thumbUrl: deliveryUrl(a.url, 600), width: a.width, height: a.height,
 });

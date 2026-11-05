@@ -3,12 +3,14 @@ import { config } from './config.js';
 import { prisma } from './db.js';
 import { startReminders } from './services/reminders.js';
 import { startMediaCleanup } from './services/media.js';
+import { checkStorage } from './services/storage.js';
 import { startOrderJobs } from './services/orders.js';
 import { startVipJobs } from './services/vip.js';
 import { startFinanceJobs } from './services/finance.js';
 
 const server = app.listen(config.PORT, () => console.log(`API em http://localhost:${config.PORT} (${config.NODE_ENV}, whatsapp: ${config.WHATSAPP_PROVIDER})`));
 if (config.REMINDERS_ENABLED) startReminders();
+checkStorage();
 startMediaCleanup();
 startOrderJobs();
 startVipJobs();

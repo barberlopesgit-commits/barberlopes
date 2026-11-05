@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 
 // Banco exclusivo de testes (é apagado e recriado a cada execução). Nunca aponta para o banco principal.
@@ -24,7 +26,7 @@ export function applyTestEnv() {
     SHOP_NAME: 'Barbearia Teste', SHOP_ADDRESS: 'Rua Teste, 1', SHOP_WHATSAPP: '5511999999999',
     OPEN_HOUR: '9', CLOSE_HOUR: '20', BOOKING_WINDOW_DAYS: '30', SLOT_STEP_MINUTES: '10', BOOKING_BUFFER_MINUTES: '0', TZ_SHOP: 'America/Sao_Paulo',
     WHATSAPP_PROVIDER: 'console', REMINDERS_ENABLED: 'false', EMAIL_PROVIDER: 'memory', RESEND_API_KEY: '', EMAIL_FROM: '',
-    MEDIA_PROVIDER: 'memory', PAYMENT_PROVIDER: 'memory', ASAAS_API_KEY: '', ASAAS_ENV: 'sandbox',
+    MEDIA_PROVIDER: 'memory', MEDIA_DIR: path.join(tmpdir(), `barbearia-teste-${process.pid}`), PAYMENT_PROVIDER: 'memory', ASAAS_API_KEY: '', ASAAS_ENV: 'sandbox',
     ASAAS_WEBHOOK_TOKEN: 'webhook-token-de-teste-'.padEnd(48, 'w'), STORE_RESERVATION_MINUTES: '30', CLOUDINARY_CLOUD_NAME: '', CLOUDINARY_API_KEY: '', CLOUDINARY_API_SECRET: '',
     // Vazios de propósito: impedem que as chaves reais do backend/.env sejam usadas nos testes.
     GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '',

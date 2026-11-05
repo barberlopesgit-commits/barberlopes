@@ -8,7 +8,8 @@ import { prisma } from './db.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import { authRouter } from './routes/auth.js';
 import { socialRouter } from './routes/social.js';
-import { usersRouter, UPLOAD_DIR } from './routes/users.js';
+import { usersRouter } from './routes/users.js';
+import { UPLOAD_DIR } from './services/storage.js';
 import { appointmentsRouter } from './routes/appointments.js';
 import { barberRouter } from './routes/barber.js';
 import { adminRouter } from './routes/admin.js';
@@ -33,9 +34,9 @@ app.use(cors({ origin: config.FRONTEND_URL, methods: ['GET', 'POST', 'PUT', 'PAT
 app.use(express.json({ limit: '50kb' }));
 app.use(cookieParser());
 
-// Fotos de perfil: a imagem precisa poder ser exibida pelo front (outra origem).
+// Imagens: precisam poder ser exibidas pelo front (outra origem). O nome é aleatório e nunca muda de conteúdo: cache longo.
 app.use('/uploads', (req, res, next) => { res.set('Cross-Origin-Resource-Policy', 'cross-origin'); next(); },
-  express.static(UPLOAD_DIR, { index: false, dotfiles: 'deny', maxAge: '7d' }));
+  express.static(UPLOAD_DIR, { index: false, dotfiles: 'deny', maxAge: '365d', immutable: true }));
 
 app.get('/health', async (req, res) => { await prisma.$queryRaw`SELECT 1`; res.json({ ok: true }); });
 // Diagnóstico do TRUST_PROXY em produção: devolve a quem chama o próprio IP, como o servidor o vê.

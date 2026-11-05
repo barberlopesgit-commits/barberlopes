@@ -1,0 +1,89 @@
+# Render Blueprint de PRODUÇÃO: API (Docker) + PostgreSQL + disco das imagens. Passo a passo em PRODUCAO.md.
+# Criar: Render Dashboard > New > Blueprint > este repositório > Blueprint Path: render.production.yaml
+# Segredos NÃO ficam aqui: as variáveis com "sync: false" são pedidas no painel na criação.
+services:
+  - type: web
+    name: barbearia-api
+    runtime: docker
+    rootDir: backend
+    dockerContext: . # relativo ao rootDir (backend)
+    dockerfilePath: ./Dockerfile
+    plan: 0.5c-512mb # Starter (US$ 7/mês): sempre ligado. Com disco, só uma instância e alguns segundos fora do ar a cada deploy.
+    disk:
+      name: imagens
+      mountPath: /app/uploads # fotos da galeria, cardápio, loja, eventos e perfil
+      sizeGB: 2 # US$ 0,25/GB por mês. Aumenta sem parar o site, mas nunca diminui.
+    region: virginia # não existe região no Brasil; Virginia (EUA, costa leste) é a mais próxima. Não muda depois.
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: barbearia-db
+          property: connectionString # endereço interno (rede privada do Render)
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1" # confira em https://api.SEUDOMINIO/health/ip depois do deploy (PRODUCAO.md, seção 6)
+      - key: JWT_SECRET
+        generateValue: true # 256 bits aleatórios em base64
+      - key: ENCRYPTION_KEY
+        generateValue: true # 32 bytes em base64, o formato exigido. NUNCA troque depois (protege os tokens do Google Agenda)
+      - key: JWT_EXPIRES_IN
+        value: 12h
+      - key: TZ_SHOP
+        value: America/Sao_Paulo
+      - key: CLIENT_CANCEL_MIN_MINUTES
+        value: "120" # cliente cancela pelo site até 2 h antes do horário
+      - key: ADMIN_EMAIL
+        sync: false # e-mail da conta (criada no site) que vira o primeiro administrador; depois, Administração > Equipe
+      - key: FRONTEND_URL
+        sync: false # https://www.seudominio.com.br (exatamente o endereço principal do site, sem barra no fim)
+      - key: API_PUBLIC_URL
+        sync: false # https://api.seudominio.com.br
+      - key: SHOP_NAME
+        sync: false
+      - key: SHOP_ADDRESS
+        sync: false
+      - key: SHOP_WHATSAPP
+        sync: false # só dígitos: 55 + DDD + número
+      - key: ASAAS_ENV
+        value: sandbox # troque para production só no passo do Asaas (PRODUCAO.md, seção 8)
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: console # troque para resend depois de verificar o domínio no Resend
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: MEDIA_PROVIDER
+        value: disk
+      - key: WHATSAPP_PROVIDER
+        value: zapi
+      - key: ZAPI_INSTANCE_ID
+        sync: false
+      - key: ZAPI_TOKEN
+        sync: false
+      - key: ZAPI_CLIENT_TOKEN
+        sync: false
+      - key: WA_CLOUD_TOKEN # API oficial da Meta (WHATSAPP_PROVIDER=cloud): token permanente, ver PRODUCAO.md 10.2
+        sync: false
+      - key: WA_CLOUD_PHONE_ID
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+databases:
+  - name: barbearia-db
+    plan: 0.1c-256mb # Basic-256mb (US$ 6/mês), com backup
+    diskSizeGB: 1 # US$ 0,30/GB. O padrão do Basic é 15 GB; 1 GB sobra para a barbearia e pode aumentar depois
+    region: virginia # mesma região da API (conexão interna)
+    postgresMajorVersion: "16" # a mesma versão usada no desenvolvimento e nos testes
+    databaseName: barbearia
+    user: barbearia
+    ipAllowList: [] # sem acesso pela internet: só a API (rede interna) conecta

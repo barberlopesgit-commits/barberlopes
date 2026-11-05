@@ -1,9 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
-import { randomBytes } from 'node:crypto';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { config } from '../config.js';
@@ -15,10 +12,9 @@ import { signToken } from '../lib/jwt.js';
 import { phoneSchema } from '../lib/phone.js';
 import { serializeUser } from '../lib/serialize.js';
 import { detectImage } from '../lib/images.js';
-import { deleteImage, storageConfigured, uploadImage } from '../services/storage.js';
+import { deleteImage, publicUrl, uploadImage } from '../services/storage.js';
 
 export const usersRouter = Router();
-export const UPLOAD_DIR = path.resolve('uploads');
 usersRouter.use(requireAuth);
 
 usersRouter.get('/me', (req, res) => res.json(serializeUser(req.user)));
@@ -57,27 +53,17 @@ usersRouter.post('/me/avatar', uploadLimiter, upload.single('avatar'), async (re
   if (!req.file) throw new HttpError(400, 'Envie uma imagem.');
   const ext = detectImage(req.file.buffer); // confere o conteúdo real, não o nome/mime enviado
   if (!ext) throw new HttpError(400, 'Formato inválido. Use JPG, PNG ou WEBP.');
-  // Com Cloudinary (produção): a foto fica na nuvem. Servidores como o Render apagam o disco a cada deploy,
-  // então gravar em uploads/ só serve para o desenvolvimento sem Cloudinary.
-  if (storageConfigured()) {
-    const up = await uploadImage(req.file.buffer, { purpose: 'avatar', ext });
-    const old = cloudinaryAvatarId(req.user.avatarUrl);
-    await prisma.user.update({ where: { id: req.user.id }, data: { avatarUrl: up.url } });
-    if (old) deleteImage(old).catch((e) => console.error('[avatar] foto antiga não apagada:', e.message));
-    return res.json({ avatar: up.url });
-  }
-  await mkdir(UPLOAD_DIR, { recursive: true });
-  const name = `${req.user.id}-${randomBytes(8).toString('hex')}.${ext}`;
-  await writeFile(path.join(UPLOAD_DIR, name), req.file.buffer);
-  const prefix = `${config.API_PUBLIC_URL}/uploads/`;
-  if (req.user.avatarUrl?.startsWith(prefix)) await unlink(path.join(UPLOAD_DIR, path.basename(req.user.avatarUrl))).catch(() => {});
-  const avatar = `${prefix}${name}`;
-  await prisma.user.update({ where: { id: req.user.id }, data: { avatarUrl: avatar } });
-  res.json({ avatar });
+  const up = await uploadImage(req.file.buffer, { purpose: 'avatar', ext });
+  const old = storedAvatarId(req.user.avatarUrl);
+  await prisma.user.update({ where: { id: req.user.id }, data: { avatarUrl: up.url } });
+  if (old) deleteImage(old).catch((e) => console.error('[avatar] foto antiga não apagada:', e.message));
+  res.json({ avatar: publicUrl(up.url) });
 });
 
-// public_id da foto antiga, só se for uma foto de perfil nossa no Cloudinary (a do login com Google não é apagada).
-function cloudinaryAvatarId(url) {
+// Identificador da foto antiga, só se for uma foto de perfil nossa (a do login com Google não é apagada).
+function storedAvatarId(url) {
+  const disk = url?.match(/^\/uploads\/(media\/avatar\/[0-9a-f]+)\.webp$/);
+  if (disk) return disk[1];
   const m = url?.match(/\/image\/upload\/(?:v\d+\/)?(.+)\.\w+$/);
   return m && m[1].startsWith(`${config.CLOUDINARY_FOLDER}/avatar/`) ? m[1] : null;
 }

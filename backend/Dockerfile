@@ -7,6 +7,6 @@ COPY prisma ./prisma
 RUN npx prisma generate
 COPY . .
 RUN mkdir -p uploads && chown -R node:node /app
-USER node
+# Sem USER: o docker-entrypoint.sh começa como root só para acertar o dono do disco e já troca para node.
 EXPOSE 3333
 CMD ["sh", "docker-entrypoint.sh"]

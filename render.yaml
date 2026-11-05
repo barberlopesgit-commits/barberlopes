@@ -2,7 +2,7 @@
 # Criar: Render Dashboard > New > Blueprint > escolher este repositório.
 # Segredos NÃO ficam aqui: as variáveis com "sync: false" são pedidas no painel na criação.
 # DEMONSTRAÇÃO GRÁTIS: planos free (a API dorme após 15 min sem acesso; o banco expira em 30 dias).
-# Produção (PRODUCAO.md, seção 5): API plan 0.5c-512mb (Starter) e banco plan 0.1c-256mb + diskSizeGB: 1.
+# Produção: use o render.production.yaml (planos pagos e disco das imagens). O plano grátis não tem disco, por isso aqui as fotos ficam no Cloudinary.
 services:
   - type: web
     name: barbearia-api
@@ -59,6 +59,8 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      - key: MEDIA_PROVIDER
+        value: cloudinary
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

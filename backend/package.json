@@ -16,6 +16,7 @@
     "admin:create": "node scripts/create-admin.js",
     "demo:data": "node scripts/demo-data.js",
     "whatsapp:test": "node scripts/whatsapp-test.js",
+    "media:to-disk": "node scripts/media-to-disk.js",
     "test": "vitest run",
     "lint": "eslint ."
   },
@@ -30,6 +31,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.1",
     "prisma": "^5.22.0",
+    "sharp": "^0.34.5",
     "zod": "^3.23.8"
   },
   "devDependencies": {
