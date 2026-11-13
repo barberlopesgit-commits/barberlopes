@@ -382,10 +382,10 @@ A Meta só entrega mensagem iniciada pela barbearia (confirmação, lembrete, av
 **2. Token que não expira** (o token da tela de configuração vence em 24 h):
 1. https://business.facebook.com → **Configurações** → **Usuários → Usuários do sistema → Adicionar** (função Administrador).
 2. **Atribuir ativos**: o app (controle total) e a conta do WhatsApp (controle total).
-3. **Gerar token** → escolha o app → validade **Nunca** → permissões `whatsapp_business_messaging` e `whatsapp_business_management`.
+3. **Gerar token** → escolha o app → validade **Nunca** → permissões `business_management`, `whatsapp_business_messaging` e `whatsapp_business_management`.
 4. O token aparece uma vez só: vai em `WA_CLOUD_TOKEN` (no `.env`/Render; nunca em conversa ou grupo).
 
-**3. Criar os 8 modelos** em **WhatsApp Manager → Modelos de mensagem → Criar modelo**, na mesma conta do número. Para cada um: categoria **Utilidade**, idioma **Português (BR)**, nome e corpo **exatamente** como abaixo, e um exemplo para cada variável (a Meta exige).
+**3. Criar os 8 modelos** em **WhatsApp Manager → Modelos de mensagem → Criar modelo**, na mesma conta do número. Para cada um: idioma **Português (BR)**, nome e corpo **exatamente** como abaixo, e um exemplo para cada variável (a Meta exige). Categoria: `retorno_cliente` e `retorno_cliente_desconto` são **Marketing** (convite e desconto); os outros seis são **Utilidade**. Depois de aprovada, a categoria não pode ser editada, e marcar marketing como utilidade de forma repetida pode gerar restrições da Meta.
 
 | Nome | Corpo |
 |---|---|
@@ -419,7 +419,13 @@ docker compose exec api npm run whatsapp:test -- 5511999998888 lembrete_agendame
 ```
 O primeiro envia o `hello_world` (já vem aprovado; testa token e número). O segundo testa um modelo da barbearia. Se falhar, a mensagem traz o motivo dado pela Meta (ex.: código 132001 = modelo inexistente ou ainda não aprovado; 131030 = número fora da lista de teste; 190 = token inválido ou vencido).
 
-**Depois do teste (número real da barbearia):** em *WhatsApp → Configuração da API → Adicionar número*, cadastre o número da barbearia (um número em uso no app WhatsApp precisa ser migrado; leia o aviso da Meta antes), verifique a empresa no portfólio e cadastre a forma de pagamento. Os modelos são da conta, não do número. Troque só o `WA_CLOUD_PHONE_ID`.
+**Depois do teste (número real da barbearia):** em *WhatsApp → Configuração da API → Adicionar número*, cadastre o número da barbearia (um número em uso no app WhatsApp precisa ser migrado; leia o aviso da Meta antes), verifique a empresa no portfólio e cadastre a forma de pagamento. Os modelos são da conta, não do número. Depois de confirmar o número no WhatsApp Manager, **registre-o pela API** (não dá para registrar pelo painel), com um PIN de 6 dígitos criado por você (ou o PIN atual, se o número já tiver verificação em duas etapas). São no máximo 10 tentativas em 72 horas:
+```bash
+curl "https://graph.facebook.com/v25.0/$WA_CLOUD_PHONE_ID/register" \
+  -H "Authorization: Bearer $WA_CLOUD_TOKEN" -H "Content-Type: application/json" \
+  -d '{"messaging_product":"whatsapp","pin":"SEU_PIN"}'
+```
+Troque só o `WA_CLOUD_PHONE_ID` no Render. **Limite inicial:** 250 pessoas diferentes em 24 horas, fora das conversas abertas. Verificar a empresa é um dos caminhos para subir a 2.000, se a Meta aprovar a qualidade das mensagens.
 
 
 ---

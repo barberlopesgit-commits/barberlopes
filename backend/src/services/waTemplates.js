@@ -1,7 +1,8 @@
 // Modelos (templates) do WhatsApp oficial da Meta. Mensagem que a barbearia envia primeiro (confirmação, lembrete...)
 // só sai pela API oficial com modelo aprovado. O mesmo texto vira a mensagem do log, da Z-API e do histórico de avisos.
-// Cadastre cada um no WhatsApp Manager com este nome, categoria Utilidade, idioma Português (BR) e o corpo igual ao daqui
-// (passo a passo em PRODUCAO.md, seção 6). Regras da Meta: o corpo não começa nem termina com variável.
+// Cadastre cada um no WhatsApp Manager com este nome, idioma Português (BR) e o corpo igual ao daqui. Categoria Utilidade,
+// exceto retorno_cliente e retorno_cliente_desconto, que são Marketing (passo a passo em PRODUCAO.md, seção 10.2).
+// Regras da Meta: o corpo não começa nem termina com variável.
 export const TEMPLATES = {
   agendamento_confirmado: 'Olá, {{1}}! Seu horário na {{2}} está confirmado: {{3}} com {{4}}. Para desmarcar, use o site ou fale com a barbearia.',
   lembrete_agendamento: 'Lembrete: hoje às {{1}} você tem {{2}} com {{3}} na {{4}}. Te esperamos!',
