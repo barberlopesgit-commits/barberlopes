@@ -86,7 +86,7 @@ function Profile() {
   );
 }
 
-// Convite de retorno e descontos por WhatsApp: o cliente decide. Avisos do que ele contratou continuam.
+// Convites e promoções por WhatsApp (retorno de 15 dias e campanhas): o cliente decide. Avisos do que ele contratou continuam.
 function ReturnMessages() {
   const { user, updateUser } = useAuth();
   const toast = useToast();
@@ -94,7 +94,7 @@ function ReturnMessages() {
   const change = async (e) => {
     const on = e.target.checked;
     setSaving(true);
-    try { await updateUser({ returnMessages: on }); toast.success(on ? 'Você voltará a receber os convites.' : 'Você não receberá mais os convites.'); }
+    try { await updateUser({ returnMessages: on }); toast.success(on ? 'Você vai receber convites e promoções.' : 'Você não receberá mais convites e promoções.'); }
     catch (err) { toast.error(errorMessage(err)); } finally { setSaving(false); }
   };
   return (
@@ -102,7 +102,7 @@ function ReturnMessages() {
       <h2 id="msg-title" className="font-semibold">Mensagens no WhatsApp</h2>
       <label className="mt-3 flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#d4af37]" checked={user.returnMessages !== false} disabled={saving} onChange={change} />
-        <span>Quero receber o convite para voltar e os descontos de retorno, cerca de 15 dias depois de cada atendimento.</span>
+        <span>Quero receber convites e promoções da barbearia, como o convite para voltar cerca de 15 dias depois de cada atendimento e campanhas com desconto.</span>
       </label>
       <p className="mt-2 text-xs text-zinc-500">Os avisos de agendamentos, pedidos e inscrições continuam sendo enviados.</p>
     </section>

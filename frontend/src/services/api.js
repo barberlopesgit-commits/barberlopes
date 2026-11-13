@@ -102,12 +102,12 @@ export const authApi = {
     }
     return (await http.post('/auth/login', { email, password })).data; // -> { token, user }
   },
-  async register({ name, email, phone, password }) {
+  async register({ name, email, phone, password, acceptsPromos }) {
     if (USE_MOCK) {
       if ((password || '').length < 4) throw new Error('A senha precisa ter pelo menos 4 caracteres.');
       return delay({ token: 'mock.jwt.token', user: mockUser(email, { name, phone }) });
     }
-    return (await http.post('/auth/register', { name, email, phone, password })).data;
+    return (await http.post('/auth/register', { name, email, phone, password, acceptsPromos: !!acceptsPromos })).data;
   },
   // Recuperação de senha em 3 passos. No modo simulado o código é sempre 123456.
   async forgotPassword(email) {
@@ -428,6 +428,13 @@ export const adminFinanceApi = {
 };
 
 /* ---------- Cadastros do admin ---------- */
+// CRM: públicos e campanhas.
+export const crmApi = {
+  async segments(days) { return (await http.get('/admin/crm/segments', { params: { days } })).data; },
+  async segment(id, days) { return (await http.get(`/admin/crm/segments/${id}`, { params: { days } })).data; },
+  async segmentCsv(id, days) { return (await http.get(`/admin/crm/segments/${id}/export`, { params: { days }, responseType: 'blob' })).data; },
+};
+
 export const adminManageApi = {
   async services() { if (USE_MOCK) noMock(); return (await http.get('/admin/services')).data; },
   async createService(data) { return (await http.post('/admin/services', data)).data; },

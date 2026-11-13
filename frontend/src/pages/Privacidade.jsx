@@ -62,7 +62,8 @@ export default function Privacidade() {
           'Enviar avisos sobre agendamentos e pedidos, além do código de recuperação de senha (execução de contrato).',
           'Manter registros financeiros e fiscais (cumprimento de obrigação legal).',
           'Proteger o site contra fraudes e abusos, e organizar a operação da barbearia, como agenda, caixa e comissões (legítimo interesse).',
-          'Enviar, cerca de 15 dias depois de um atendimento, uma mensagem por WhatsApp convidando a agendar novamente, que pode trazer um desconto (legítimo interesse). Você pode desligar essa mensagem em Perfil, quando quiser.',
+          'Separar os clientes em grupos pelo histórico de atendimentos e compras, como quem não volta há 90 dias, para planejar o atendimento e as promoções (legítimo interesse).',
+          'Enviar convites e promoções por WhatsApp, como o convite cerca de 15 dias depois de um atendimento e campanhas com desconto, só para quem aceitou no cadastro ou no Perfil (consentimento). Você pode desligar em Perfil quando quiser.',
         ]} />
         <p>Não vendemos os seus dados e não usamos ferramentas de publicidade ou de rastreamento de terceiros neste site.</p>
       </Section>

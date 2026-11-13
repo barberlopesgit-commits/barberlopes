@@ -33,7 +33,7 @@ model User {
   // Desconto de retorno: vem com a mensagem dos 15 dias e vale para o próximo agendamento até a data.
   returnDiscountPct   Int?
   returnDiscountUntil DateTime?
-  returnMessages      Boolean   @default(true) // o cliente pode recusar a mensagem de retorno no perfil
+  returnMessages      Boolean   @default(true) // aceita convites e promoções por WhatsApp (retorno de 15 dias e campanhas). Cadastro pelo site e Google gravam a escolha da pessoa
   deletedAt           DateTime? // conta excluída: dados pessoais já removidos, histórico financeiro mantido
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt

@@ -2,6 +2,7 @@ import { prisma } from '../db.js';
 import { HttpError } from '../lib/errors.js';
 import { addDays, localDate, nowLocal, weekday } from '../lib/time.js';
 import { serviceNames } from '../lib/serialize.js';
+import { csvMoney, toCsv } from '../lib/csv.js';
 
 // Regras do financeiro (cada valor entra uma única vez):
 // - Barbearia: atendimento CONCLUÍDO gera receita "a receber" no valor dos serviços MENOS o que o plano VIP cobriu.
@@ -227,12 +228,9 @@ export async function cashClosing(period, date) {
 const METHOD_NAMES = { PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', CASH: 'Dinheiro', TRANSFER: 'Transferência', BOLETO: 'Boleto', OTHER: 'Outra', NONE: 'Não informada' };
 export function closingCsv(c) {
   const brDate = (iso) => iso.split('-').reverse().join('/');
-  const money = (v) => v.toFixed(2).replace('.', ',');
-  // Aspas para o separador; apóstrofo impede que o Excel execute como fórmula um nome digitado por um cliente.
-  const cell = (v) => { const t = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
   const rows = [['Fechamento', `${brDate(c.from)} a ${brDate(c.to)}`], [], ['Resumo', 'Valor']];
   const add = (...r) => rows.push(r);
-  const num = (v) => ({ num: money(v) });
+  const num = csvMoney;
   add('Entradas', num(c.received)); add('Taxas', num(c.fees)); add('Despesas pagas', num(c.expenses.total)); add('Saldo', num(c.balance));
   add('A receber', num(c.receivable.total)); add('Estornos', num(c.refunds.total)); add('Comissões geradas', num(c.commissions.total));
   const entries = (title, list) => {
@@ -252,7 +250,7 @@ export function closingCsv(c) {
   appts('Atendimentos concluídos', c.appointments.completed); appts('Agendamentos confirmados', c.appointments.confirmed);
   appts('Faltas', c.appointments.noShow); appts('Cancelados', c.appointments.cancelled);
   appts(`Agendados para ${brDate(c.next.date)}`, c.next);
-  return `\uFEFF${rows.map((r) => r.map((v) => (v?.num !== undefined ? v.num : cell(v))).join(';')).join('\r\n')}\r\n`;
+  return toCsv(rows);
 }
 
 /* ---------- Relatório ---------- */

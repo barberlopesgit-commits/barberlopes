@@ -23,14 +23,15 @@ const registerSchema = z.object({
   email,
   phone: phoneSchema.optional(),
   password: z.string().min(8, 'A senha precisa ter 8+ caracteres').max(128),
+  acceptsPromos: z.boolean().optional(), // caixa no cadastro: convites e promoções por WhatsApp
 });
 const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
 
 authRouter.post('/register', limiter(100), validate(registerSchema), async (req, res) => {
-  const { name, email, phone, password } = req.valid.body;
+  const { name, email, phone, password, acceptsPromos } = req.valid.body;
   if (await prisma.user.findUnique({ where: { email } })) throw new HttpError(409, 'Este e-mail já está cadastrado.');
   const user = await prisma.user.create({
-    data: { name, email, phone: phone ?? null, passwordHash: await hashPassword(password) },
+    data: { name, email, phone: phone ?? null, passwordHash: await hashPassword(password), returnMessages: acceptsPromos === true },
     include: { barber: true },
   });
   res.status(201).json({ token: signToken(user), user: serializeUser(user) });

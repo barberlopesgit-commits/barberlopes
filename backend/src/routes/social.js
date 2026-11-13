@@ -75,7 +75,7 @@ socialRouter.get('/:provider/callback', async (req, res) => {
         user = await prisma.user.update({ where: { id: existing.id }, data, include: { barber: true } });
       } else {
         user = await prisma.user.create({
-          data: { name: (prof.name || email.split('@')[0]).slice(0, 80), email, emailVerified: prof.verified, avatarUrl: prof.avatar?.startsWith('https://') ? prof.avatar : null },
+          data: { name: (prof.name || email.split('@')[0]).slice(0, 80), email, emailVerified: prof.verified, returnMessages: false /* aceita promoções depois, no Perfil */, avatarUrl: prof.avatar?.startsWith('https://') ? prof.avatar : null },
           include: { barber: true },
         });
       }

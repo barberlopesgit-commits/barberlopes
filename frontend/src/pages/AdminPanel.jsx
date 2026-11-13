@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { CalendarDays, Clock, Crown, Images, Landmark, LayoutDashboard, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UsersRound, UtensilsCrossed } from 'lucide-react';
+import { CalendarDays, Clock, Crown, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Overview from '../components/admin/Overview';
 import AppointmentsAdmin from '../components/admin/AppointmentsAdmin';
 import ClientsAdmin from '../components/admin/ClientsAdmin';
+import CrmAdmin from '../components/admin/crm/CrmAdmin';
 import TeamAdmin from '../components/admin/TeamAdmin';
 import ServicesAdmin from '../components/admin/ServicesAdmin';
 import AdminsAdmin from '../components/admin/AdminsAdmin';
@@ -21,6 +22,7 @@ const GROUPS = [
     { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
     { id: 'appointments', label: 'Agendamentos', icon: CalendarDays, C: AppointmentsAdmin },
     { id: 'clients', label: 'Clientes', icon: Users, C: ClientsAdmin },
+    { id: 'crm', label: 'CRM', icon: Megaphone, C: CrmAdmin },
   ]],
   ['Vendas', [
     { id: 'orders', label: 'Pedidos', icon: Receipt, C: OrdersManager },

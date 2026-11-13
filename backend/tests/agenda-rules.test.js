@@ -54,8 +54,10 @@ describe('agenda: mudanças, regras e concorrência', () => {
     expect(any).toContain('10:00'); // sem preferência: vale qualquer barbeiro livre
     const { body } = await book('10:00', ['cabelo', 'barba'], { barberId: 'any' }).expect(201);
     expect(body.barberId).toBe('bruno');
+    let offset = 3;
+    while (nextOpenDate(offset) === ctx.date) offset++; // na sexta, os dois cairiam na mesma segunda-feira
     const otherDay = await request(app).get('/api/appointments/availability').set(ctx.client.auth)
-      .query({ date: nextOpenDate(3), barberId: 'rafael', serviceIds: 'cabelo,barba' }).then((r) => r.body.map((s) => s.time));
+      .query({ date: nextOpenDate(offset), barberId: 'rafael', serviceIds: 'cabelo,barba' }).then((r) => r.body.map((s) => s.time));
     expect(otherDay).toContain('10:00');
     expect(await times('barba')).not.toEqual(rafael);
   });

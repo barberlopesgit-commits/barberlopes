@@ -17,7 +17,7 @@ export default function Login() {
   const from = useLocation().state?.from;
   const home = homePath(user);
   const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', acceptsPromos: false });
   const [error, setError] = useState(new URLSearchParams(window.location.search).get('error') || '');
   const [loading, setLoading] = useState(false);
 
@@ -55,6 +55,12 @@ export default function Login() {
               {mode === 'login' && <Link to="/recuperar-senha" state={{ email: form.email }} className="mb-1 py-1 text-sm text-zinc-400 hover:text-gold">Esqueci minha senha</Link>}</div>
             <PasswordInput id="password" required minLength={8} value={form.password} onChange={set('password')} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
           </div>
+          {mode === 'register' && (
+            <label className="flex items-start gap-3 text-sm text-zinc-300">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#d4af37]" checked={form.acceptsPromos} onChange={(e) => setForm({ ...form, acceptsPromos: e.target.checked })} />
+              <span>Quero receber convites e promoções da barbearia pelo WhatsApp. Dá para desligar quando quiser, no Perfil.</span>
+            </label>
+          )}
           {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
           <button className="btn-gold w-full" disabled={loading}>{loading ? <><Spinner />Aguarde...</> : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
         </form>
