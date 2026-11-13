@@ -433,6 +433,11 @@ export const crmApi = {
   async segments(days) { return (await http.get('/admin/crm/segments', { params: { days } })).data; },
   async segment(id, days) { return (await http.get(`/admin/crm/segments/${id}`, { params: { days } })).data; },
   async segmentCsv(id, days) { return (await http.get(`/admin/crm/segments/${id}/export`, { params: { days }, responseType: 'blob' })).data; },
+  async settings() { return (await http.get('/admin/crm/settings')).data; },
+  async saveSettings(data) { return (await http.put('/admin/crm/settings', data)).data; },
+  async campaigns() { return (await http.get('/admin/crm/campaigns')).data; },
+  async createCampaign(data) { return (await http.post('/admin/crm/campaigns', data)).data; },
+  async campaignAction(id, action) { return (await http.post(`/admin/crm/campaigns/${id}/${action}`)).data; },
 };
 
 export const adminManageApi = {

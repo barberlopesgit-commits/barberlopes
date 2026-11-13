@@ -5,6 +5,7 @@ import { waMessage } from './waTemplates.js';
 import { serviceNames } from '../lib/serialize.js';
 import * as google from './google.js';
 import { prisma } from '../db.js';
+import { grantDiscount } from './discount.js';
 
 const first = (n) => n.split(' ')[0];
 const label = (a) => `${serviceNames(a)} - ${longDate(a.date)} às ${a.time}`;
@@ -19,14 +20,11 @@ export function afterCreate(a) {
   ]).then(log);
 }
 
-// Reserva que usou o desconto de retorno e foi cancelada dentro da validade: o cliente recebe o desconto de volta
-// (se não tiver outro ativo).
+// Reserva que usou um desconto e foi cancelada dentro da validade: o cliente recebe o desconto de volta
+// (fica o melhor, se já tiver outro ativo).
 async function restoreDiscount(a) {
   if (!a.discountPct || !(a.discountUntil > new Date())) return;
-  await prisma.user.updateMany({
-    where: { id: a.userId, OR: [{ returnDiscountUntil: null }, { returnDiscountUntil: { lt: new Date() } }] },
-    data: { returnDiscountPct: a.discountPct, returnDiscountUntil: a.discountUntil },
-  });
+  await grantDiscount(prisma, a.userId, { pct: a.discountPct, until: a.discountUntil, campaignId: a.discountCampaignId });
 }
 
 export function afterCancel(a, by) {

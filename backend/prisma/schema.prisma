@@ -35,6 +35,7 @@ model User {
   returnDiscountUntil DateTime?
   returnMessages      Boolean   @default(true) // aceita convites e promoções por WhatsApp (retorno de 15 dias e campanhas). Cadastro pelo site e Google gravam a escolha da pessoa
   deletedAt           DateTime? // conta excluída: dados pessoais já removidos, histórico financeiro mantido
+  discountCampaignId  String? // de onde veio o desconto ativo: campanha (id) ou convite de 15 dias (vazio)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -45,6 +46,7 @@ model User {
   orders             Order[]
   subscriptions      Subscription[]
   eventRegistrations EventRegistration[]
+  campaignRecipients CampaignRecipient[]
   asaasCustomerId    String?             @unique // cliente no Asaas (o CPF fica só lá, não no nosso banco)
 }
 
@@ -113,24 +115,25 @@ model Service {
 }
 
 model Appointment {
-  id             String            @id @default(cuid())
-  userId         String
-  user           User              @relation(fields: [userId], references: [id])
-  barberId       String
-  barber         Barber            @relation(fields: [barberId], references: [id])
-  date           String // YYYY-MM-DD (horário local da barbearia)
-  time           String // HH:mm de início (= startMin), mantido para exibição
-  startMin       Int // minutos desde 00:00 no horário local
-  endMin         Int // startMin + duração total dos serviços
-  status         AppointmentStatus @default(CONFIRMED)
-  priceCents     Int // soma dos serviços no momento da reserva
-  duration       Int // soma das durações
-  googleEventId  String?
-  reminderSentAt DateTime?
-  followUpSentAt DateTime? // mensagem de retorno 15 dias depois do atendimento concluído (uma vez só)
-  discountPct    Int? // desconto de retorno aplicado nesta reserva (os preços dos serviços já estão com desconto)
-  discountUntil  DateTime? // validade do desconto usado: se cancelar dentro dela, o cliente recebe o desconto de volta
-  createdAt      DateTime          @default(now())
+  id                 String            @id @default(cuid())
+  userId             String
+  user               User              @relation(fields: [userId], references: [id])
+  barberId           String
+  barber             Barber            @relation(fields: [barberId], references: [id])
+  date               String // YYYY-MM-DD (horário local da barbearia)
+  time               String // HH:mm de início (= startMin), mantido para exibição
+  startMin           Int // minutos desde 00:00 no horário local
+  endMin             Int // startMin + duração total dos serviços
+  status             AppointmentStatus @default(CONFIRMED)
+  priceCents         Int // soma dos serviços no momento da reserva
+  duration           Int // soma das durações
+  googleEventId      String?
+  reminderSentAt     DateTime?
+  followUpSentAt     DateTime? // mensagem de retorno 15 dias depois do atendimento concluído (uma vez só)
+  discountPct        Int? // desconto de retorno aplicado nesta reserva (os preços dos serviços já estão com desconto)
+  discountUntil      DateTime? // validade do desconto usado: se cancelar dentro dela, o cliente recebe o desconto de volta
+  discountCampaignId String? // campanha que deu o desconto usado (resultado da campanha)
+  createdAt          DateTime          @default(now())
   // Trava final contra sobreposição: constraint EXCLUDE "Appointment_no_overlap" (criada em SQL na migration,
   // o Prisma não modela esse tipo): mesmo barbeiro + mesma data + intervalos que se cruzam, exceto cancelados.
 
@@ -703,4 +706,54 @@ model EventRegistration {
   @@unique([userId, idempotencyKey])
   @@index([eventId, status])
   @@index([status, expiresAt])
+}
+
+// ---------- CRM: campanhas pelo WhatsApp ----------
+
+enum CampaignStatus {
+  SENDING // na fila: sai aos poucos, das 9h às 20h, até o limite do dia
+  PAUSED
+  DONE
+  CANCELLED
+}
+
+enum RecipientStatus {
+  PENDING
+  SENDING // reservado por uma rodada de envio
+  SENT
+  FAILED
+  SKIPPED // não podia mais receber na hora (recusou promoções, sem celular, conta excluída) ou campanha cancelada
+}
+
+model Campaign {
+  id           String              @id @default(cuid())
+  name         String
+  segment      String // público (crm.js)
+  segmentDays  Int? // dias do público "inativos"
+  message      String // texto do dono (sem dados de cliente)
+  discountPct  Int?
+  discountDays Int?
+  status       CampaignStatus      @default(SENDING)
+  createdById  String?
+  createdAt    DateTime            @default(now())
+  finishedAt   DateTime?
+  recipients   CampaignRecipient[]
+
+  @@index([status, createdAt])
+}
+
+model CampaignRecipient {
+  id         String          @id @default(cuid())
+  campaignId String
+  campaign   Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status     RecipientStatus @default(PENDING)
+  sentAt     DateTime?
+  sentOn     String? // dia local do envio (limite por dia)
+  error      String?
+
+  @@unique([campaignId, userId])
+  @@index([campaignId, status])
+  @@index([sentOn])
 }

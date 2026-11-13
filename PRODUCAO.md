@@ -352,7 +352,7 @@ Sem domínio verificado o Resend só entrega no e-mail de quem criou a conta Res
 
 ## 10. WhatsApp: avisos automáticos (pago pelo dono)
 
-**O que o sistema envia:** ao barbeiro (novo agendamento e cancelamento); ao cliente (confirmação, lembrete antes do horário, cancelamento pela barbearia, pedido pago e pronto para retirar, inscrição em evento confirmada, situação do VIP). Cerca de 3 a 4 mensagens por agendamento. Toda mensagem fica registrada, e uma falha de WhatsApp **nunca** cancela agendamento, pedido ou inscrição.
+**O que o sistema envia:** ao barbeiro (novo agendamento e cancelamento); ao cliente (confirmação, lembrete antes do horário, cancelamento pela barbearia, pedido pago e pronto para retirar, inscrição em evento confirmada, situação do VIP). Cerca de 3 a 4 mensagens por agendamento. **Campanhas do CRM** (Administração → CRM): só para quem aceitou promoções no cadastro ou no Perfil, das 9h às 20h, poucas por minuto e até o limite por dia definido na própria tela (padrão 50); na API oficial usam o modelo de marketing `campanha_cliente`. Toda mensagem fica registrada, e uma falha de WhatsApp **nunca** cancela agendamento, pedido ou inscrição.
 
 | | **Z-API** (recomendado) | **API oficial da Meta** |
 |---|---|---|
@@ -385,7 +385,7 @@ A Meta só entrega mensagem iniciada pela barbearia (confirmação, lembrete, av
 3. **Gerar token** → escolha o app → validade **Nunca** → permissões `business_management`, `whatsapp_business_messaging` e `whatsapp_business_management`.
 4. O token aparece uma vez só: vai em `WA_CLOUD_TOKEN` (no `.env`/Render; nunca em conversa ou grupo).
 
-**3. Criar os 8 modelos** em **WhatsApp Manager → Modelos de mensagem → Criar modelo**, na mesma conta do número. Para cada um: idioma **Português (BR)**, nome e corpo **exatamente** como abaixo, e um exemplo para cada variável (a Meta exige). Categoria: `retorno_cliente` e `retorno_cliente_desconto` são **Marketing** (convite e desconto); os outros seis são **Utilidade**. Depois de aprovada, a categoria não pode ser editada, e marcar marketing como utilidade de forma repetida pode gerar restrições da Meta.
+**3. Criar os 9 modelos** em **WhatsApp Manager → Modelos de mensagem → Criar modelo**, na mesma conta do número. Para cada um: idioma **Português (BR)**, nome e corpo **exatamente** como abaixo, e um exemplo para cada variável (a Meta exige). Categoria: `retorno_cliente`, `retorno_cliente_desconto` e `campanha_cliente` são **Marketing** (convite, desconto e campanhas do CRM); os outros seis são **Utilidade**. Depois de aprovada, a categoria não pode ser editada, e marcar marketing como utilidade de forma repetida pode gerar restrições da Meta.
 
 | Nome | Corpo |
 |---|---|
@@ -397,6 +397,7 @@ A Meta só entrega mensagem iniciada pela barbearia (confirmação, lembrete, av
 | `aviso_cliente` | Olá! Temos uma atualização da {{1}} para você: {{2}} Qualquer dúvida, fale com a barbearia. |
 | `retorno_cliente` | Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Que tal agendar o próximo? É só acessar {{3}} e escolher o horário. |
 | `retorno_cliente_desconto` | Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Agende até {{3}} e ganhe {{4}}% de desconto, aplicado na hora pelo site: {{5}}. Te esperamos! |
+| `campanha_cliente` | Olá, {{1}}! {{2}} Agende pelo site: {{3}} Para não receber promoções, desligue no seu perfil do site. |
 
 Exemplos para as variáveis: nome `Ana`, barbearia `Barbearia Lopes`, atendimento `Corte de cabelo - sábado, 25/10 às 10:00`, barbeiro `Rafael`, hora `10:00`. No `aviso_cliente`, a variável 2 leva a frase inteira (ex.: `Seu pedido nº 12 está pronto para retirar.`): é o modelo com mais chance de pedir ajuste na revisão; se for recusado, só os avisos de loja, eventos e VIP deixam de sair.
 

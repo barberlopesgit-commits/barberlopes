@@ -51,13 +51,14 @@ export async function deleteAccount(userId) {
 
     await tx.eventRegistration.updateMany({ where: { userId }, data: { participantName: REMOVED_NAME, artistName: null, phone: '', notes: null } });
     await tx.notification.deleteMany({ where: { userId } });
+    await tx.campaignRecipient.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'SKIPPED', error: 'conta excluída' } });
     await tx.socialAccount.deleteMany({ where: { userId } });
     await tx.passwordReset.deleteMany({ where: { userId } });
     await tx.user.update({
       where: { id: userId },
       data: {
         name: REMOVED_NAME, email: `removido-${userId}@excluido.invalid`, emailVerified: false, phone: null, passwordHash: null, avatarUrl: null,
-        asaasCustomerId: null, returnMessages: false, returnDiscountPct: null, returnDiscountUntil: null,
+        asaasCustomerId: null, returnMessages: false, returnDiscountPct: null, returnDiscountUntil: null, discountCampaignId: null,
         tokenVersion: { increment: 1 }, deletedAt: new Date(), // encerra todas as sessões
       },
     });

@@ -5,6 +5,7 @@ import { serviceNames } from '../lib/serialize.js';
 import { notify } from './notify.js';
 import { waMessage } from './waTemplates.js';
 import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS } from './settings.js';
+import { endOfDay, grantDiscount } from './discount.js';
 
 export const FOLLOW_UP_DAYS = 15;
 
@@ -40,8 +41,7 @@ export async function sendFollowUps(now = nowLocal()) {
     }
     // O desconto fica guardado no cliente (percentual e validade de agora): mudar o percentual depois não afeta quem já recebeu.
     const untilDate = addDays(now.date, RETURN_DISCOUNT_DAYS);
-    const until = new Date(`${untilDate}T23:59:59-03:00`); // fim do dia, horário de Brasília
-    await prisma.user.update({ where: { id: a.userId }, data: { returnDiscountPct: percent, returnDiscountUntil: until } });
+    await grantDiscount(prisma, a.userId, { pct: percent, until: endOfDay(untilDate) }); // fica o melhor, se já tiver um de campanha
     await notify({ userId: a.userId, phone: a.user.phone, ...waMessage('retorno_cliente_desconto', firstName, config.SHOP_NAME, untilDate.split('-').reverse().slice(0, 2).join('/'), percent, link) });
   }
 }

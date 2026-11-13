@@ -60,7 +60,7 @@ export default function Booking() {
   const [done, setDone] = useState(null); // lista de atendimentos criados
   const [error, setError] = useState('');
 
-  // Desconto de retorno (mensagem dos 15 dias): o servidor aplica na reserva; aqui só mostra.
+  // Desconto (convite de 15 dias ou campanha): o servidor aplica na reserva; aqui só mostra.
   const [discount, setDiscount] = useState(null);
   useEffect(() => { userApi.me().then((u) => setDiscount(u.returnDiscount ?? null)).catch(() => {}); }, []);
 
@@ -75,7 +75,7 @@ export default function Booking() {
   const kidsTotal = kidsLine ? withDiscount([kidsLine], !chosen.length) : 0;
   const total = adultTotal + kidsTotal;
   const fullTotal = chosen.reduce((t, s) => t + s.price, 0) + (kidsLine?.price ?? 0);
-  const discountNote = discount && <span className="text-sm text-green-400">{discount.percent}% de desconto de retorno (até {formatDateBR(toISODate(new Date(discount.until)))})</span>;
+  const discountNote = discount && <span className="text-sm text-green-400">{discount.percent}% de desconto (até {formatDateBR(toISODate(new Date(discount.until)))})</span>;
   const labels = [...chosen.map((s) => s.label), ...(kidsLine ? [kidsLine.label] : [])].join(' + ');
   // Serviços de um atendimento só (sem família ou só as crianças)
   const singleIds = chosen.length ? serviceIds : Array(kids).fill(kidsService?.id);

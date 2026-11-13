@@ -15,6 +15,8 @@ export const TEMPLATES = {
   // 15 dias depois do atendimento concluído (uma vez só), se o cliente ainda não marcou outro horário.
   retorno_cliente: 'Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Que tal agendar o próximo? É só acessar {{3}} e escolher o horário.',
   aviso_cliente: 'Olá! Temos uma atualização da {{1}} para você: {{2}} Qualquer dúvida, fale com a barbearia.',
+  // Campanhas do CRM (Marketing): {{2}} é o texto da campanha. Termina com como deixar de receber.
+  campanha_cliente: 'Olá, {{1}}! {{2}} Agende pelo site: {{3}} Para não receber promoções, desligue no seu perfil do site.',
 };
 
 // Valor de variável aceito pela Meta: sem quebra de linha/tabulação, sem 4+ espaços seguidos e nunca vazio.

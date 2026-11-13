@@ -218,17 +218,17 @@ async function bookInTx(tx, userId, { services, barberId, date, start, day, incl
   }
   const barber = rank(free, appts, date)[0];
 
-  // Desconto de retorno válido: aplicado nesta reserva e consumido (volta se cancelar dentro da validade).
-  const u = discount ? await tx.user.findUnique({ where: { id: userId }, select: { returnDiscountPct: true, returnDiscountUntil: true } }) : null;
+  // Desconto válido (convite de 15 dias ou campanha): aplicado nesta reserva e consumido (volta se cancelar dentro da validade).
+  const u = discount ? await tx.user.findUnique({ where: { id: userId }, select: { returnDiscountPct: true, returnDiscountUntil: true, discountCampaignId: true } }) : null;
   const pct = u?.returnDiscountPct && u.returnDiscountUntil > new Date() ? u.returnDiscountPct : 0;
   const lines = services.list.map((x) => ({ ...x, priceCents: Math.round((x.priceCents * (100 - pct)) / 100) }));
-  if (pct) await tx.user.update({ where: { id: userId }, data: { returnDiscountPct: null, returnDiscountUntil: null } });
+  if (pct) await tx.user.update({ where: { id: userId }, data: { returnDiscountPct: null, returnDiscountUntil: null, discountCampaignId: null } });
 
   return tx.appointment.create({
     data: {
       userId, barberId: barber.id, date, time: fromMin(start), startMin: start, endMin: end,
       priceCents: lines.reduce((t, x) => t + x.priceCents, 0), duration: services.duration,
-      ...(pct && { discountPct: pct, discountUntil: u.returnDiscountUntil }),
+      ...(pct && { discountPct: pct, discountUntil: u.returnDiscountUntil, discountCampaignId: u.discountCampaignId }),
       services: { create: lines.map((x, i) => ({ serviceId: x.id, name: x.name, priceCents: x.priceCents, duration: x.duration, qty: x.qty, sortOrder: i })) },
     },
     include,

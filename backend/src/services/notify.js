@@ -11,4 +11,5 @@ export async function notify({ barberId = null, userId = null, phone, message, t
     catch (e) { status = 'FAILED'; error = String(e.message).slice(0, 200); console.error('[notify]', error); }
   }
   await prisma.notification.create({ data: { barberId, userId, toPhone: phone || '', message, status, error } });
+  return { status, error };
 }
