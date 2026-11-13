@@ -1,6 +1,7 @@
 import { prisma } from '../db.js';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
+import { publicBarber } from '../lib/serialize.js';
 import { addDays, fromMin, isDateStr, nowLocal, overlaps, toMin } from '../lib/time.js';
 import { breaksOf, fitsDay, getDay } from './hours.js';
 import { barberDayOn, loadBarberDays } from './barberHours.js';
@@ -111,7 +112,7 @@ function rank(barbers, appts, date) {
 }
 
 const activeBarbers = (db, barberId) =>
-  db.barber.findMany({ where: { active: true, ...(barberId && barberId !== 'any' && { id: barberId }) } });
+  db.barber.findMany({ where: { active: true, ...(barberId && barberId !== 'any' && { id: barberId }) }, include: { user: { select: { avatarUrl: true } } } });
 
 // Barbeiros que podem fazer estes serviços: com serviço infantil, só quem corta infantil.
 async function barbersFor(db, barberId, kids) {
@@ -155,7 +156,7 @@ export async function barbersAt(date, time, serviceIds) {
   const from = firstStart(date, now);
   return barbers.filter((b) => barberStarts(dayOf(day, b.id), busyOf(b.id, date), duration, from).includes(start))
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((b) => ({ id: b.id, name: b.name, role: b.specialty, kids: b.kids }));
+    .map(publicBarber);
 }
 
 export async function nextAvailable(barberId = 'any', serviceIds) {

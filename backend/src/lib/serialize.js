@@ -2,6 +2,9 @@ import { publicUrl } from '../services/storage.js';
 import { nationalPhone } from './phone.js';
 import { fromMin } from './time.js';
 
+// Barbeiro no site (agendamento): a foto é a do perfil da conta ligada a ele (enviada no Perfil ou a do Google).
+export const publicBarber = (b) => ({ id: b.id, name: b.name, role: b.specialty, kids: b.kids, photo: publicUrl(b.user?.avatarUrl) || null });
+
 export const serializeUser = (u) => ({
   id: u.id, name: u.name, email: u.email, phone: nationalPhone(u.phone), avatar: publicUrl(u.avatarUrl) || '',
   role: u.role.toLowerCase(), barberId: u.barber?.id,

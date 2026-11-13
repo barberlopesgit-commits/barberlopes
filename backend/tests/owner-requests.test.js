@@ -60,7 +60,7 @@ describe('horário antes do barbeiro', () => {
     const at = (time, serviceIds = 'cabelo') => request(app).get('/api/appointments/barbers-at').set(client.auth).query({ date: nextOpenDate(), time, serviceIds }).expect(200).then((r) => r.body);
     const ids = (list) => list.map((b) => b.id).sort();
     expect(ids(await at('10:00'))).toEqual(['bruno']);
-    expect(await at('10:00')).toEqual([{ id: 'bruno', name: 'Bruno', role: '', kids: true }]);
+    expect(await at('10:00')).toEqual([{ id: 'bruno', name: 'Bruno', role: '', kids: true, photo: null }]);
     expect(ids(await at('09:00', 'cabelo,barba'))).toEqual(['bruno']); // 09:00–10:15 cruza com o Rafael
     expect(ids(await at('11:30'))).toEqual(['bruno', 'rafael']);
     expect(await at('10:03')).toEqual([]); // fora dos horários oferecidos

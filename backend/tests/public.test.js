@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/app.js';
-import { resetDb } from './helpers.js';
+import { prisma } from '../src/db.js';
+import { createUser, resetDb } from './helpers.js';
 
 beforeAll(resetDb);
 
@@ -30,5 +31,17 @@ describe('rotas públicas', () => {
   it('rota inexistente devolve 404 em JSON', async () => {
     const { body } = await request(app).get('/api/nao-existe').expect(404);
     expect(body.message).toBeTruthy();
+  });
+});
+
+describe('foto do barbeiro no agendamento', () => {
+  it('vem do perfil da conta ligada ao barbeiro; sem conta ou sem foto, fica vazia', async () => {
+    await resetDb();
+    const barber = await createUser({ role: 'BARBER', barberId: 'rafael' });
+    await prisma.user.update({ where: { id: barber.user.id }, data: { avatarUrl: '/uploads/media/avatar/abc.webp' } });
+    const { body } = await request(app).get('/api/barbers').expect(200);
+    expect(body.find((b) => b.id === 'rafael').photo).toMatch(/^https?:\/\/.+\/uploads\/media\/avatar\/abc\.webp$/);
+    expect(body.find((b) => b.id === 'bruno').photo).toBeNull();
+    expect(JSON.stringify(body)).not.toContain(barber.user.email); // só nome, especialidade e foto
   });
 });

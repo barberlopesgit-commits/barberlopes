@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, CalendarPlus, MessageCircle, CheckCircle2, Check, Clock, CalendarSearch, Baby, Minus, Plus } from 'lucide-react';
+import { ChevronLeft, CalendarPlus, MessageCircle, CheckCircle2, Check, Clock, CalendarSearch, Baby, Minus, Plus, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { closedReason, useShop } from '../context/ShopContext';
 import { appointmentApi, errorMessage, userApi } from '../services/api';
@@ -22,11 +22,20 @@ const Option = ({ selected, onClick, children, role = 'button', ...rest }) => (
 );
 const KidsBadge = () => <span className="flex shrink-0 items-center gap-1 rounded-full border border-sky-400/50 bg-sky-400/10 px-3 py-1 text-sm font-semibold text-sky-300"><Baby className="h-4 w-4" />Corte infantil</span>;
 
+// Foto do perfil do barbeiro; sem foto, as iniciais. "Sem preferência" mostra um ícone.
+function BarberPhoto({ b }) {
+  const box = 'h-12 w-12 shrink-0 rounded-full border border-gold/50';
+  if (b.id === 'any') return <span className={`${box} flex items-center justify-center bg-zinc-900 text-gold`}><Users className="h-5 w-5" aria-hidden="true" /></span>;
+  if (b.photo) return <img src={b.photo} alt="" loading="lazy" referrerPolicy="no-referrer" className={`${box} object-cover`} />;
+  const initials = b.name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+  return <span className={`${box} flex items-center justify-center bg-zinc-900 font-semibold text-gold`} aria-hidden="true">{initials}</span>;
+}
+
 function BarberList({ list, selected, onPick, disabledId, disabledNote }) {
   return list.map((b) => (
     <Option key={b.id} selected={selected === b.id} disabled={b.id === disabledId} onClick={() => onPick(b.id)}>
       <div className="flex items-center justify-between gap-3">
-        <div><p className="font-semibold">{b.name}</p><p className="text-sm text-zinc-400">{b.id === disabledId ? disabledNote : b.role}</p></div>
+        <div className="flex min-w-0 items-center gap-3"><BarberPhoto b={b} /><div><p className="font-semibold">{b.name}</p><p className="text-sm text-zinc-400">{b.id === disabledId ? disabledNote : b.role}</p></div></div>
         {b.kids && <KidsBadge />}
       </div>
     </Option>

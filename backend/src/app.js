@@ -24,6 +24,7 @@ import { adminFinanceRouter, barberFinanceRouter } from './routes/finance.js';
 import { adminManageRouter } from './routes/adminManage.js';
 import { crmRouter } from './routes/crm.js';
 import { serializeAsset } from './services/media.js';
+import { publicBarber } from './lib/serialize.js';
 import { publicSchedule } from './services/hours.js';
 
 export const app = express();
@@ -71,8 +72,8 @@ api.get('/services', async (req, res) => {
   res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, kids: s.kids })));
 });
 api.get('/barbers', async (req, res) => {
-  const list = await prisma.barber.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
-  res.json(list.map((b) => ({ id: b.id, name: b.name, role: b.specialty, kids: b.kids })));
+  const list = await prisma.barber.findMany({ where: { active: true }, orderBy: { name: 'asc' }, include: { user: { select: { avatarUrl: true } } } });
+  res.json(list.map(publicBarber));
 });
 api.use('/', publicContentRouter); // GET /api/menu e /api/events
 api.use('/', customerRegistrationsRouter); // inscrição em eventos (cliente logado)
