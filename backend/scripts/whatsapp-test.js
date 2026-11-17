@@ -1,6 +1,6 @@
 // Uso: npm run whatsapp:test -- 5511999998888                (envia o modelo hello_world, que já vem aprovado)
 //      npm run whatsapp:test -- 5511999998888 lembrete_agendamento   (envia um modelo da barbearia com valores de exemplo)
-// Confere o provedor do .env (zapi ou cloud) sem precisar fazer um agendamento. Com console, testa a API oficial da Meta.
+// Confere o provedor do .env (zapi, omni ou cloud) sem precisar fazer um agendamento. Com console, testa a API oficial da Meta.
 // No Docker: docker compose exec api npm run whatsapp:test -- <número>
 import { config } from '../src/config.js';
 import { sendWhatsApp } from '../src/services/whatsapp.js';
@@ -21,7 +21,7 @@ const SAMPLES = {
 if (name !== 'hello_world' && !TEMPLATES[name]) { console.error(`Modelo desconhecido. Use hello_world ou: ${Object.keys(TEMPLATES).join(', ')}`); process.exit(1); }
 
 if (config.WHATSAPP_PROVIDER === 'console') config.WHATSAPP_PROVIDER = 'cloud'; // testa a API oficial antes de trocar o provedor no .env
-const msg = name === 'hello_world' && config.WHATSAPP_PROVIDER === 'zapi'
+const msg = name === 'hello_world' && ['zapi', 'omni'].includes(config.WHATSAPP_PROVIDER)
   ? waMessage('aviso_cliente', config.SHOP_NAME, 'Teste de envio pela Z-API.')
   : name === 'hello_world'
   ? { message: 'hello_world', template: { name: 'hello_world', language: 'en_US', params: [] } }
