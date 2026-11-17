@@ -6,6 +6,7 @@ import { useCart, MAX_QTY } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { PriceTag } from '../components/store/ProductCard';
 import { ErrorBlock, Skeleton } from '../components/ui/Spinner';
+import InPerson, { useOnlinePayments } from '../components/InPerson';
 
 // Botão de tamanho/cor: desabilitado (riscado) quando a combinação não tem estoque.
 const Choice = ({ value, selected, ok, onPick }) => (
@@ -24,6 +25,7 @@ export default function Product() {
   const [size, setSize] = useState(null);
   const [color, setColor] = useState(null);
   const [qty, setQty] = useState(1);
+  const online = useOnlinePayments();
 
   const load = useCallback(() => {
     setState('loading');
@@ -76,18 +78,20 @@ export default function Product() {
           {p.description && <p className="whitespace-pre-line text-zinc-300">{p.description}</p>}
           <div><p className="label">Tamanho</p><div className="flex flex-wrap gap-2">{p.sizes.map((s) => <Choice key={s} value={s} selected={size === s} ok={sizeOk(s)} onPick={setSize} />)}</div></div>
           <div><p className="label">Cor</p><div className="flex flex-wrap gap-2">{p.colors.map((c) => <Choice key={c} value={c} selected={color === c} ok={colorOk(c)} onPick={setColor} />)}</div></div>
-          <div className="flex flex-wrap items-center gap-4">
+          {online && <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center rounded-md border border-zinc-700" role="group" aria-label="Quantidade">
               <button className="px-3 py-2 disabled:opacity-40" onClick={() => setQty(qty - 1)} disabled={qty <= 1} aria-label="Diminuir"><Minus className="h-4 w-4" /></button>
               <span className="w-10 text-center" aria-live="polite">{qty}</span>
               <button className="px-3 py-2 disabled:opacity-40" onClick={() => setQty(qty + 1)} disabled={qty >= MAX_QTY} aria-label="Aumentar"><Plus className="h-4 w-4" /></button>
             </div>
             <button className="btn-gold" onClick={addToCart} disabled={!variant?.available}><ShoppingBag className="h-5 w-5" />Adicionar ao carrinho</button>
-          </div>
+          </div>}
           <p className="text-sm text-zinc-400" aria-live="polite">
             {!p.inStock ? 'Produto esgotado.' : !size || !color ? 'Escolha tamanho e cor.' : !variant || !variant.available ? 'Essa combinação está esgotada.' : variant.low ? 'Últimas unidades!' : 'Disponível.'}
           </p>
-          <p className="text-xs text-zinc-500">O estoque é conferido de novo ao finalizar a compra. Retirada na barbearia.</p>
+          {online
+            ? <p className="text-xs text-zinc-500">O estoque é conferido de novo ao finalizar a compra. Retirada na barbearia.</p>
+            : <InPerson text="Compra e pagamento direto na barbearia. Chame no WhatsApp para separar o seu." whatsappMessage={`Olá! Tenho interesse em ${p.name}${size ? `, tamanho ${size}` : ''}${color ? `, cor ${color}` : ''}.`} />}
         </div>
       </div>
     </div>

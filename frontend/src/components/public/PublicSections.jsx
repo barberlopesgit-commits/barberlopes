@@ -5,6 +5,7 @@ import { brl, formatDateBR } from '../../services/calendar';
 import { ErrorBlock, Skeleton } from '../ui/Spinner';
 import DemoBadge, { isDemo } from '../ui/DemoBadge';
 import RegistrationModal, { feeText, spotsText } from '../events/RegistrationModal';
+import Modal from '../ui/Modal';
 
 // Em página própria (/cardapio, /eventos) o título é o h1 da página.
 // logo: [arquivo, texto alternativo, largura, altura] no lugar do ícone (ex.: Espetinhos Lopes no cardápio).
@@ -24,45 +25,68 @@ const GridSkeleton = ({ n = 3, className = 'h-48' }) => (
 /* ---------- Cardápio ---------- */
 const Empty = ({ children }) => <p className="panel mt-8 text-zinc-400">{children}</p>;
 
+// Cardápio com fotos grandes: cada item é um cartão com a foto em destaque, o preço sobre a foto e a foto ampliada ao clicar.
+function MenuCard({ item: i, onOpen }) {
+  return (
+    <li className={`group flex flex-col overflow-hidden rounded-2xl border border-amber-900/30 bg-zinc-950/70 shadow-lg shadow-black/30 transition-all duration-300 hover:-translate-y-1 hover:border-gold/50 ${i.available ? '' : 'opacity-60'}`}>
+      <button type="button" onClick={() => i.image && onOpen(i)} disabled={!i.image} aria-label={i.image ? `Ver foto ampliada: ${i.name}` : undefined}
+        className="relative block aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-zinc-800 to-zinc-950 text-left disabled:cursor-default">
+        {i.image
+          ? <img src={i.image.url} srcSet={`${i.image.thumbUrl} 600w, ${i.image.url} 1200w`} sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw"
+              alt={i.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+          : <div className="flex h-full items-center justify-center"><UtensilsCrossed className="h-12 w-12 text-gold/30" aria-hidden="true" /></div>}
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 to-transparent" aria-hidden="true" />
+        <span className="absolute bottom-3 right-3 rounded-full bg-gold px-3 py-1 font-serif text-lg font-semibold text-zinc-950 shadow">{brl(i.price)}</span>
+        {!i.available && <span className="absolute left-3 top-3 rounded-full bg-zinc-950/90 px-3 py-1 text-xs text-zinc-300">Indisponível no momento</span>}
+      </button>
+      <div className="flex flex-1 flex-col gap-1 p-4">
+        <h3 className="text-lg font-semibold">{i.name} <DemoBadge id={i.id} className="ml-1 align-middle" /></h3>
+        {i.description && <p className="text-sm leading-relaxed text-zinc-400">{i.description}</p>}
+      </div>
+    </li>
+  );
+}
+
 export function MenuSection() {
   const { menu, has } = useContent();
   const [tab, setTab] = useState(null);
+  const [zoom, setZoom] = useState(null);
   const cats = menu.data ?? [];
   const current = cats.find((c) => c.id === tab) ?? cats[0];
   return (
     <section id="cardapio" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-16">
-      <SectionTitle as="h1" logo={['/brand/espetinhos-lopes.webp', 'Espetinhos Lopes', 320, 317]} sub="Espetinhos, lanches e bebidas para acompanhar o corte ou o evento. Peça no balcão: o pagamento é feito na barbearia.">Cardápio</SectionTitle>
-      {menu.status === 'loading' && <GridSkeleton n={6} className="h-28" />}
+      <SectionTitle as="h1" logo={['/brand/espetinhos-lopes.webp', 'Espetinhos Lopes', 320, 317]} sub="Espetinhos, lanches e bebidas para acompanhar o corte ou o evento.">Cardápio</SectionTitle>
+      <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-2 text-sm text-zinc-200"><UtensilsCrossed className="h-4 w-4 text-gold" aria-hidden="true" />Peça no balcão. O pagamento é feito na barbearia.</p>
+      {menu.status === 'loading' && <GridSkeleton n={6} className="h-72" />}
       {menu.status === 'error' && <div className="mt-8"><ErrorBlock message="Não foi possível carregar o cardápio agora." onRetry={menu.reload} /></div>}
       {menu.status === 'ready' && !has.cardapio && <Empty>O cardápio ainda está sendo preparado. Volte em breve!</Empty>}
       {current && menu.status !== 'error' && (
         <>
           {cats.length > 1 && (
-            <div className="mt-6 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categorias do cardápio">
+            <div className="sticky top-[72px] z-10 -mx-4 mt-8 flex gap-2 overflow-x-auto bg-zinc-950/90 px-4 py-3 backdrop-blur" role="tablist" aria-label="Categorias do cardápio">
               {cats.map((c) => (
                 <button key={c.id} role="tab" aria-selected={c.id === current.id} onClick={() => setTab(c.id)}
-                  className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm transition-colors ${c.id === current.id ? 'border-gold bg-gold text-zinc-950' : 'border-amber-900/40 text-zinc-300 hover:border-gold/60'}`}>{c.name}</button>
+                  className={`whitespace-nowrap rounded-full border px-5 py-2 text-sm font-medium transition-colors ${c.id === current.id ? 'border-gold bg-gold text-zinc-950' : 'border-amber-900/40 text-zinc-300 hover:border-gold/60'}`}>
+                  {c.name} <span className={c.id === current.id ? 'text-zinc-800' : 'text-zinc-500'}>({c.items.length})</span>
+                </button>
               ))}
             </div>
           )}
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="tabpanel" aria-label={current.name}>
-            {current.items.map((i) => (
-              <li key={i.id} className={`panel flex gap-4 !p-3 ${i.available ? '' : 'opacity-60'}`}>
-                {i.image ? <img src={i.image.thumbUrl} alt={i.name} loading="lazy" className="h-24 w-24 shrink-0 rounded-lg object-cover" />
-                  : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border border-amber-900/30 bg-gradient-to-br from-zinc-800 to-zinc-950"><UtensilsCrossed className="h-8 w-8 text-gold/40" aria-hidden="true" /></div>}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold">{i.name} <DemoBadge id={i.id} className="ml-1 align-middle" /></h3>
-                    <span className="whitespace-nowrap font-serif text-lg text-gold">{brl(i.price)}</span>
-                  </div>
-                  {i.description && <p className="mt-1 text-sm text-zinc-400">{i.description}</p>}
-                  {!i.available && <p className="mt-2 inline-block rounded-full border border-zinc-600 px-2 py-0.5 text-xs text-zinc-400">Indisponível no momento</p>}
-                </div>
-              </li>
-            ))}
+          <h2 className="mt-8 font-serif text-2xl text-gold">{current.name}</h2>
+          <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" role="tabpanel" aria-label={current.name}>
+            {current.items.map((i) => <MenuCard key={i.id} item={i} onOpen={setZoom} />)}
           </ul>
           {cats.some((c) => c.items.some((i) => isDemo(i.id))) && <DemoNote />}
         </>
+      )}
+      {zoom && (
+        <Modal open onClose={() => setZoom(null)} title={zoom.name} size="max-w-3xl">
+          <img src={zoom.image.url} alt={zoom.name} className="max-h-[55vh] w-full rounded-lg object-contain" />
+          <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+            {zoom.description ? <p className="max-w-xl text-sm text-zinc-300">{zoom.description}</p> : <span />}
+            <span className="font-serif text-2xl text-gold">{brl(zoom.price)}</span>
+          </div>
+        </Modal>
       )}
     </section>
   );

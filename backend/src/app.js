@@ -25,6 +25,7 @@ import { adminManageRouter } from './routes/adminManage.js';
 import { crmRouter } from './routes/crm.js';
 import { serializeAsset } from './services/media.js';
 import { publicBarber } from './lib/serialize.js';
+import { paymentsConfigured } from './services/paymentProvider.js';
 import { publicSchedule } from './services/hours.js';
 
 export const app = express();
@@ -56,6 +57,7 @@ api.get('/shop', async (req, res) => {
   const { week, exceptions } = await publicSchedule();
   res.json({
     name: config.SHOP_NAME, address: config.SHOP_ADDRESS, whatsapp: config.SHOP_WHATSAPP || null,
+    onlinePayments: paymentsConfigured(), // sem Asaas: loja, VIP e eventos pagos só na barbearia
     bookingWindowDays: config.BOOKING_WINDOW_DAYS, timezone: config.TZ_SHOP, stepMinutes: config.SLOT_STEP_MINUTES,
     cancelLimitMinutes: config.CLIENT_CANCEL_MIN_MINUTES, // cliente cancela pelo site até esse prazo antes do horário
     week, exceptions,

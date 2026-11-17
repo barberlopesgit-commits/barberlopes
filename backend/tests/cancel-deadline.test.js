@@ -14,7 +14,7 @@ async function startsIn(id, minutes) {
   const total = now.min + minutes;
   const date = addDays(now.date, Math.floor(total / 1440));
   const startMin = ((total % 1440) + 1440) % 1440;
-  await prisma.appointment.update({ where: { id }, data: { date, startMin, endMin: startMin + 45, time: fromMin(startMin) } });
+  await prisma.appointment.update({ where: { id }, data: { date, startMin, endMin: Math.min(startMin + 45, 1440), time: fromMin(startMin) } }); // o atendimento não passa da meia-noite
 }
 const cancel = (u, id) => request(app).patch(`/api/appointments/${id}/cancel`).set(u.auth);
 

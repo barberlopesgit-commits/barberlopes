@@ -51,7 +51,7 @@ export default function Navbar() {
     if (pathname === '/' && scrollToSection(id)) { e.preventDefault(); window.history.replaceState(null, '', `#${id}`); }
   };
   // Carrinho sempre à mão quando tem itens (ou na própria loja).
-  const cartLink = (count > 0 || pathname.startsWith('/loja')) && (
+  const cartLink = shop?.onlinePayments !== false && (count > 0 || pathname.startsWith('/loja')) && (
     <Link to="/carrinho" onClick={close} className="relative text-zinc-300 transition-colors hover:text-gold" aria-label={`Carrinho com ${count} item(ns)`}>
       <ShoppingBag className="h-6 w-6" />
       {count > 0 && <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-xs font-bold text-zinc-950">{count}</span>}

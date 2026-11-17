@@ -19,6 +19,16 @@ describe('rotas públicas', () => {
     expect(body.week[1]).toMatchObject({ weekday: 1, open: true, openTime: '09:00', closeTime: '20:00', breakStart: null });
   });
 
+  it('avisa o site se há pagamento online: sem Asaas, loja, VIP e eventos pagos ficam só na barbearia', async () => {
+    const { config } = await import('../src/config.js');
+    const saved = { PAYMENT_PROVIDER: config.PAYMENT_PROVIDER, ASAAS_API_KEY: config.ASAAS_API_KEY };
+    try {
+      expect((await request(app).get('/api/shop').expect(200)).body.onlinePayments).toBe(true);
+      Object.assign(config, { PAYMENT_PROVIDER: 'asaas', ASAAS_API_KEY: undefined });
+      expect((await request(app).get('/api/shop').expect(200)).body.onlinePayments).toBe(false);
+    } finally { Object.assign(config, saved); }
+  });
+
   it('serviços e barbeiros vêm do banco, só os ativos', async () => {
     const { body: services } = await request(app).get('/api/services').expect(200);
     expect(services.map((s) => s.id)).toEqual(['cabelo', 'barba', 'sobrancelha']); // o desativado não aparece

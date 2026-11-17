@@ -8,6 +8,7 @@ import { useContent } from '../../context/ContentContext';
 import Modal from '../ui/Modal';
 import DemoBadge from '../ui/DemoBadge';
 import { LoadingBlock, Spinner } from '../ui/Spinner';
+import InPerson, { useOnlinePayments } from '../InPerson';
 
 const maskCpf = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 const maskPhone = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d)(\d{4})$/, '$1-$2');
@@ -41,8 +42,10 @@ export default function RegistrationModal({ event: e, onClose }) {
   const [error, setError] = useState('');
   const [done, setDone] = useState(null);
   const key = useMemo(newKey, []); // mesma tentativa = mesma inscrição, mesmo com clique duplo ou conexão instável
-  const canRegister = e.registration === 'open';
   const paid = e.fee > 0;
+  const online = useOnlinePayments();
+  const inPerson = paid && !online; // evento pago sem pagamento online: inscrição na barbearia
+  const canRegister = e.registration === 'open' && !inPerson;
 
   useEffect(() => {
     if (step !== 'summary' || info) return;
@@ -106,6 +109,7 @@ export default function RegistrationModal({ event: e, onClose }) {
           {e.registration === 'full' && <p className="rounded-lg border border-zinc-700 p-3 text-sm text-zinc-300">As vagas deste evento acabaram.</p>}
           {e.registration === 'closed' && <p className="rounded-lg border border-zinc-700 p-3 text-sm text-zinc-300">{e.registrationOpen ? 'As inscrições para este evento estão encerradas.' : 'Este evento não tem inscrição pelo site.'}</p>}
           {canRegister && !isAuthenticated && <p className="text-sm text-zinc-400">Para se inscrever, entre na sua conta ou crie uma. Leva menos de um minuto.</p>}
+          {inPerson && e.registration === 'open' && <InPerson text="Inscrição e pagamento direto na barbearia." whatsappMessage={`Olá! Quero me inscrever no evento ${e.title}.`} />}
         </div>
       )}
 

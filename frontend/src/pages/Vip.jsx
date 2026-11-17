@@ -8,6 +8,7 @@ import { brl } from '../services/calendar';
 import Modal from '../components/ui/Modal';
 import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 import { IncludedServices, RENEWAL_NOTE } from '../components/vip/vipStatus';
+import InPerson, { useOnlinePayments } from '../components/InPerson';
 
 const maskCpf = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 
@@ -59,6 +60,7 @@ export default function Vip() {
   const [me, setMe] = useState(null);
   const [state, setState] = useState('loading');
   const [chosen, setChosen] = useState(null);
+  const online = useOnlinePayments();
 
   const load = useCallback(async () => {
     setState('loading');
@@ -93,13 +95,15 @@ export default function Vip() {
                 <IncludedServices services={p.services} />
                 {p.benefits.length > 0 && <ul className="space-y-1 text-sm text-zinc-300">{p.benefits.map((b) => <li key={b}>★ {b}</li>)}</ul>}
                 {p.rules && <details className="text-sm text-zinc-400"><summary className="cursor-pointer text-zinc-300">Regras de utilização</summary><p className="mt-2 whitespace-pre-line">{p.rules}</p></details>}
-                <button className="btn-gold mt-auto" disabled={open || (me && !me.enabled)} onClick={() => choose(p)}>{open ? 'Você já é assinante' : 'Assinar'}</button>
+                {online
+                  ? <button className="btn-gold mt-auto" disabled={open || (me && !me.enabled)} onClick={() => choose(p)}>{open ? 'Você já é assinante' : 'Assinar'}</button>
+                  : <div className="mt-auto"><InPerson text="Assinatura e pagamento direto na barbearia." whatsappMessage={`Olá! Quero assinar o plano ${p.name}.`} /></div>}
               </article>
             ))}
           </div>
         )}
       </div>
-      <p className="mt-6 flex gap-2 text-sm text-zinc-500"><Info className="mt-0.5 h-4 w-4 shrink-0" />{RENEWAL_NOTE}</p>
+      {online && <p className="mt-6 flex gap-2 text-sm text-zinc-500"><Info className="mt-0.5 h-4 w-4 shrink-0" />{RENEWAL_NOTE}</p>}
       {chosen && <SubscribeModal plan={chosen} needsCpf={me?.needsCpf} onClose={() => setChosen(null)} />}
     </div>
   );

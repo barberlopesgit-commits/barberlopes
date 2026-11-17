@@ -5,6 +5,7 @@ import { storeApi } from '../services/api';
 import { brl } from '../services/calendar';
 import { useCart } from '../context/CartContext';
 import { ErrorBlock, LoadingBlock } from '../components/ui/Spinner';
+import InPerson, { useOnlinePayments } from '../components/InPerson';
 
 // Carrinho conferido no servidor a cada mudança: preço atual, esgotados e quantidade máxima.
 export default function Cart() {
@@ -21,7 +22,14 @@ export default function Cart() {
       .then((q) => { setQuote(q); setState('ready'); }).catch(() => setState('error'));
   }, [key]);
   useEffect(() => { check(); }, [check]);
+  const online = useOnlinePayments();
 
+  if (!online) return (
+    <div className="mx-auto max-w-xl px-4 py-16">
+      <InPerson text="As compras da loja são feitas direto na barbearia. Veja os produtos no site e chame no WhatsApp para separar." whatsappMessage="Olá! Quero comprar um produto da loja." />
+      <Link to="/loja" className="btn-outline mt-6">Ver produtos</Link>
+    </div>
+  );
   if (!items.length) return (
     <div className="mx-auto max-w-3xl px-4 py-16 text-center">
       <ShoppingBag className="mx-auto h-12 w-12 text-zinc-600" />
