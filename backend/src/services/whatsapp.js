@@ -1,6 +1,7 @@
 import { config } from '../config.js';
 
-// Provedores: console (só log, padrão), zapi (usa seu WhatsApp via QR Code), cloud (API oficial da Meta).
+// Provedores: console (só log, padrão), zapi (Z-API clássica, via QR Code), omni (Z-API Omni, canal WhatsApp Web via QR Code),
+// cloud (API oficial da Meta).
 // `template` ({ name, params }, de waTemplates.js): a API oficial envia o modelo aprovado; os outros usam o texto.
 export async function sendWhatsApp(phone, text, template) {
   const opts = (body, headers) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
@@ -9,6 +10,17 @@ export async function sendWhatsApp(phone, text, template) {
     if (!id || !token) throw new Error('Z-API não configurada');
     const r = await fetch(`https://api.z-api.io/instances/${id}/token/${token}/send-text`, opts({ phone, message: text }, client ? { 'Client-Token': client } : {}));
     if (!r.ok) throw new Error(`Z-API respondeu ${r.status}: ${(await r.json().catch(() => ({}))).error ?? 'sem detalhes'}`);
+  } else if (config.WHATSAPP_PROVIDER === 'omni') {
+    // Canal WhatsApp Web da Omni: texto livre, sem modelo da Meta. A Secret Key só fica no servidor.
+    const { OMNI_SECRET_KEY: key, OMNI_CHANNEL_ID: channel } = config;
+    if (!key || !channel) throw new Error('Z-API Omni não configurada');
+    const r = await fetch(`https://api.omni.z-api.io/v1/channels/${encodeURIComponent(channel)}/messages`,
+      opts({ recipient: { identifier: phone }, content: { type: 'TEXT', body: { message: text } } }, { Authorization: `Bearer ${key}` }));
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      const detail = body?.error?.errors?.[0]?.description ?? body?.error?.subCode ?? body?.message ?? 'sem detalhes';
+      throw new Error(`Z-API Omni respondeu ${r.status}: ${detail}`);
+    }
   } else if (config.WHATSAPP_PROVIDER === 'cloud') {
     await sendCloud(phone, template
       ? { type: 'template', template: { name: template.name, language: { code: template.language ?? config.WA_TEMPLATE_LANG }, components: template.params?.length ? [{ type: 'body', parameters: template.params.map((t) => ({ type: 'text', text: t })) }] : [] } }

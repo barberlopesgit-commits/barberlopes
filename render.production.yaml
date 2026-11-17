@@ -1,6 +1,8 @@
 # Render Blueprint de PRODUÇÃO: API (Docker) + PostgreSQL + disco das imagens. Passo a passo em PRODUCAO.md.
 # Criar: Render Dashboard > New > Blueprint > este repositório > Blueprint Path: render.production.yaml
 # Segredos NÃO ficam aqui: as variáveis com "sync: false" são pedidas no painel na criação.
+# ATENÇÃO: as variáveis com "value" fixo aqui são reaplicadas quando o Blueprint sincroniza (push que muda este arquivo).
+# Ao mudar uma delas no painel do Render, mude aqui também, senão o próximo sync volta o valor antigo.
 services:
   - type: web
     name: barbearia-api
@@ -24,7 +26,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: TRUST_PROXY
-        value: "1" # confira em https://api.SEUDOMINIO/health/ip depois do deploy (PRODUCAO.md, seção 6)
+        value: "2" # conferido em https://api.lopesbarbearia.com.br/health/ip (PRODUCAO.md, seção 6). Mudou no painel? Mude aqui também
       - key: JWT_SECRET
         generateValue: true # 256 bits aleatórios em base64
       - key: ENCRYPTION_KEY
@@ -54,7 +56,7 @@ services:
       - key: ASAAS_WEBHOOK_TOKEN
         sync: false
       - key: EMAIL_PROVIDER
-        value: console # troque para resend depois de verificar o domínio no Resend
+        value: resend # domínio verificado no Resend
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
@@ -62,7 +64,11 @@ services:
       - key: MEDIA_PROVIDER
         value: disk
       - key: WHATSAPP_PROVIDER
-        value: zapi
+        value: omni # Z-API Omni (canal WhatsApp Web). Z-API clássica: zapi. API oficial da Meta: cloud
+      - key: OMNI_SECRET_KEY
+        sync: false
+      - key: OMNI_CHANNEL_ID
+        sync: false
       - key: ZAPI_INSTANCE_ID
         sync: false
       - key: ZAPI_TOKEN

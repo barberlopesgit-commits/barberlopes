@@ -9,6 +9,29 @@ afterEach(() => { Object.assign(config, saved); vi.unstubAllGlobals(); });
 const cloud = () => Object.assign(config, { WHATSAPP_PROVIDER: 'cloud', WA_CLOUD_TOKEN: 'token-de-teste', WA_CLOUD_PHONE_ID: '123456', WA_CLOUD_API_VERSION: 'v25.0', WA_TEMPLATE_LANG: 'pt_BR' });
 const stubFetch = (status, body) => { const f = vi.fn(async () => ({ ok: status < 300, status, json: async () => body })); vi.stubGlobal('fetch', f); return f; };
 
+describe('Z-API Omni', () => {
+  const omni = () => Object.assign(config, { WHATSAPP_PROVIDER: 'omni', OMNI_SECRET_KEY: 'chave-de-teste', OMNI_CHANNEL_ID: 'canal 1' });
+  it('envia o texto pelo canal, com a Secret Key no cabeçalho', async () => {
+    omni();
+    const f = stubFetch(200, { messageId: 'm1' });
+    await sendWhatsApp('5511999998888', 'Olá, Ana!');
+    const [url, opts] = f.mock.calls[0];
+    expect(url).toBe('https://api.omni.z-api.io/v1/channels/canal%201/messages');
+    expect(opts.headers.Authorization).toBe('Bearer chave-de-teste');
+    expect(JSON.parse(opts.body)).toEqual({ recipient: { identifier: '5511999998888' }, content: { type: 'TEXT', body: { message: 'Olá, Ana!' } } });
+  });
+  it('erro da Omni vira mensagem clara (ex.: canal desconectado), sem a chave', async () => {
+    omni();
+    stubFetch(422, { error: { subCode: 'CHANNEL_DISCONNECTED', errors: [{ description: 'Canal desconectado' }] } });
+    await expect(sendWhatsApp('5511999998888', 'x')).rejects.toThrow('Z-API Omni respondeu 422: Canal desconectado');
+    await expect(sendWhatsApp('5511999998888', 'x')).rejects.not.toThrow(/chave-de-teste/);
+  });
+  it('sem chave ou canal, avisa que não está configurada', async () => {
+    Object.assign(config, { WHATSAPP_PROVIDER: 'omni', OMNI_SECRET_KEY: '', OMNI_CHANNEL_ID: '' });
+    await expect(sendWhatsApp('5511999998888', 'x')).rejects.toThrow('Z-API Omni não configurada');
+  });
+});
+
 describe('modelos do WhatsApp', () => {
   it('waMessage monta o texto completo e as variáveis limpas', () => {
     const m = waMessage('lembrete_agendamento', '10:00', 'Corte\nde cabelo', 'Rafael', 'Barbearia Lopes');

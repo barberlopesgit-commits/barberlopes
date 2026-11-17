@@ -25,7 +25,8 @@ const schema = z.object({
   BOOKING_BUFFER_MINUTES: z.coerce.number().int().min(0).max(60).default(0),
   TZ_SHOP: z.string().default('America/Sao_Paulo'),
   GOOGLE_CLIENT_ID: opt, GOOGLE_CLIENT_SECRET: opt,
-  WHATSAPP_PROVIDER: z.enum(['console', 'zapi', 'cloud']).default('console'),
+  WHATSAPP_PROVIDER: z.enum(['console', 'zapi', 'omni', 'cloud']).default('console'),
+  OMNI_SECRET_KEY: opt, OMNI_CHANNEL_ID: opt, // Z-API Omni (painel novo da Z-API, canal WhatsApp Web)
   ZAPI_INSTANCE_ID: opt, ZAPI_TOKEN: opt, ZAPI_CLIENT_TOKEN: opt,
   WA_CLOUD_TOKEN: opt, WA_CLOUD_PHONE_ID: opt,
   // Versão da Graph API (cada uma vale ~2 anos; a v25.0 vale até 07/2028) e idioma dos modelos aprovados.

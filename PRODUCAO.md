@@ -361,6 +361,13 @@ Sem domínio verificado o Resend só entrega no e-mail de quem criou a conta Res
 | Risco | não oficial: use um **chip só da barbearia** | oficial |
 | No sistema | **implementado**; falta validar com o número real | **implementado** com modelos aprovados (seção 10.2); falta validar com os modelos aprovados na conta |
 
+### 10.0 Z-API Omni (painel novo da Z-API, app.omni.z-api.io)
+A Omni tem API própria, diferente da Z-API clássica. No sistema: `WHATSAPP_PROVIDER=omni`.
+1. No painel Omni: **Conexões → Adicionar conexão → WhatsApp Web**. O dono do número lê o QR Code em *WhatsApp → Aparelhos conectados → Conectar aparelho*.
+2. Copie o **ID do canal** (da conexão WhatsApp Web) para `OMNI_CHANNEL_ID`.
+3. Em **Segurança**, gere a **Secret Key** e coloque em `OMNI_SECRET_KEY` (só no Render; nunca em print ou conversa). A Public Key não é usada.
+4. O sistema envia texto livre pelo canal (`POST https://api.omni.z-api.io/v1/channels/{canal}/messages`). Canal desconectado aparece no log como `Z-API Omni respondeu 422`.
+
 ### 10.1 Configurar a Z-API
 1. O dono cria a conta e assina o plano.
 2. **Instâncias → Nova instância**; no celular da barbearia: *WhatsApp → Aparelhos conectados → Conectar aparelho* → lê o QR Code.
