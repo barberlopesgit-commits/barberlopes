@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Crown, Info } from 'lucide-react';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { errorMessage, vipApi } from '../services/api';
@@ -54,6 +55,7 @@ function SubscribeModal({ plan, needsCpf, onClose }) {
 }
 
 export default function Vip() {
+  usePageTitle('Clube VIP', 'Clube VIP da Barbearia Lopes: planos mensais de corte e barba com vantagens para assinantes.');
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [plans, setPlans] = useState([]);

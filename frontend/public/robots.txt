@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+# Áreas com login: não têm o que indexar.
+Disallow: /admin
+Disallow: /painel
+Disallow: /dashboard
+Disallow: /agendar
+Disallow: /checkout
+Disallow: /carrinho
+Disallow: /pedidos
+Disallow: /minha-assinatura
+Disallow: /inscricoes
+Disallow: /auth/
+Disallow: /recuperar-senha
+
+Sitemap: https://www.lopesbarbearia.com.br/sitemap.xml

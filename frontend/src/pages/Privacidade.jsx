@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { useShop } from '../context/ShopContext';
 import { whatsappLink } from '../services/calendar';
 
@@ -20,7 +20,7 @@ const List = ({ items }) => <ul className="list-disc space-y-2 pl-5">{items.map(
 // ao mudar dados coletados ou serviços usados, atualize este texto e a data.
 export default function Privacidade() {
   const { shop } = useShop();
-  useEffect(() => { document.title = 'Política de privacidade'; return () => { document.title = 'Barbearia Lopes | Premium na periferia'; }; }, []);
+  usePageTitle('Política de privacidade');
   const name = COMPANY || shop?.name || 'Barbearia Lopes';
   const contact = (
     <ul className="list-disc space-y-2 pl-5">

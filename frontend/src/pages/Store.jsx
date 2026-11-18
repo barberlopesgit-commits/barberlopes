@@ -3,12 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { storeApi } from '../services/api';
 import ProductCard from '../components/store/ProductCard';
+import { usePageTitle } from '../hooks/usePageTitle';
 import { ErrorBlock, Skeleton } from '../components/ui/Spinner';
 
 const FILTERS = ['category', 'size', 'color', 'q'];
 
 // Catálogo completo. Os filtros ficam na URL (dá para compartilhar o link) e são aplicados no servidor.
 export default function Store() {
+  usePageTitle('Loja', 'Loja da Barbearia Lopes: veja os produtos disponíveis e retire na barbearia.');
   const [params, setParams] = useSearchParams();
   const filters = Object.fromEntries(FILTERS.map((k) => [k, params.get(k) || '']));
   const [q, setQ] = useState(filters.q);
