@@ -8,6 +8,7 @@ import { isDateStr, nowLocal } from '../lib/time.js';
 import { nationalPhone, normalizePhone } from '../lib/phone.js';
 import { appointmentInclude, serializeAppointment } from '../lib/serialize.js';
 import { afterCancel } from '../services/events.js';
+import * as google from '../services/google.js';
 import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
 import { coveragePreview, recordUsage } from '../services/vip.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
@@ -77,7 +78,7 @@ async function serializeBarbers(where = {}) {
   const list = await prisma.barber.findMany({ where, include: { user: { select: { id: true, email: true, name: true } } }, orderBy: { name: 'asc' } });
   const future = await prisma.appointment.groupBy({ by: ['barberId'], where: { status: 'CONFIRMED', date: { gte: today } }, _count: true });
   return list.map((b) => ({
-    id: b.id, name: b.name, specialty: b.specialty, kids: b.kids, whatsapp: nationalPhone(b.whatsapp), active: b.active,
+    id: b.id, name: b.name, specialty: b.specialty, kids: b.kids, whatsapp: nationalPhone(b.whatsapp), active: b.active, removedAt: b.removedAt,
     account: b.user ? { id: b.user.id, email: b.user.email, name: b.user.name } : null,
     googleConnected: !!b.googleRefreshTokenEnc, futureAppointments: future.find((f) => f.barberId === b.id)?._count ?? 0,
   }));
@@ -97,6 +98,34 @@ adminManageRouter.patch('/barbers/:id', validate(partialOf(barberFields)), async
   await prisma.barber.update({ where: { id: b.id }, data: req.valid.body });
   res.json((await serializeBarbers({ id: b.id }))[0]);
 });
+// Remover da equipe. Sem histórico (cadastrado por engano), apaga de vez. Com atendimentos ou comissões, arquiva:
+// some da lista e do agendamento, a conta volta a ser de cliente e o Google Agenda é desconectado; o histórico fica.
+adminManageRouter.delete('/barbers/:id', async (req, res) => {
+  const b = await prisma.barber.findUnique({ where: { id: req.params.id } });
+  if (!b || b.removedAt) throw new HttpError(404, 'Barbeiro não encontrado.');
+  const [future, pending, history] = await Promise.all([
+    prisma.appointment.count({ where: { barberId: b.id, status: 'CONFIRMED', date: { gte: nowLocal().date } } }),
+    prisma.commission.aggregate({ where: { barberId: b.id, status: 'PENDING' }, _sum: { commissionCents: true }, _count: true }),
+    Promise.all([prisma.appointment.count({ where: { barberId: b.id } }), prisma.commission.count({ where: { barberId: b.id } }), prisma.commissionPayout.count({ where: { barberId: b.id } })]).then((n) => n.reduce((a, x) => a + x, 0)),
+  ]);
+  if (future) throw new HttpError(409, `${b.name} tem ${future} agendamento(s) futuro(s). Cancele ou remarque antes de remover.`);
+  if (pending._count) throw new HttpError(409, `${b.name} tem ${(pending._sum.commissionCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} de comissão a pagar. Registre o pagamento em Financeiro antes de remover.`);
+  if (b.googleRefreshTokenEnc) await google.disconnect(b);
+  const account = b.userId ? [prisma.user.update({ where: { id: b.userId }, data: { role: 'CLIENT', tokenVersion: { increment: 1 } } })] : [];
+  if (!history) {
+    await prisma.$transaction([...account, prisma.barber.delete({ where: { id: b.id } })]); // horários, bloqueios e regras saem junto
+    return res.json({ removed: 'deleted' });
+  }
+  await prisma.$transaction([...account, prisma.barber.update({ where: { id: b.id }, data: { active: false, removedAt: new Date(), userId: null } })]);
+  res.json({ removed: 'archived' });
+});
+// Volta para a equipe como inativo: o dono revisa, liga a conta e ativa.
+adminManageRouter.post('/barbers/:id/restore', async (req, res) => {
+  const r = await prisma.barber.updateMany({ where: { id: req.params.id, removedAt: { not: null } }, data: { removedAt: null } });
+  if (!r.count) throw new HttpError(404, 'Barbeiro removido não encontrado.');
+  res.json((await serializeBarbers({ id: req.params.id }))[0]);
+});
+
 // Horário semanal de qualquer barbeiro (o dono também edita; mesmas regras do painel do barbeiro).
 const barberExists = async (id) => { if (!await prisma.barber.findUnique({ where: { id } })) throw new HttpError(404, 'Barbeiro não encontrado.'); };
 adminManageRouter.get('/barbers/:id/hours', async (req, res) => { await barberExists(req.params.id); res.json(await getBarberSchedule(req.params.id)); });
@@ -109,6 +138,7 @@ adminManageRouter.put('/barbers/:id/hours', validate(scheduleSchema), async (req
 adminManageRouter.put('/barbers/:id/account', validate(z.object({ email: z.string().trim().toLowerCase().email('E-mail inválido.') })), async (req, res) => {
   const b = await prisma.barber.findUnique({ where: { id: req.params.id } });
   if (!b) throw new HttpError(404, 'Barbeiro não encontrado.');
+  if (b.removedAt) throw new HttpError(409, 'Este barbeiro foi removido da equipe. Restaure antes de ligar uma conta.');
   const u = await prisma.user.findUnique({ where: { email: req.valid.body.email }, include: { barber: true } });
   if (!u) throw new HttpError(404, 'Nenhuma conta com esse e-mail. Peça para a pessoa criar a conta no site primeiro.');
   if (u.role === 'ADMIN') throw new HttpError(409, 'Esta conta é de administrador. Use outra conta para o barbeiro.');

@@ -450,6 +450,8 @@ export const adminManageApi = {
   async updateBarber(id, data) { return (await http.patch(`/admin/barbers/${id}`, data)).data; },
   async linkAccount(id, email) { return (await http.put(`/admin/barbers/${id}/account`, { email })).data; },
   async unlinkAccount(id) { return (await http.delete(`/admin/barbers/${id}/account`)).data; },
+  async removeBarber(id) { return (await http.delete(`/admin/barbers/${id}`)).data; },
+  async restoreBarber(id) { return (await http.post(`/admin/barbers/${id}/restore`)).data; },
   async clients(params) { if (USE_MOCK) noMock(); return (await http.get('/admin/clients', { params })).data; },
   async client(id) { return (await http.get(`/admin/clients/${id}`)).data; },
   // Desconto da mensagem de retorno (15 dias): { percent, days }.

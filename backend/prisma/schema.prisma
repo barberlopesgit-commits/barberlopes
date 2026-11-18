@@ -83,6 +83,7 @@ model Barber {
   kids                  Boolean @default(false) // corta infantil: selo no agendamento e único que faz serviço infantil
   whatsapp              String? // número que recebe os avisos (com DDI)
   active                Boolean @default(true)
+  removedAt             DateTime? // removido da equipe: fora da lista e do agendamento, histórico mantido
   userId                String? @unique
   user                  User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   googleRefreshTokenEnc String?
