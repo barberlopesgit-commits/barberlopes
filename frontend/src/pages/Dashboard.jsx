@@ -25,7 +25,8 @@ const TABS = [
 const MAX_AVATAR = 2 * 1024 * 1024; // mesmo limite do backend
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-function Profile() {
+// Perfil da conta: o mesmo para cliente, barbeiro (Painel → Meu perfil) e administrador (Administração → Meu perfil).
+export function Profile() {
   const { user, updateUser } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState({ name: user.name, email: user.email, phone: user.phone || '', password: '', currentPassword: '' });

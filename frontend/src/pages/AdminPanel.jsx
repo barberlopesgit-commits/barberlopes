@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, Clock, Crown, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UsersRound, UtensilsCrossed } from 'lucide-react';
+import { CalendarDays, Clock, Crown, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UserCircle, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Overview from '../components/admin/Overview';
 import AppointmentsAdmin from '../components/admin/AppointmentsAdmin';
@@ -16,6 +16,7 @@ import ProductsManager from '../components/admin/ProductsManager';
 import OrdersManager from '../components/admin/OrdersManager';
 import VipManager from '../components/admin/VipManager';
 import FinanceManager from '../components/admin/finance/FinanceManager';
+import { Profile } from './Dashboard';
 
 const GROUPS = [
   ['Operação', [
@@ -40,6 +41,7 @@ const GROUPS = [
     { id: 'services', label: 'Serviços', icon: Scissors, C: ServicesAdmin },
     { id: 'schedule', label: 'Horários', icon: Clock, C: ScheduleSettings },
     { id: 'admins', label: 'Permissões', icon: ShieldCheck, C: AdminsAdmin },
+    { id: 'profile', label: 'Meu perfil', icon: UserCircle, C: Profile },
   ]],
 ];
 const TABS = GROUPS.flatMap(([, items]) => items);

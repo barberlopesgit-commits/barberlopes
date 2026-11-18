@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Clock, Link2, Wallet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Clock, Link2, User, Wallet } from 'lucide-react';
 import MyCommissions from '../components/barber/MyCommissions';
 import HoursEditor from '../components/barber/HoursEditor';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +12,7 @@ import { formatDateBR, toISODate } from '../services/calendar';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 import DayAgenda from '../components/barber/DayAgenda';
+import { Profile } from './Dashboard';
 
 const NOTIF_STATUS = { sent: ['Enviado', 'text-green-400'], failed: ['Falhou', 'text-red-400'], skipped: ['Sem número', 'text-zinc-500'] };
 const TABS = [
@@ -20,6 +21,7 @@ const TABS = [
   { id: 'commissions', label: 'Minhas comissões', icon: Wallet },
   { id: 'notifs', label: 'Avisos', icon: Bell },
   { id: 'google', label: 'Google Agenda', icon: Link2 },
+  { id: 'profile', label: 'Meu perfil', icon: User },
 ];
 
 export default function BarberPanel() {
@@ -137,6 +139,13 @@ export default function BarberPanel() {
                 {mockWhatsapp && <a className="btn-outline !py-2 text-sm" target="_blank" rel="noreferrer" href={`https://wa.me/${mockWhatsapp}?text=${encodeURIComponent(n.message)}`}><MessageCircle className="h-4 w-4" />Testar no WhatsApp</a>}
               </div>
             ))}
+          </div>
+        )}
+
+        {tab === 'profile' && (
+          <div className="max-w-xl space-y-3">
+            <Profile />
+            <p className="text-xs text-zinc-500">A foto aparece para os clientes na hora de escolher o barbeiro. O WhatsApp que recebe os avisos de agendamento é o cadastrado pela barbearia em Equipe.</p>
           </div>
         )}
 
