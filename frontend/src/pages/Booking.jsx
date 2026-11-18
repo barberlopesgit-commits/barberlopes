@@ -24,11 +24,11 @@ const KidsBadge = () => <span className="flex shrink-0 items-center gap-1 rounde
 
 // Foto do perfil do barbeiro; sem foto, as iniciais. "Sem preferência" mostra um ícone.
 function BarberPhoto({ b }) {
-  const box = 'h-12 w-12 shrink-0 rounded-full border border-gold/50';
-  if (b.id === 'any') return <span className={`${box} flex items-center justify-center bg-zinc-900 text-gold`}><Users className="h-5 w-5" aria-hidden="true" /></span>;
+  const box = 'h-16 w-16 shrink-0 rounded-full border-2 border-gold/60';
+  if (b.id === 'any') return <span className={`${box} flex items-center justify-center bg-zinc-900 text-gold`}><Users className="h-7 w-7" aria-hidden="true" /></span>;
   if (b.photo) return <img src={b.photo} alt="" loading="lazy" referrerPolicy="no-referrer" className={`${box} object-cover`} />;
   const initials = b.name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
-  return <span className={`${box} flex items-center justify-center bg-zinc-900 font-semibold text-gold`} aria-hidden="true">{initials}</span>;
+  return <span className={`${box} flex items-center justify-center bg-zinc-900 text-lg font-semibold text-gold`} aria-hidden="true">{initials}</span>;
 }
 
 function BarberList({ list, selected, onPick, disabledId, disabledNote }) {
