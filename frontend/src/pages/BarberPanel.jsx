@@ -84,7 +84,7 @@ export default function BarberPanel() {
       <h1 className="text-3xl font-bold">Painel do barbeiro</h1>
       <p className="mt-1 text-zinc-400">{user.name}{barber?.role ? ` · ${barber.role}` : ''}</p>
 
-      <div className="mt-6 flex gap-2 overflow-x-auto border-b border-amber-900/30" role="tablist">
+      <div className="mt-6 flex flex-wrap gap-x-2 border-b border-amber-900/30" role="tablist">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 transition-colors duration-300 ${tab === id ? 'border-gold text-gold' : 'border-transparent text-zinc-400 hover:text-zinc-200'}`}>
