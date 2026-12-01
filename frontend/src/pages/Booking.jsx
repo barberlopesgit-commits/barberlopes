@@ -6,6 +6,7 @@ import { closedReason, useShop } from '../context/ShopContext';
 import { appointmentApi, errorMessage, userApi } from '../services/api';
 import { buildCalendarEvent, googleCalendarUrl, whatsappLink, formatDateBR, toISODate, brl } from '../services/calendar';
 import { ErrorBlock, LoadingBlock, Skeleton, Spinner } from '../components/ui/Spinner';
+import CouponField from '../components/booking/CouponField';
 
 // Fluxo: os serviços do cliente → crianças junto (se a barbearia tiver corte infantil) → dia e horário → barbeiro(s) →
 // confirmar. O horário vem antes do barbeiro: só aparecem barbeiros livres naquele horário. Com crianças, o adulto e
@@ -72,6 +73,10 @@ export default function Booking() {
   // Desconto (convite de 15 dias ou campanha): o servidor aplica na reserva; aqui só mostra.
   const [discount, setDiscount] = useState(null);
   useEffect(() => { userApi.me().then((u) => setDiscount(u.returnDiscount ?? null)).catch(() => {}); }, []);
+  // Cupom (só no agendamento normal, sem família): prévia do servidor; trocar os serviços tira o cupom.
+  const [coupon, setCoupon] = useState(null);
+  const servicesKey = serviceIds.join(',');
+  useEffect(() => { setCoupon(null); }, [servicesKey]);
 
   const chosen = serviceIds.map((id) => services.find((x) => x.id === id)).filter(Boolean).map((s) => ({ ...s, label: s.name }));
   const family = kids > 0 && !!kidsService;
@@ -84,7 +89,8 @@ export default function Booking() {
   const kidsTotal = kidsLine ? withDiscount([kidsLine], !chosen.length) : 0;
   const total = adultTotal + kidsTotal;
   const fullTotal = chosen.reduce((t, s) => t + s.price, 0) + (kidsLine?.price ?? 0);
-  const discountNote = discount && <span className="text-sm text-green-400">{discount.percent}% de desconto (até {formatDateBR(toISODate(new Date(discount.until)))})</span>;
+  const couponOn = !family && !!coupon?.applies;
+  const discountNote = discount && !couponOn && <span className="text-sm text-green-400">{discount.percent}% de desconto (até {formatDateBR(toISODate(new Date(discount.until)))})</span>;
   const labels = [...chosen.map((s) => s.label), ...(kidsLine ? [kidsLine.label] : [])].join(' + ');
   // Serviços de um atendimento só (sem família ou só as crianças)
   const singleIds = chosen.length ? serviceIds : Array(kids).fill(kidsService?.id);
@@ -144,7 +150,7 @@ export default function Booking() {
     try {
       setDone(family
         ? (await appointmentApi.createFamily({ serviceIds, kidsServiceId: kidsService.id, kids, barberId: barberId ?? 'any', kidsBarberId: kidsBarberId ?? 'any', date, time })).appointments
-        : [await appointmentApi.create({ serviceIds, barberId, date, time })]);
+        : [await appointmentApi.create({ serviceIds, barberId, date, time, couponCode: couponOn ? coupon.code : undefined })]);
     } catch (err) {
       setError(errorMessage(err, 'Não foi possível confirmar. Escolha outro horário e tente de novo.'));
       if (err.response?.status === 409) loadSlots(); // horário foi ocupado: atualiza a lista de horários
@@ -179,8 +185,8 @@ export default function Booking() {
     <p className="flex flex-wrap items-center gap-x-3 text-sm text-zinc-400">
       <span>{labels}</span>
       <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{twoBarbers ? `você ${minutes(adultDuration)} · crianças ${minutes(kidsDuration)}` : minutes(singleDuration)}</span>
-      {discount && <span className="text-zinc-500 line-through">{brl(fullTotal)}</span>}
-      <span className="font-semibold text-gold">{brl(total)}</span>
+      {(discount || couponOn) && <span className="text-zinc-500 line-through">{brl(fullTotal)}</span>}
+      <span className="font-semibold text-gold">{brl(couponOn ? coupon.total : total)}</span>
       {discountNote}
     </p>
   );
@@ -366,7 +372,7 @@ export default function Booking() {
             {chosen.length > 0 && (
               <div>
                 <p className="text-zinc-500">{family ? 'Você' : 'Serviços'} <span className="text-sm">· {[ANY, ...free.parent].find((b) => b.id === barberId)?.name} · das {time} às {endTime}</span></p>
-                <ul className="mt-1 space-y-1 pl-4">{chosen.map((s) => <li key={s.id} className="flex justify-between gap-4"><span>{s.label} <span className="text-sm text-zinc-500">({minutes(s.duration)})</span></span><span>{brl(discount ? discounted(s.price, discount.percent) : s.price)}</span></li>)}</ul>
+                <ul className="mt-1 space-y-1 pl-4">{chosen.map((s) => <li key={s.id} className="flex justify-between gap-4"><span>{s.label} <span className="text-sm text-zinc-500">({minutes(s.duration)})</span></span><span>{brl(discount && !couponOn ? discounted(s.price, discount.percent) : s.price)}</span></li>)}</ul>
               </div>
             )}
             {family && (
@@ -375,7 +381,8 @@ export default function Booking() {
                 <ul className="mt-1 space-y-1 pl-4"><li className="flex justify-between gap-4"><span>{kidsLine.label} <span className="text-sm text-zinc-500">({minutes(kidsLine.duration)})</span></span><span>{brl(kidsTotal)}</span></li></ul>
               </div>
             )}
-            <p className="border-t border-amber-900/30 pt-2 text-lg"><span className="text-zinc-500">Total:</span> {discount && <span className="text-zinc-500 line-through">{brl(fullTotal)}</span>} <span className="font-semibold text-gold">{brl(total)}</span> <span className="text-sm text-zinc-500">(pague na barbearia)</span></p>
+            {!family && <CouponField value={coupon} onChange={setCoupon} preview={(code) => appointmentApi.couponPreview({ code, serviceIds })} />}
+            <p className="border-t border-amber-900/30 pt-2 text-lg"><span className="text-zinc-500">Total:</span> {(discount || couponOn) && <span className="text-zinc-500 line-through">{brl(fullTotal)}</span>} <span className="font-semibold text-gold">{brl(couponOn ? coupon.total : total)}</span> <span className="text-sm text-zinc-500">(pague na barbearia)</span></p>
             {discountNote}
             {error && (
               <div role="alert" className="text-sm text-red-400">

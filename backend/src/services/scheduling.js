@@ -4,6 +4,7 @@ import { HttpError } from '../lib/errors.js';
 import { publicBarber } from '../lib/serialize.js';
 import { addDays, fromMin, isDateStr, nowLocal, overlaps, toMin } from '../lib/time.js';
 import { breaksOf, fitsDay, getDay } from './hours.js';
+import { applyCoupon, resolveCoupon } from './coupons.js';
 import { barberDayOn, loadBarberDays } from './barberHours.js';
 
 export const MAX_SERVICES = 5;
@@ -204,7 +205,7 @@ async function checkClient(tx, userId, date, start, end, count = 1, byStaff = fa
 // Reserva um atendimento dentro da transação: recalcula a agenda com os dados da transação (o início precisa ser um
 // dos que a agenda oferece agora), escolhe o barbeiro e aplica o desconto de retorno, se houver.
 // avoid: barbeiros que não podem ser usados (o da outra parte da família, que atende no mesmo horário).
-async function bookInTx(tx, userId, { services, barberId, date, start, day, include, avoid = [], discount = true, createdById = null }) {
+async function bookInTx(tx, userId, { services, barberId, date, start, day, include, avoid = [], discount = true, createdById = null, couponCode = null }) {
   const now = nowLocal();
   const end = start + services.duration;
   const barbers = (await barbersFor(tx, barberId, services.kids)).filter((b) => !avoid.includes(b.id));
@@ -224,14 +225,24 @@ async function bookInTx(tx, userId, { services, barberId, date, start, day, incl
   // Desconto válido (convite de 15 dias ou campanha): aplicado nesta reserva e consumido (volta se cancelar dentro da validade).
   const u = discount ? await tx.user.findUnique({ where: { id: userId }, select: { returnDiscountPct: true, returnDiscountUntil: true, discountCampaignId: true } }) : null;
   const pct = u?.returnDiscountPct && u.returnDiscountUntil > new Date() ? u.returnDiscountPct : 0;
-  const lines = services.list.map((x) => ({ ...x, priceCents: Math.round((x.priceCents * (100 - pct)) / 100) }));
-  if (pct) await tx.user.update({ where: { id: userId }, data: { returnDiscountPct: null, returnDiscountUntil: null, discountCampaignId: null } });
+  let lines = services.list.map((x) => ({ ...x, priceCents: Math.round((x.priceCents * (100 - pct)) / 100) }));
+  // Cupom: não acumula com o desconto de retorno. Vale o maior; o outro continua guardado para o cliente.
+  let coupon = null;
+  if (couponCode) {
+    const c = await resolveCoupon(tx, couponCode, userId, { byStaff: !!createdById });
+    const applied = applyCoupon(c, services.list);
+    const returnOff = services.priceCents - lines.reduce((t, x) => t + x.priceCents, 0);
+    if (applied.discountCents > returnOff) { lines = applied.lines; coupon = { couponId: c.id, couponCode: c.code, couponDiscountCents: applied.discountCents }; }
+  }
+  const usedReturn = pct && !coupon;
+  if (usedReturn) await tx.user.update({ where: { id: userId }, data: { returnDiscountPct: null, returnDiscountUntil: null, discountCampaignId: null } });
 
   return tx.appointment.create({
     data: {
       userId, createdById, barberId: barber.id, date, time: fromMin(start), startMin: start, endMin: end,
       priceCents: lines.reduce((t, x) => t + x.priceCents, 0), duration: services.duration,
-      ...(pct && { discountPct: pct, discountUntil: u.returnDiscountUntil, discountCampaignId: u.discountCampaignId }),
+      ...(usedReturn && { discountPct: pct, discountUntil: u.returnDiscountUntil, discountCampaignId: u.discountCampaignId }),
+      ...coupon,
       services: { create: lines.map((x, i) => ({ serviceId: x.id, name: x.name, priceCents: x.priceCents, duration: x.duration, qty: x.qty, sortOrder: i })) },
     },
     include,
@@ -248,13 +259,13 @@ async function withRetry(fn) {
 }
 
 // createdById: quem marcou pela recepção (o agendamento continua sendo do cliente, com as mesmas regras do site).
-export async function createAppointment(userId, { serviceIds, barberId, date, time }, include, { createdById = null } = {}) {
+export async function createAppointment(userId, { serviceIds, barberId, date, time, couponCode }, include, { createdById = null } = {}) {
   const start = toMin(time);
   const services = await resolveServices(serviceIds);
   const day = await assertBookable(prisma, date, start, services.duration);
   return withRetry(async (tx) => {
     await checkClient(tx, userId, date, start, start + services.duration, 1, !!createdById);
-    return bookInTx(tx, userId, { services, barberId, date, start, day, include, createdById });
+    return bookInTx(tx, userId, { services, barberId, date, start, day, include, createdById, couponCode });
   });
 }
 

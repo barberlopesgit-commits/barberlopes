@@ -27,6 +27,7 @@ export const serializeAppointment = (a) => ({
   discountPct: a.discountPct ?? null,
   clientName: a.user?.name, clientPhone: nationalPhone(a.user?.phone), googleSynced: !!a.googleEventId,
   bookedBy: a.createdBy?.name ?? null, // marcado pela recepção (vazio = o próprio cliente, pelo site)
+  coupon: a.couponCode ? { code: a.couponCode, discount: (a.couponDiscountCents ?? 0) / 100 } : null,
 });
 export const appointmentInclude = { user: { select: { name: true, phone: true } }, createdBy: { select: { name: true } }, barber: true, services: { orderBy: { sortOrder: 'asc' } } };
 

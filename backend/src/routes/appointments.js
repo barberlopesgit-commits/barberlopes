@@ -10,6 +10,8 @@ import { nowLocal, TIME_RE } from '../lib/time.js';
 import { appointmentInclude as include, serializeAppointment as ser, serviceNames } from '../lib/serialize.js';
 import { availability, barbersAt, createAppointment, createFamilyAppointments, familyAvailability, familyBarbersAt, MAX_KIDS, MAX_SERVICES, nextAvailable } from '../services/scheduling.js';
 import { afterCancel, afterCreate } from '../services/events.js';
+import { previewCoupon } from '../services/coupons.js';
+import { resolveServices } from '../services/scheduling.js';
 
 export const appointmentsRouter = Router();
 // Montado na raiz de /api: o login é exigido só nos caminhos deste roteador (o resto segue para o 404).
@@ -66,9 +68,20 @@ const createSchema = z.object({
   serviceIds: z.array(serviceId).min(1, 'Escolha pelo menos um serviço.').max(MAX_SERVICES + MAX_KIDS, 'Serviços demais neste agendamento.').optional(),
   serviceId: serviceId.optional(),
   barberId, date, time: z.string().regex(TIME_RE, 'Horário inválido'),
+  couponCode: z.string().trim().max(30).optional(),
 }).refine((b) => b.serviceIds || b.serviceId, { message: 'Escolha pelo menos um serviço.', path: ['serviceIds'] })
   .transform(({ serviceId: one, serviceIds, ...rest }) => ({ ...rest, serviceIds: serviceIds ?? [one] }));
 const createLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, message: { message: 'Muitos agendamentos seguidos. Tente mais tarde.' } });
+
+// Prévia do cupom antes de confirmar: valor com desconto ou o motivo de não valer (limite contra tentativa de códigos).
+const couponLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, message: { message: 'Muitas tentativas de cupom. Aguarde alguns minutos.' } });
+const couponSchema = z.object({
+  code: z.string().trim().min(1, 'Digite o cupom.').max(30),
+  serviceIds: z.array(serviceId).min(1, 'Escolha pelo menos um serviço.').max(MAX_SERVICES + MAX_KIDS, 'Serviços demais neste agendamento.'),
+});
+appointmentsRouter.post('/appointments/coupon', couponLimiter, validate(couponSchema), async (req, res) => {
+  res.json(await previewCoupon(req.valid.body.code, await resolveServices(req.valid.body.serviceIds), req.user));
+});
 
 // Nome e telefone vêm sempre da conta logada; preço e duração, do banco. Nada disso é aceito do corpo da requisição.
 appointmentsRouter.post('/appointments', createLimiter, validate(createSchema), async (req, res) => {

@@ -123,27 +123,32 @@ model Service {
 }
 
 model Appointment {
-  id                 String            @id @default(cuid())
-  userId             String
-  user               User              @relation("AppointmentClient", fields: [userId], references: [id])
-  createdById        String? // quem marcou pela recepção (vazio = o próprio cliente, pelo site)
-  createdBy          User?             @relation("AppointmentBookedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  barberId           String
-  barber             Barber            @relation(fields: [barberId], references: [id])
-  date               String // YYYY-MM-DD (horário local da barbearia)
-  time               String // HH:mm de início (= startMin), mantido para exibição
-  startMin           Int // minutos desde 00:00 no horário local
-  endMin             Int // startMin + duração total dos serviços
-  status             AppointmentStatus @default(CONFIRMED)
-  priceCents         Int // soma dos serviços no momento da reserva
-  duration           Int // soma das durações
-  googleEventId      String?
-  reminderSentAt     DateTime?
-  followUpSentAt     DateTime? // mensagem de retorno 15 dias depois do atendimento concluído (uma vez só)
-  discountPct        Int? // desconto de retorno aplicado nesta reserva (os preços dos serviços já estão com desconto)
-  discountUntil      DateTime? // validade do desconto usado: se cancelar dentro dela, o cliente recebe o desconto de volta
-  discountCampaignId String? // campanha que deu o desconto usado (resultado da campanha)
-  createdAt          DateTime          @default(now())
+  id                  String            @id @default(cuid())
+  userId              String
+  user                User              @relation("AppointmentClient", fields: [userId], references: [id])
+  createdById         String? // quem marcou pela recepção (vazio = o próprio cliente, pelo site)
+  createdBy           User?             @relation("AppointmentBookedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  barberId            String
+  barber              Barber            @relation(fields: [barberId], references: [id])
+  date                String // YYYY-MM-DD (horário local da barbearia)
+  time                String // HH:mm de início (= startMin), mantido para exibição
+  startMin            Int // minutos desde 00:00 no horário local
+  endMin              Int // startMin + duração total dos serviços
+  status              AppointmentStatus @default(CONFIRMED)
+  priceCents          Int // soma dos serviços no momento da reserva
+  duration            Int // soma das durações
+  googleEventId       String?
+  reminderSentAt      DateTime?
+  followUpSentAt      DateTime? // mensagem de retorno 15 dias depois do atendimento concluído (uma vez só)
+  discountPct         Int? // desconto de retorno aplicado nesta reserva (os preços dos serviços já estão com desconto)
+  discountUntil       DateTime? // validade do desconto usado: se cancelar dentro dela, o cliente recebe o desconto de volta
+  discountCampaignId  String? // campanha que deu o desconto usado (resultado da campanha)
+  // Cupom usado nesta reserva (os preços dos serviços já estão com desconto). Código e valor ficam gravados mesmo se o cupom mudar.
+  couponId            String?
+  coupon              Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  couponCode          String?
+  couponDiscountCents Int?
+  createdAt           DateTime          @default(now())
   // Trava final contra sobreposição: constraint EXCLUDE "Appointment_no_overlap" (criada em SQL na migration,
   // o Prisma não modela esse tipo): mesmo barbeiro + mesma data + intervalos que se cruzam, exceto cancelados.
 
@@ -153,6 +158,7 @@ model Appointment {
 
   @@index([userId, date])
   @@index([barberId, date])
+  @@index([couponId])
 }
 
 // Serviços de cada reserva, com nome/preço/duração congelados no momento do agendamento.
@@ -766,4 +772,23 @@ model CampaignRecipient {
   @@unique([campaignId, userId])
   @@index([campaignId, status])
   @@index([sentOn])
+}
+
+enum CouponKind {
+  PERCENT
+  AMOUNT
+}
+
+// Cupom de desconto no agendamento (site e recepção). Usos = agendamentos não cancelados com o cupom: cancelar devolve o uso.
+model Coupon {
+  id           String        @id @default(cuid())
+  code         String        @unique // sempre em maiúsculas
+  kind         CouponKind
+  value        Int // PERCENT: 1 a 100; AMOUNT: centavos
+  active       Boolean       @default(true)
+  validUntil   String? // YYYY-MM-DD, último dia em que pode ser usado (horário da barbearia)
+  maxUses      Int? // total de usos; vazio = sem limite. Cada cliente usa uma vez só
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  appointments Appointment[]
 }

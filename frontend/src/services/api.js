@@ -183,7 +183,12 @@ export const appointmentApi = {
     return (await http.get('/appointments/next-available', { params: { barberId, serviceIds: serviceIds?.join(',') } })).data; // -> { date, time, endTime, barberId, barberName } | null
   },
   // Só serviços, barbeiro, data e hora: nome, telefone, preço e duração o backend tira da conta e do banco.
-  async create({ serviceIds, barberId, date, time }) {
+  // Cupom: o servidor confere de novo na hora de agendar (validade, limite e um uso por cliente).
+  async couponPreview({ code, serviceIds }) {
+    if (USE_MOCK) throw new Error('Cupons não estão disponíveis no modo simulado.');
+    return (await http.post('/appointments/coupon', { code, serviceIds })).data; // -> { code, label, subtotal, discount, total, applies, message? }
+  },
+  async create({ serviceIds, barberId, date, time, couponCode }) {
     if (USE_MOCK) {
       const chosen = serviceIds.map((id) => SERVICES.find((s) => s.id === id));
       const duration = mockDuration(serviceIds), start = toMin(time);
@@ -198,7 +203,7 @@ export const appointmentApi = {
       write('barber_mock_notifs', [{ id: `n${Date.now()}`, barberId: bid, createdAt: new Date().toISOString(), status: 'sent', message: `Novo agendamento: ${me.name} - ${serviceName} - ${formatDateBR(date)} às ${time}.` }, ...read('barber_mock_notifs', [])]);
       return delay(appt);
     }
-    return (await http.post('/appointments', { serviceIds, barberId, date, time })).data;
+    return (await http.post('/appointments', { serviceIds, barberId, date, time, ...(couponCode && { couponCode }) })).data;
   },
   async cancel(id) {
     if (USE_MOCK) { write('barber_mock_appts', getAppts().map((a) => (a.id === id ? { ...a, status: 'cancelled' } : a))); return delay({ id }); }
@@ -478,7 +483,16 @@ export const receptionApi = {
   async update(id, data) { return (await http.put(`/reception/clients/${id}`, data)).data; },
   async sendCode(id) { return (await http.post(`/reception/clients/${id}/code`)).data; }, // -> { whatsapp, email, expiresInMinutes, resendAfterSeconds }
   async verify(id, code) { return (await http.post(`/reception/clients/${id}/verify`, { code })).data; },
+  async couponPreview({ userId, code, serviceIds }) { return (await http.post('/reception/coupon', { userId, code, serviceIds })).data; },
   async book(body) { return (await http.post('/reception/appointments', body)).data; },
+};
+
+// Cupons de desconto (administrador).
+export const couponsApi = {
+  async list() { if (USE_MOCK) throw new Error('Cupons não estão disponíveis no modo simulado.'); return (await http.get('/admin/coupons')).data; },
+  async create(data) { return (await http.post('/admin/coupons', data)).data; },
+  async update(id, data) { return (await http.patch(`/admin/coupons/${id}`, data)).data; },
+  async remove(id) { await http.delete(`/admin/coupons/${id}`); },
 };
 
 /* ---------- Administração ---------- */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, Clock, ConciergeBell, Crown, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UserCircle, UsersRound, UtensilsCrossed } from 'lucide-react';
+import { CalendarDays, Clock, ConciergeBell, Crown, TicketPercent, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UserCircle, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Overview from '../components/admin/Overview';
 import Reception from '../components/reception/Reception';
@@ -16,6 +16,7 @@ import EventsManager from '../components/admin/EventsManager';
 import ProductsManager from '../components/admin/ProductsManager';
 import OrdersManager from '../components/admin/OrdersManager';
 import VipManager from '../components/admin/VipManager';
+import CouponsAdmin from '../components/admin/CouponsAdmin';
 import FinanceManager from '../components/admin/finance/FinanceManager';
 import { Profile } from './Dashboard';
 
@@ -31,6 +32,7 @@ const GROUPS = [
     { id: 'orders', label: 'Pedidos', icon: Receipt, C: OrdersManager },
     { id: 'store', label: 'Loja', icon: Shirt, C: ProductsManager },
     { id: 'vip', label: 'VIP', icon: Crown, C: VipManager },
+    { id: 'coupons', label: 'Cupons', icon: TicketPercent, C: CouponsAdmin },
   ]],
   ['Conteúdo', [
     { id: 'menu', label: 'Cardápio', icon: UtensilsCrossed, C: MenuManager },

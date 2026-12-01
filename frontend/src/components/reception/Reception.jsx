@@ -5,6 +5,7 @@ import { brl, formatDateBR, toISODate } from '../../services/calendar';
 import { useShop } from '../../context/ShopContext';
 import { useToast } from '../../context/ToastContext';
 import { Spinner } from '../ui/Spinner';
+import CouponField from '../booking/CouponField';
 
 const EMPTY = { name: '', phone: '', email: '' };
 const today = () => toISODate(new Date());
@@ -168,7 +169,10 @@ function BookFor({ client, onBooked }) {
   const chosen = useMemo(() => serviceIds.map((id) => services.find((s) => s.id === id)).filter(Boolean), [serviceIds, services]);
   const total = chosen.reduce((t, s) => t + s.price, 0);
   const duration = chosen.reduce((t, s) => t + s.duration, 0);
-  const toggle = (id) => { setServiceIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])); setTime(''); };
+  // Trocar os serviços tira o cupom (o desconto depende deles).
+  const toggle = (id) => { setServiceIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])); setTime(''); setCoupon(null); };
+  const [coupon, setCoupon] = useState(null);
+  const couponOn = !!coupon?.applies;
 
   useEffect(() => {
     if (!serviceIds.length) { setSlots(null); return undefined; }
@@ -192,7 +196,7 @@ function BookFor({ client, onBooked }) {
 
   const confirm = async () => {
     setBusy('book');
-    try { onBooked(await receptionApi.book({ userId: client.id, serviceIds, barberId, date, time })); }
+    try { onBooked(await receptionApi.book({ userId: client.id, serviceIds, barberId, date, time, couponCode: couponOn ? coupon.code : undefined })); }
     catch (err) { toast.error(errorMessage(err)); setTime(''); setSlots(await appointmentApi.availability({ date, barberId, serviceIds }).catch(() => [])); }
     finally { setBusy(''); }
   };
@@ -238,8 +242,12 @@ function BookFor({ client, onBooked }) {
         </div>
       )}
 
+      {serviceIds.length > 0 && <CouponField value={coupon} onChange={setCoupon} preview={(code) => receptionApi.couponPreview({ userId: client.id, code, serviceIds })} />}
+
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
-        <p className="text-sm text-zinc-400">{chosen.length ? `${chosen.map((s) => s.name).join(' + ')} · ${duration} min · ${brl(total)}` : 'Escolha pelo menos um serviço.'}</p>
+        <p className="text-sm text-zinc-400">
+          {chosen.length ? <>{chosen.map((s) => s.name).join(' + ')} · {duration} min · {couponOn && <span className="line-through">{brl(total)}</span>} <span className="font-semibold text-gold">{brl(couponOn ? coupon.total : total)}</span></> : 'Escolha pelo menos um serviço.'}
+        </p>
         <button className="btn-gold" onClick={confirm} disabled={!time || !serviceIds.length || busy === 'book'}>
           {busy === 'book' ? <><Spinner />Agendando...</> : <><CalendarCheck className="h-4 w-4" />Confirmar agendamento</>}
         </button>

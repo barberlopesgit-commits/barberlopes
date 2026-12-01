@@ -11,6 +11,8 @@ import { appointmentInclude as include, serializeAppointment as ser } from '../l
 import { createAppointment, MAX_KIDS, MAX_SERVICES } from '../services/scheduling.js';
 import { afterCreate } from '../services/events.js';
 import { findClient, sendContactCode, verifyContactCode } from '../services/reception.js';
+import { previewCoupon } from '../services/coupons.js';
+import { resolveServices } from '../services/scheduling.js';
 
 // Recepção: quem está no balcão (administrador ou barbeiro) busca ou cadastra o cliente, confirma o contato e agenda por ele.
 export const receptionRouter = Router();
@@ -90,7 +92,15 @@ const bookSchema = z.object({
   barberId: z.string().min(1).max(40).default('any'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida'),
   time: z.string().regex(TIME_RE, 'Horário inválido'),
+  couponCode: z.string().trim().max(30).optional(),
 });
+// Prévia do cupom para o cliente escolhido (considera o desconto de retorno dele).
+const couponSchema = z.object({ userId: z.string().min(1).max(40), code: z.string().trim().min(1, 'Digite o cupom.').max(30), serviceIds: bookSchema.shape.serviceIds });
+receptionRouter.post('/coupon', limiter(120), validate(couponSchema), async (req, res) => {
+  const { userId, code, serviceIds } = req.valid.body;
+  res.json(await previewCoupon(code, await resolveServices(serviceIds), await findClient(userId), { byStaff: true }));
+});
+
 receptionRouter.post('/appointments', limiter(200), validate(bookSchema), async (req, res) => {
   const { userId, ...body } = req.valid.body;
   await findClient(userId);
