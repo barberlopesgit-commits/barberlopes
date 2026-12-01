@@ -26,7 +26,8 @@ export const serializeAppointment = (a) => ({
   date: a.date, time: a.time, endTime: fromMin(a.endMin), price: a.priceCents / 100, duration: a.duration, status: a.status.toLowerCase(),
   discountPct: a.discountPct ?? null,
   clientName: a.user?.name, clientPhone: nationalPhone(a.user?.phone), googleSynced: !!a.googleEventId,
+  bookedBy: a.createdBy?.name ?? null, // marcado pela recepção (vazio = o próprio cliente, pelo site)
 });
-export const appointmentInclude = { user: { select: { name: true, phone: true } }, barber: true, services: { orderBy: { sortOrder: 'asc' } } };
+export const appointmentInclude = { user: { select: { name: true, phone: true } }, createdBy: { select: { name: true } }, barber: true, services: { orderBy: { sortOrder: 'asc' } } };
 
 export const serializeBlock = (b) => ({ id: b.id, date: b.date, start: fromMin(b.startMin), end: fromMin(b.endMin), reason: b.reason });

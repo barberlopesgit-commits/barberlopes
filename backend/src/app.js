@@ -23,6 +23,7 @@ import { adminVipRouter, vipRouter } from './routes/vip.js';
 import { adminFinanceRouter, barberFinanceRouter } from './routes/finance.js';
 import { adminManageRouter } from './routes/adminManage.js';
 import { crmRouter } from './routes/crm.js';
+import { receptionRouter } from './routes/reception.js';
 import { serializeAsset } from './services/media.js';
 import { publicBarber } from './lib/serialize.js';
 import { paymentsConfigured } from './services/paymentProvider.js';
@@ -99,6 +100,7 @@ api.use('/admin', adminVipRouter);
 api.use('/admin', adminFinanceRouter);
 api.use('/admin', crmRouter);
 api.use('/admin', adminManageRouter);
+api.use('/reception', receptionRouter); // balcão: administrador e barbeiros
 api.use('/', appointmentsRouter);
 
 app.use('/api', api);

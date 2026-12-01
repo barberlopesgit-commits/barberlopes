@@ -1,0 +1,278 @@
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarCheck, CheckCircle2, MessageCircle, Pencil, Search, ShieldCheck, UserPlus, X, Zap } from 'lucide-react';
+import { appointmentApi, errorMessage, receptionApi } from '../../services/api';
+import { brl, formatDateBR, toISODate } from '../../services/calendar';
+import { useShop } from '../../context/ShopContext';
+import { useToast } from '../../context/ToastContext';
+import { Spinner } from '../ui/Spinner';
+
+const EMPTY = { name: '', phone: '', email: '' };
+const today = () => toISODate(new Date());
+// 19995551234 -> (19) 99555-1234
+const fmtPhone = (p) => (p ? p.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : 'Sem WhatsApp');
+
+// Cartão do cliente escolhido: dados, correção de nome/WhatsApp e confirmação do contato por código.
+function ClientCard({ client, onChange, onClear }) {
+  const toast = useToast();
+  const [edit, setEdit] = useState(null);
+  const [sent, setSent] = useState(null); // { whatsapp, email } do último envio
+  const [code, setCode] = useState('');
+  const [wait, setWait] = useState(0); // segundos até poder reenviar
+  const [busy, setBusy] = useState('');
+  useEffect(() => { if (!wait) return undefined; const t = setTimeout(() => setWait((w) => w - 1), 1000); return () => clearTimeout(t); }, [wait]);
+
+  const run = async (key, fn) => {
+    setBusy(key);
+    try { await fn(); } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+  };
+  const sendCode = () => run('code', async () => {
+    const r = await receptionApi.sendCode(client.id);
+    setSent(r); setCode(''); setWait(r.resendAfterSeconds);
+    toast.success('Código enviado. Peça para o cliente informar os 6 números.');
+  });
+  const verify = (e) => { e.preventDefault(); run('verify', async () => { onChange(await receptionApi.verify(client.id, code)); setSent(null); toast.success('Contato confirmado.'); }); };
+  const save = (e) => { e.preventDefault(); run('save', async () => { onChange(await receptionApi.update(client.id, edit)); setEdit(null); toast.success('Dados atualizados.'); }); };
+
+  return (
+    <div className="panel space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-lg font-semibold text-zinc-50">{client.name}</p>
+          <p className="text-sm text-zinc-400">{fmtPhone(client.phone)} · {client.email}</p>
+          {client.nextAppointment && <p className="mt-1 text-sm text-amber-300">Já tem horário: {formatDateBR(client.nextAppointment.date)} às {client.nextAppointment.time} com {client.nextAppointment.barberName}</p>}
+        </div>
+        <div className="flex gap-2">
+          {!edit && <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setEdit({ name: client.name, phone: client.phone })}><Pencil className="h-4 w-4" />Corrigir</button>}
+          <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={onClear}><X className="h-4 w-4" />Trocar cliente</button>
+        </div>
+      </div>
+
+      {edit && (
+        <form onSubmit={save} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <label><span className="label">Nome</span><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required /></label>
+          <label><span className="label">WhatsApp com DDD</span><input className="input" inputMode="tel" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} required /></label>
+          <div className="flex gap-2"><button className="btn-gold !py-3" disabled={busy === 'save'}>{busy === 'save' ? <Spinner /> : 'Salvar'}</button><button type="button" className="btn-outline !py-3" onClick={() => setEdit(null)}>Cancelar</button></div>
+          <p className="text-xs text-zinc-500 sm:col-span-3">O e-mail não muda pela recepção: é o login do cliente. Trocar o WhatsApp pede uma nova confirmação.</p>
+        </form>
+      )}
+
+      {client.verified ? (
+        <p className="flex items-center gap-2 text-sm text-green-400"><ShieldCheck className="h-4 w-4" />Contato confirmado</p>
+      ) : (
+        <div className="rounded-lg border border-amber-900/40 bg-zinc-950/40 p-4">
+          <p className="text-sm text-zinc-300">Contato ainda não confirmado. Envie um código para o WhatsApp e o e-mail do cliente e digite o número que ele informar.</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button className="btn-outline !py-2 text-sm" onClick={sendCode} disabled={busy === 'code' || wait > 0}>
+              {busy === 'code' ? <Spinner /> : <MessageCircle className="h-4 w-4" />}{sent ? (wait ? `Reenviar em ${wait}s` : 'Reenviar código') : 'Enviar código'}
+            </button>
+            {sent && <span className="text-xs text-zinc-400">Enviado: {sent.whatsapp ? 'WhatsApp ✓' : 'WhatsApp ✗'} · {sent.email ? 'e-mail ✓' : 'e-mail ✗'}</span>}
+          </div>
+          {sent && (
+            <form onSubmit={verify} className="mt-3 flex flex-wrap gap-2">
+              <input className="input max-w-[11rem] text-center text-lg tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000"
+                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-label="Código informado pelo cliente" />
+              <button className="btn-gold !py-2" disabled={code.length !== 6 || busy === 'verify'}>{busy === 'verify' ? <Spinner /> : 'Confirmar'}</button>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Busca por nome, e-mail ou WhatsApp e cadastro rápido (sem senha).
+function FindClient({ onPick }) {
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (q.trim().length < 2) { setResults(null); return undefined; }
+    const t = setTimeout(() => {
+      setLoading(true);
+      receptionApi.search(q.trim()).then(setResults).catch((err) => toast.error(errorMessage(err))).finally(() => setLoading(false));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, toast]);
+
+  const create = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try { onPick(await receptionApi.create(form)); toast.success('Cliente cadastrado.'); }
+    catch (err) {
+      const existingId = err?.response?.data?.existingId;
+      if (existingId) { // e-mail já cadastrado: abre o cadastro que existe
+        const found = (await receptionApi.search(form.email).catch(() => [])).find((c) => c.id === existingId);
+        if (found) { onPick(found); toast.success('Este cliente já tinha cadastro. Selecionamos o dele.'); return; }
+      }
+      toast.error(errorMessage(err));
+    } finally { setSaving(false); }
+  };
+
+  if (form) return (
+    <form onSubmit={create} className="panel grid gap-3 sm:grid-cols-3">
+      <p className="font-semibold text-zinc-100 sm:col-span-3">Novo cliente</p>
+      <label><span className="label">Nome</span><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required minLength={2} autoFocus /></label>
+      <label><span className="label">WhatsApp com DDD</span><input className="input" inputMode="tel" placeholder="(19) 99999-9999" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></label>
+      <label><span className="label">E-mail</span><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
+      <p className="text-xs text-zinc-500 sm:col-span-3">Sem senha: se depois o cliente quiser entrar no site, ele usa “Esqueci minha senha” ou “Entrar com Google” com este e-mail.</p>
+      <div className="flex gap-2 sm:col-span-3">
+        <button className="btn-gold" disabled={saving}>{saving ? <><Spinner />Salvando...</> : 'Cadastrar'}</button>
+        <button type="button" className="btn-outline" onClick={() => setForm(null)}>Voltar</button>
+      </div>
+    </form>
+  );
+
+  return (
+    <div className="panel space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <label className="relative min-w-[14rem] flex-1">
+          <span className="sr-only">Buscar cliente</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input className="input !pl-9" placeholder="Nome, WhatsApp ou e-mail do cliente" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        </label>
+        <button className="btn-gold" onClick={() => setForm({ ...EMPTY, ...(q.includes('@') ? { email: q.trim() } : /\d{4}/.test(q) ? { phone: q.trim() } : { name: q.trim() }) })}><UserPlus className="h-4 w-4" />Novo cliente</button>
+      </div>
+      {loading && <p className="flex items-center gap-2 text-sm text-zinc-400"><Spinner />Buscando...</p>}
+      {results && !loading && (results.length ? (
+        <ul className="divide-y divide-zinc-800">
+          {results.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+              <div className="text-sm">
+                <p className="font-medium text-zinc-100">{c.name} {c.verified && <ShieldCheck className="inline h-4 w-4 text-green-400" aria-label="Contato confirmado" />}</p>
+                <p className="text-zinc-400">{fmtPhone(c.phone)} · {c.email}</p>
+              </div>
+              <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => onPick(c)}>Selecionar</button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-zinc-400">Nenhum cliente encontrado. Use “Novo cliente” para cadastrar.</p>)}
+    </div>
+  );
+}
+
+// Serviços, barbeiro, dia e horário: mesmas regras do agendamento do site (o servidor confere tudo de novo).
+function BookFor({ client, onBooked }) {
+  const toast = useToast();
+  const { services, barbers } = useShop();
+  const [serviceIds, setServiceIds] = useState([]);
+  const [barberId, setBarberId] = useState('any');
+  const [date, setDate] = useState(today());
+  const [slots, setSlots] = useState(null);
+  const [time, setTime] = useState('');
+  const [busy, setBusy] = useState('');
+
+  const chosen = useMemo(() => serviceIds.map((id) => services.find((s) => s.id === id)).filter(Boolean), [serviceIds, services]);
+  const total = chosen.reduce((t, s) => t + s.price, 0);
+  const duration = chosen.reduce((t, s) => t + s.duration, 0);
+  const toggle = (id) => { setServiceIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])); setTime(''); };
+
+  useEffect(() => {
+    if (!serviceIds.length) { setSlots(null); return undefined; }
+    let alive = true;
+    setSlots(undefined);
+    appointmentApi.availability({ date, barberId, serviceIds })
+      .then((s) => { if (alive) setSlots(s); })
+      .catch((err) => { if (alive) { setSlots([]); toast.error(errorMessage(err)); } });
+    return () => { alive = false; };
+  }, [date, barberId, serviceIds, toast]);
+
+  const fitNow = async () => {
+    setBusy('fit');
+    try {
+      const next = await appointmentApi.nextAvailable({ barberId, serviceIds });
+      if (!next) { toast.error('Não há horário livre nos próximos dias para esses serviços.'); return; }
+      setBarberId(next.barberId); setDate(next.date); setTime(next.time);
+      if (next.date !== today()) toast.success(`Hoje está cheio. Próximo horário: ${formatDateBR(next.date)} às ${next.time} com ${next.barberName}.`);
+    } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+  };
+
+  const confirm = async () => {
+    setBusy('book');
+    try { onBooked(await receptionApi.book({ userId: client.id, serviceIds, barberId, date, time })); }
+    catch (err) { toast.error(errorMessage(err)); setTime(''); setSlots(await appointmentApi.availability({ date, barberId, serviceIds }).catch(() => [])); }
+    finally { setBusy(''); }
+  };
+
+  return (
+    <div className="panel space-y-5">
+      <div>
+        <p className="label">Serviços</p>
+        <div className="flex flex-wrap gap-2">
+          {services.map((s) => (
+            <button key={s.id} type="button" onClick={() => toggle(s.id)} aria-pressed={serviceIds.includes(s.id)}
+              className={`rounded-md border px-3 py-2 text-sm transition-colors ${serviceIds.includes(s.id) ? 'border-gold bg-gold/15 text-gold' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`}>
+              {s.name} <span className="text-zinc-500">· {brl(s.price)} · {s.duration} min</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <label><span className="label">Barbeiro</span>
+          <select className="input" value={barberId} onChange={(e) => { setBarberId(e.target.value); setTime(''); }}>
+            <option value="any">Qualquer barbeiro livre</option>
+            {barbers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </label>
+        <label><span className="label">Dia</span><input className="input" type="date" min={today()} value={date} onChange={(e) => { setDate(e.target.value); setTime(''); }} /></label>
+        <button type="button" className="btn-outline !py-3" onClick={fitNow} disabled={!serviceIds.length || busy === 'fit'}>{busy === 'fit' ? <Spinner /> : <Zap className="h-4 w-4" />}Encaixe agora</button>
+      </div>
+
+      {serviceIds.length > 0 && (
+        <div>
+          <p className="label">Horário {date !== today() && `· ${formatDateBR(date)}`}</p>
+          {slots === undefined ? <p className="flex items-center gap-2 text-sm text-zinc-400"><Spinner />Carregando horários...</p>
+            : !slots?.length ? <p className="text-sm text-zinc-400">Sem horários livres neste dia. Tente outro dia ou o “Encaixe agora”.</p>
+              : (
+                <div className="flex flex-wrap gap-2">
+                  {slots.map((s) => (
+                    <button key={s.time} type="button" onClick={() => setTime(s.time)} aria-pressed={time === s.time}
+                      className={`rounded-md border px-3 py-1.5 text-sm ${time === s.time ? 'border-gold bg-gold text-zinc-950' : 'border-zinc-700 text-zinc-200 hover:border-gold/60'}`}>{s.time}</button>
+                  ))}
+                </div>
+              )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
+        <p className="text-sm text-zinc-400">{chosen.length ? `${chosen.map((s) => s.name).join(' + ')} · ${duration} min · ${brl(total)}` : 'Escolha pelo menos um serviço.'}</p>
+        <button className="btn-gold" onClick={confirm} disabled={!time || !serviceIds.length || busy === 'book'}>
+          {busy === 'book' ? <><Spinner />Agendando...</> : <><CalendarCheck className="h-4 w-4" />Confirmar agendamento</>}
+        </button>
+      </div>
+      {!client.phone && <p className="text-xs text-amber-300">Este cliente não tem WhatsApp: ele não vai receber a confirmação nem o lembrete.</p>}
+    </div>
+  );
+}
+
+// Balcão: 1) achar ou cadastrar o cliente, 2) confirmar o contato, 3) agendar por ele.
+export default function Reception() {
+  const [client, setClient] = useState(null);
+  const [done, setDone] = useState(null);
+  const reset = () => { setClient(null); setDone(null); };
+
+  if (done) return (
+    <div className="panel space-y-3 text-center">
+      <CheckCircle2 className="mx-auto h-10 w-10 text-green-400" />
+      <p className="text-lg font-semibold text-zinc-50">Agendado para {done.clientName}</p>
+      <p className="text-zinc-300">{done.serviceName} · {formatDateBR(done.date)} às {done.time} com {done.barberName} · {brl(done.price)}</p>
+      <p className="flex items-center justify-center gap-2 text-sm text-zinc-400"><MessageCircle className="h-4 w-4" />O cliente recebe a confirmação no WhatsApp.</p>
+      <button className="btn-gold" onClick={reset}>Novo atendimento</button>
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-semibold">Recepção</h2>
+        <p className="mt-1 text-sm text-zinc-400">Atendimento no balcão: encontre ou cadastre o cliente, confirme o contato e marque o horário por ele.</p>
+      </div>
+      {client ? <ClientCard client={client} onChange={setClient} onClear={() => setClient(null)} /> : <FindClient onPick={setClient} />}
+      {client && <BookFor key={client.id} client={client} onBooked={setDone} />}
+    </div>
+  );
+}

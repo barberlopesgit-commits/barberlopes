@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Clock, Link2, User, Wallet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Bell, CalendarCheck, CalendarDays, Clock, ConciergeBell, Link2, User, Wallet } from 'lucide-react';
 import MyCommissions from '../components/barber/MyCommissions';
 import HoursEditor from '../components/barber/HoursEditor';
 import { useAuth } from '../context/AuthContext';
@@ -13,10 +13,12 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock, Spinner } from '../components/ui/Spinner';
 import DayAgenda from '../components/barber/DayAgenda';
 import { Profile } from './Dashboard';
+import Reception from '../components/reception/Reception';
 
 const NOTIF_STATUS = { sent: ['Enviado', 'text-green-400'], failed: ['Falhou', 'text-red-400'], skipped: ['Sem número', 'text-zinc-500'] };
 const TABS = [
   { id: 'agenda', label: 'Agenda do dia', icon: CalendarDays },
+  { id: 'reception', label: 'Recepção', icon: ConciergeBell },
   { id: 'hours', label: 'Meus horários', icon: Clock },
   { id: 'commissions', label: 'Minhas comissões', icon: Wallet },
   { id: 'notifs', label: 'Avisos', icon: Bell },
@@ -120,6 +122,7 @@ export default function BarberPanel() {
           </>
         )}
 
+        {tab === 'reception' && <Reception />}
         {tab === 'hours' && <HoursEditor load={barberApi.hours} save={barberApi.saveHours} />}
         {tab === 'commissions' && <MyCommissions />}
 

@@ -392,7 +392,7 @@ A Meta só entrega mensagem iniciada pela barbearia (confirmação, lembrete, av
 3. **Gerar token** → escolha o app → validade **Nunca** → permissões `business_management`, `whatsapp_business_messaging` e `whatsapp_business_management`.
 4. O token aparece uma vez só: vai em `WA_CLOUD_TOKEN` (no `.env`/Render; nunca em conversa ou grupo).
 
-**3. Criar os 9 modelos** em **WhatsApp Manager → Modelos de mensagem → Criar modelo**, na mesma conta do número. Para cada um: idioma **Português (BR)**, nome e corpo **exatamente** como abaixo, e um exemplo para cada variável (a Meta exige). Categoria: `retorno_cliente`, `retorno_cliente_desconto` e `campanha_cliente` são **Marketing** (convite, desconto e campanhas do CRM); os outros seis são **Utilidade**. Depois de aprovada, a categoria não pode ser editada, e marcar marketing como utilidade de forma repetida pode gerar restrições da Meta.
+**3. Criar os 10 modelos** em **WhatsApp Manager → Modelos de mensagem → Criar modelo**, na mesma conta do número. Para cada um: idioma **Português (BR)**, nome e corpo **exatamente** como abaixo, e um exemplo para cada variável (a Meta exige). Categoria: `retorno_cliente`, `retorno_cliente_desconto` e `campanha_cliente` são **Marketing** (convite, desconto e campanhas do CRM); `codigo_confirmacao` (código da Recepção para confirmar o WhatsApp do cliente) é **Autenticação**; os outros seis são **Utilidade**. Depois de aprovada, a categoria não pode ser editada, e marcar marketing como utilidade de forma repetida pode gerar restrições da Meta.
 
 | Nome | Corpo |
 |---|---|
@@ -405,6 +405,7 @@ A Meta só entrega mensagem iniciada pela barbearia (confirmação, lembrete, av
 | `retorno_cliente` | Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Que tal agendar o próximo? É só acessar {{3}} e escolher o horário. |
 | `retorno_cliente_desconto` | Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Agende até {{3}} e ganhe {{4}}% de desconto, aplicado na hora pelo site: {{5}}. Te esperamos! |
 | `campanha_cliente` | Olá, {{1}}! {{2}} Agende pelo site: {{3}} Para não receber promoções, desligue no seu perfil do site. |
+| `codigo_confirmacao` | Seu código de confirmação na {{1}} é {{2}}. Informe à recepção para validar seu cadastro. Não compartilhe com mais ninguém. |
 
 Exemplos para as variáveis: nome `Ana`, barbearia `Barbearia Lopes`, atendimento `Corte de cabelo - sábado, 25/10 às 10:00`, barbeiro `Rafael`, hora `10:00`. No `aviso_cliente`, a variável 2 leva a frase inteira (ex.: `Seu pedido nº 12 está pronto para retirar.`): é o modelo com mais chance de pedir ajuste na revisão; se for recusado, só os avisos de loja, eventos e VIP deixam de sair.
 

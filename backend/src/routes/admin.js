@@ -78,7 +78,7 @@ async function conflictsFor(dayRules, dates) {
   const now = nowLocal();
   const appts = await prisma.appointment.findMany({
     where: { status: 'CONFIRMED', date: dates ? { in: dates } : { gte: now.date } },
-    include: { user: { select: { name: true } }, barber: true, services: { orderBy: { sortOrder: 'asc' } } }, orderBy: [{ date: 'asc' }, { startMin: 'asc' }],
+    include: { user: { select: { name: true } }, createdBy: { select: { name: true } }, barber: true, services: { orderBy: { sortOrder: 'asc' } } }, orderBy: [{ date: 'asc' }, { startMin: 'asc' }],
   });
   return appts.filter((a) => !(a.date === now.date && a.startMin <= now.min))
     .filter((a) => { const r = dayRules(a.date); return !r || !fitsDay(r, a.startMin, a.endMin); })

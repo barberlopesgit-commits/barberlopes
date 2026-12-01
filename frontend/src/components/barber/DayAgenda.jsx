@@ -128,7 +128,7 @@ export default function DayAgenda({ data, user, shopName, busyKey, act, onCancel
               {range}
               <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="font-semibold">{a.clientName} <span className={`ml-2 rounded-full border px-2 py-0.5 text-xs ${STATUS[a.status]?.[1]}`}>{STATUS[a.status]?.[0]}</span></p>
+                  <p className="font-semibold">{a.clientName} <span className={`ml-2 rounded-full border px-2 py-0.5 text-xs ${STATUS[a.status]?.[1]}`}>{STATUS[a.status]?.[0]}</span>{a.bookedBy && <span className="ml-2 text-xs text-zinc-500">· recepção ({a.bookedBy})</span>}</p>
                   <p className="text-sm text-zinc-400">{a.serviceName} · {a.duration} min{a.googleSynced ? ' · na sua Google Agenda' : ''}</p>
                   {a.vip && <p className="text-xs text-gold">★ {a.vip.plan}{a.vip.coveredServices.length ? `: cobre ${a.vip.coveredServices.join(', ')} (até a cota do mês)` : ''}</p>}
                 </div>

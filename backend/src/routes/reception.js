@@ -1,0 +1,100 @@
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import { prisma } from '../db.js';
+import { requireAuth } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { HttpError } from '../lib/errors.js';
+import { nowLocal, TIME_RE } from '../lib/time.js';
+import { nationalPhone, phoneSchema } from '../lib/phone.js';
+import { appointmentInclude as include, serializeAppointment as ser } from '../lib/serialize.js';
+import { createAppointment, MAX_KIDS, MAX_SERVICES } from '../services/scheduling.js';
+import { afterCreate } from '../services/events.js';
+import { findClient, sendContactCode, verifyContactCode } from '../services/reception.js';
+
+// Recepção: quem está no balcão (administrador ou barbeiro) busca ou cadastra o cliente, confirma o contato e agenda por ele.
+export const receptionRouter = Router();
+receptionRouter.use(requireAuth, (req, res, next) => {
+  if (req.user.role !== 'ADMIN' && req.user.role !== 'BARBER') throw new HttpError(403, 'Acesso restrito à equipe da barbearia.');
+  next();
+});
+
+const limiter = (limit, windowMin = 60) => rateLimit({
+  windowMs: windowMin * 60 * 1000, limit, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => req.user.id, message: { message: 'Muitas ações seguidas. Aguarde alguns minutos.' },
+});
+const name = z.string().trim().min(2, 'Nome muito curto').max(80);
+const email = z.string().trim().toLowerCase().email('E-mail inválido').max(120);
+const phone = phoneSchema;
+
+async function serializeClients(users) {
+  const today = nowLocal().date;
+  const next = await prisma.appointment.findMany({
+    where: { userId: { in: users.map((u) => u.id) }, status: 'CONFIRMED', date: { gte: today } },
+    orderBy: [{ date: 'asc' }, { startMin: 'asc' }], select: { userId: true, date: true, time: true, barber: { select: { name: true } } },
+  });
+  return users.map((u) => {
+    const n = next.find((a) => a.userId === u.id);
+    return {
+      id: u.id, name: u.name, email: u.email, phone: nationalPhone(u.phone),
+      verified: !!u.contactVerifiedAt, // contato confirmado por código na recepção
+      hasLogin: !!u.passwordHash, // já criou senha (ou entra só com Google / ainda não acessou o site)
+      nextAppointment: n ? { date: n.date, time: n.time, barberName: n.barber.name } : null,
+    };
+  });
+}
+
+// Busca por nome, e-mail ou WhatsApp (só clientes ativos).
+receptionRouter.get('/clients', validate(z.object({ q: z.string().trim().min(2, 'Digite pelo menos 2 letras.').max(60) }), 'query'), async (req, res) => {
+  const { q } = req.valid.query;
+  const digits = q.replace(/\D/g, '');
+  const users = await prisma.user.findMany({
+    where: { role: 'CLIENT', deletedAt: null, OR: [{ name: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }, ...(digits.length >= 4 ? [{ phone: { contains: digits } }] : [])] },
+    orderBy: { name: 'asc' }, take: 10,
+  });
+  res.json(await serializeClients(users));
+});
+
+// Cadastro no balcão: sem senha. Depois o cliente entra pelo "Esqueci minha senha" ou com o Google, usando o mesmo e-mail.
+receptionRouter.post('/clients', limiter(60), validate(z.object({ name, email, phone })), async (req, res) => {
+  const { name: n, email: e, phone: p } = req.valid.body;
+  const existing = await prisma.user.findUnique({ where: { email: e } });
+  if (existing) {
+    const usable = existing.role === 'CLIENT' && !existing.deletedAt;
+    throw new HttpError(409, usable ? 'Já existe um cliente com este e-mail. Selecione o cadastro dele.' : 'Este e-mail já está em uso por outra conta.', usable ? { existingId: existing.id } : undefined);
+  }
+  const user = await prisma.user.create({ data: { name: n, email: e, phone: p, registeredById: req.user.id, returnMessages: false } });
+  res.status(201).json((await serializeClients([user]))[0]);
+});
+
+// Corrigir nome e WhatsApp. O e-mail não muda pela recepção (é o login do cliente). Trocar o WhatsApp exige nova confirmação.
+receptionRouter.put('/clients/:id', limiter(120), validate(z.object({ name, phone })), async (req, res) => {
+  const u = await findClient(req.params.id);
+  const { name: n, phone: p } = req.valid.body;
+  const user = await prisma.user.update({ where: { id: u.id }, data: { name: n, phone: p, ...(p !== u.phone && { contactVerifiedAt: null, contactCodeHash: null }) } });
+  res.json((await serializeClients([user]))[0]);
+});
+
+receptionRouter.post('/clients/:id/code', limiter(30), async (req, res) => {
+  res.json(await sendContactCode(req.params.id));
+});
+
+receptionRouter.post('/clients/:id/verify', limiter(60), validate(z.object({ code: z.string().trim().regex(/^\d{6}$/, 'O código tem 6 números.') })), async (req, res) => {
+  res.json((await serializeClients([await verifyContactCode(req.params.id, req.valid.body.code)]))[0]);
+});
+
+// Agendar pelo cliente: mesmas regras do site (horários, conflitos, limite de agendamentos e desconto de retorno dele).
+const bookSchema = z.object({
+  userId: z.string().min(1).max(40),
+  serviceIds: z.array(z.string().min(1).max(40)).min(1, 'Escolha pelo menos um serviço.').max(MAX_SERVICES + MAX_KIDS, 'Serviços demais neste agendamento.'),
+  barberId: z.string().min(1).max(40).default('any'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida'),
+  time: z.string().regex(TIME_RE, 'Horário inválido'),
+});
+receptionRouter.post('/appointments', limiter(200), validate(bookSchema), async (req, res) => {
+  const { userId, ...body } = req.valid.body;
+  await findClient(userId);
+  const appt = await createAppointment(userId, body, include, { createdById: req.user.id });
+  afterCreate(appt);
+  res.status(201).json(ser(appt));
+});

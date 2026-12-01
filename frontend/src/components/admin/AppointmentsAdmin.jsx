@@ -82,7 +82,7 @@ export default function AppointmentsAdmin({ view }) {
           {list.map((a) => (
             <li key={a.id} className={`panel flex flex-wrap items-center gap-3 !py-3 ${a.status === 'cancelled' ? 'opacity-50' : ''}`}>
               <span className="w-28 font-serif text-lg text-gold">{pendingOnly && <span className="block text-sm text-zinc-300">{brDate(a.date)}</span>}{a.time}<span className="text-sm text-zinc-500"> – {a.endTime}</span></span>
-              <div className="min-w-0 flex-1"><p className="font-semibold">{a.clientName} <span className={`ml-2 text-xs ${STATUS[a.status][1]}`}>{STATUS[a.status][0]}</span></p>
+              <div className="min-w-0 flex-1"><p className="font-semibold">{a.clientName} <span className={`ml-2 text-xs ${STATUS[a.status][1]}`}>{STATUS[a.status][0]}</span>{a.bookedBy && <span className="ml-2 text-xs text-zinc-500">· marcado na recepção por {a.bookedBy}</span>}</p>
                 <p className="text-sm text-zinc-400">{a.serviceName} · {a.barberName} · {brl(a.price)}{a.clientPhone ? ` · ${a.clientPhone}` : ''}</p></div>
               {a.status === 'confirmed' && a.date <= today && (a.toCharge > 0 ? (
                 <div className="flex flex-wrap items-center gap-2">

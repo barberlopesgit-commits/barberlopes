@@ -35,12 +35,19 @@ model User {
   returnDiscountUntil DateTime?
   returnMessages      Boolean   @default(true) // aceita convites e promoções por WhatsApp (retorno de 15 dias e campanhas). Cadastro pelo site e Google gravam a escolha da pessoa
   deletedAt           DateTime? // conta excluída: dados pessoais já removidos, histórico financeiro mantido
+  // Recepção: cadastro feito no balcão e confirmação do WhatsApp/e-mail por código (o código fica só como hash).
+  registeredById      String? // quem cadastrou na recepção (vazio = a própria pessoa, pelo site)
+  contactVerifiedAt   DateTime? // cliente informou à recepção o código enviado ao WhatsApp e ao e-mail dele
+  contactCodeHash     String?
+  contactCodeSentAt   DateTime?
+  contactCodeAttempts Int       @default(0)
   discountCampaignId  String? // de onde veio o desconto ativo: campanha (id) ou convite de 15 dias (vazio)
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
   social             SocialAccount[]
-  appointments       Appointment[]
+  appointments       Appointment[]       @relation("AppointmentClient")
+  bookedAppointments Appointment[]       @relation("AppointmentBookedBy")
   barber             Barber?
   passwordResets     PasswordReset[]
   orders             Order[]
@@ -77,15 +84,15 @@ model SocialAccount {
 }
 
 model Barber {
-  id                    String  @id // slug: rafael, bruno...
+  id                    String    @id // slug: rafael, bruno...
   name                  String
-  specialty             String  @default("")
-  kids                  Boolean @default(false) // corta infantil: selo no agendamento e único que faz serviço infantil
+  specialty             String    @default("")
+  kids                  Boolean   @default(false) // corta infantil: selo no agendamento e único que faz serviço infantil
   whatsapp              String? // número que recebe os avisos (com DDI)
-  active                Boolean @default(true)
+  active                Boolean   @default(true)
   removedAt             DateTime? // removido da equipe: fora da lista e do agendamento, histórico mantido
-  userId                String? @unique
-  user                  User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId                String?   @unique
+  user                  User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   googleRefreshTokenEnc String?
   googleEmail           String?
 
@@ -118,7 +125,9 @@ model Service {
 model Appointment {
   id                 String            @id @default(cuid())
   userId             String
-  user               User              @relation(fields: [userId], references: [id])
+  user               User              @relation("AppointmentClient", fields: [userId], references: [id])
+  createdById        String? // quem marcou pela recepção (vazio = o próprio cliente, pelo site)
+  createdBy          User?             @relation("AppointmentBookedBy", fields: [createdById], references: [id], onDelete: SetNull)
   barberId           String
   barber             Barber            @relation(fields: [barberId], references: [id])
   date               String // YYYY-MM-DD (horário local da barbearia)

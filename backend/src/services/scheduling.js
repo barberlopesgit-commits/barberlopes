@@ -189,20 +189,22 @@ const isRetryable = (e) => ['P2034', 'P2028'].includes(e?.code) || /Appointment_
 const TX = { isolationLevel: 'Serializable', maxWait: 5000, timeout: 10000 };
 
 // Checagens do cliente dentro da transação: limite de agendamentos ativos e nada dele no mesmo horário.
-async function checkClient(tx, userId, date, start, end, count = 1) {
+// byStaff: marcado pela recepção (as mensagens falam do cliente, não de "você").
+async function checkClient(tx, userId, date, start, end, count = 1, byStaff = false) {
   const now = nowLocal();
   const upcoming = await tx.appointment.count({
     where: { userId, status: 'CONFIRMED', OR: [{ date: { gt: now.date } }, { date: now.date, startMin: { gt: now.min } }] },
   });
-  if (upcoming + count > MAX_ACTIVE_PER_USER) throw new HttpError(409, `Você já tem ${upcoming} agendamento(s) ativo(s) (máximo ${MAX_ACTIVE_PER_USER}). Cancele um para marcar outro.`);
+  const who = byStaff ? 'O cliente já tem' : 'Você já tem';
+  if (upcoming + count > MAX_ACTIVE_PER_USER) throw new HttpError(409, `${who} ${upcoming} agendamento(s) ativo(s) (máximo ${MAX_ACTIVE_PER_USER}). Cancele um para marcar outro.`);
   const mine = await tx.appointment.findMany({ where: { userId, date, status: 'CONFIRMED' }, select: { startMin: true, endMin: true } });
-  if (mine.some((a) => overlaps(start, end, a.startMin, a.endMin))) throw new HttpError(409, 'Você já tem um agendamento que coincide com esse horário.');
+  if (mine.some((a) => overlaps(start, end, a.startMin, a.endMin))) throw new HttpError(409, `${who} um agendamento que coincide com esse horário.`);
 }
 
 // Reserva um atendimento dentro da transação: recalcula a agenda com os dados da transação (o início precisa ser um
 // dos que a agenda oferece agora), escolhe o barbeiro e aplica o desconto de retorno, se houver.
 // avoid: barbeiros que não podem ser usados (o da outra parte da família, que atende no mesmo horário).
-async function bookInTx(tx, userId, { services, barberId, date, start, day, include, avoid = [], discount = true }) {
+async function bookInTx(tx, userId, { services, barberId, date, start, day, include, avoid = [], discount = true, createdById = null }) {
   const now = nowLocal();
   const end = start + services.duration;
   const barbers = (await barbersFor(tx, barberId, services.kids)).filter((b) => !avoid.includes(b.id));
@@ -227,7 +229,7 @@ async function bookInTx(tx, userId, { services, barberId, date, start, day, incl
 
   return tx.appointment.create({
     data: {
-      userId, barberId: barber.id, date, time: fromMin(start), startMin: start, endMin: end,
+      userId, createdById, barberId: barber.id, date, time: fromMin(start), startMin: start, endMin: end,
       priceCents: lines.reduce((t, x) => t + x.priceCents, 0), duration: services.duration,
       ...(pct && { discountPct: pct, discountUntil: u.returnDiscountUntil, discountCampaignId: u.discountCampaignId }),
       services: { create: lines.map((x, i) => ({ serviceId: x.id, name: x.name, priceCents: x.priceCents, duration: x.duration, qty: x.qty, sortOrder: i })) },
@@ -245,13 +247,14 @@ async function withRetry(fn) {
   throw new HttpError(409, 'Muitas pessoas agendando agora. Tente novamente.');
 }
 
-export async function createAppointment(userId, { serviceIds, barberId, date, time }, include) {
+// createdById: quem marcou pela recepção (o agendamento continua sendo do cliente, com as mesmas regras do site).
+export async function createAppointment(userId, { serviceIds, barberId, date, time }, include, { createdById = null } = {}) {
   const start = toMin(time);
   const services = await resolveServices(serviceIds);
   const day = await assertBookable(prisma, date, start, services.duration);
   return withRetry(async (tx) => {
-    await checkClient(tx, userId, date, start, start + services.duration);
-    return bookInTx(tx, userId, { services, barberId, date, start, day, include });
+    await checkClient(tx, userId, date, start, start + services.duration, 1, !!createdById);
+    return bookInTx(tx, userId, { services, barberId, date, start, day, include, createdById });
   });
 }
 

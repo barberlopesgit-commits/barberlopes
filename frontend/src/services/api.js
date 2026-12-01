@@ -469,7 +469,20 @@ export const adminManageApi = {
   async removeAdmin(userId) { return (await http.delete(`/admin/team/admins/${userId}`)).data; },
 };
 
+/* ---------- Recepção ---------- */
+// Administrador e barbeiros: buscar ou cadastrar o cliente, confirmar o contato por código e agendar por ele.
+const noMockReception = () => { throw new Error('A recepção não está disponível no modo simulado.'); };
+export const receptionApi = {
+  async search(q) { if (USE_MOCK) noMockReception(); return (await http.get('/reception/clients', { params: { q } })).data; },
+  async create(data) { if (USE_MOCK) noMockReception(); return (await http.post('/reception/clients', data)).data; }, // 409 com existingId: o e-mail já é de um cliente
+  async update(id, data) { return (await http.put(`/reception/clients/${id}`, data)).data; },
+  async sendCode(id) { return (await http.post(`/reception/clients/${id}/code`)).data; }, // -> { whatsapp, email, expiresInMinutes, resendAfterSeconds }
+  async verify(id, code) { return (await http.post(`/reception/clients/${id}/verify`, { code })).data; },
+  async book(body) { return (await http.post('/reception/appointments', body)).data; },
+};
+
 /* ---------- Administração ---------- */
+
 export const adminApi = {
   async overview() {
     if (USE_MOCK) {

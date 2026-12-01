@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { CalendarDays, Clock, Crown, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UserCircle, UsersRound, UtensilsCrossed } from 'lucide-react';
+import { CalendarDays, Clock, ConciergeBell, Crown, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UserCircle, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Overview from '../components/admin/Overview';
+import Reception from '../components/reception/Reception';
 import AppointmentsAdmin from '../components/admin/AppointmentsAdmin';
 import ClientsAdmin from '../components/admin/ClientsAdmin';
 import CrmAdmin from '../components/admin/crm/CrmAdmin';
@@ -21,6 +22,7 @@ import { Profile } from './Dashboard';
 const GROUPS = [
   ['Operação', [
     { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
+    { id: 'reception', label: 'Recepção', icon: ConciergeBell, C: Reception },
     { id: 'appointments', label: 'Agendamentos', icon: CalendarDays, C: AppointmentsAdmin },
     { id: 'clients', label: 'Clientes', icon: Users, C: ClientsAdmin },
     { id: 'crm', label: 'CRM', icon: Megaphone, C: CrmAdmin },
