@@ -4,7 +4,7 @@ import { app } from '../src/app.js';
 import { prisma } from '../src/db.js';
 import { addDays, nowLocal } from '../src/lib/time.js';
 import { applyCoupon } from '../src/services/coupons.js';
-import { createUser, nextOpenDate, resetDb } from './helpers.js';
+import { completeAsOwner, createUser, nextOpenDate, resetDb } from './helpers.js';
 
 let admin, barber, client;
 beforeEach(async () => {
@@ -113,5 +113,18 @@ describe('cupons: no agendamento', () => {
     const { body: a } = await send().expect(201);
     expect(a).toMatchObject({ price: 30, bookedBy: barber.user.name, coupon: { code: 'BALCAO', discount: 20 } });
     expect((await send().expect(400)).body.message).toBe('O cliente já usou este cupom.');
+  });
+});
+
+describe('cupons: caixa, financeiro e comissão', () => {
+  it('o atendimento concluído entra com o valor do cupom, o motivo no lançamento e a comissão sobre o valor pago', async () => {
+    await request(app).put('/api/admin/finance/commission-rules').set(admin.auth).send({ barberId: null, serviceId: null, percent: 40 }).expect(200);
+    await coupon({ code: 'METADE', kind: 'percent', value: 50 }).expect(201);
+    const { body: a } = await book(client, { couponCode: 'METADE' }).expect(201);
+    await completeAsOwner(admin, a.id, 'PIX');
+    const entry = await prisma.financialEntry.findFirst({ where: { sourceType: 'appointment', sourceId: a.id } });
+    expect(entry).toMatchObject({ amountCents: 2500, description: `Corte de cabelo - ${client.user.name} (cupom METADE: -25,00)` });
+    const c = await prisma.commission.findFirst({ where: { appointmentId: a.id } });
+    expect(c).toMatchObject({ baseCents: 2500, commissionCents: 1000 }); // 40% de R$ 25,00
   });
 });

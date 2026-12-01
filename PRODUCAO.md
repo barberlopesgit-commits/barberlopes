@@ -399,7 +399,7 @@ A Meta só entrega mensagem iniciada pela barbearia (confirmação, lembrete, av
 | `agendamento_confirmado` | Olá, {{1}}! Seu horário na {{2}} está confirmado: {{3}} com {{4}}. Para desmarcar, use o site ou fale com a barbearia. |
 | `lembrete_agendamento` | Lembrete: hoje às {{1}} você tem {{2}} com {{3}} na {{4}}. Te esperamos! |
 | `agendamento_cancelado` | Olá, {{1}}. Seu horário de {{2}} foi cancelado pela barbearia. Agende outro quando quiser pelo site. |
-| `barbeiro_novo_agendamento` | Novo agendamento pelo site: {{1}} marcou {{2}}. Confira na sua agenda do painel. |
+| `barbeiro_novo_agendamento` | Novo agendamento: {{1}} marcou {{2}}. Confira na sua agenda do painel. |
 | `barbeiro_agendamento_cancelado` | Agendamento cancelado pelo cliente: {{1}} desmarcou {{2}}. O horário voltou a ficar livre na agenda. |
 | `aviso_cliente` | Olá! Temos uma atualização da {{1}} para você: {{2}} Qualquer dúvida, fale com a barbearia. |
 | `retorno_cliente` | Olá, {{1}}! Já faz 15 dias do seu último atendimento na {{2}}. Que tal agendar o próximo? É só acessar {{3}} e escolher o horário. |

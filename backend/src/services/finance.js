@@ -31,7 +31,10 @@ export async function syncAppointmentEntry(appointmentId) {
     if (existing && existing.status === 'PENDING') await prisma.financialEntry.update({ where: { id: existing.id }, data: { status: 'CANCELLED', notes: 'Coberto pelo plano VIP.' } });
     return null;
   }
-  const description = `${serviceNames(a)} - ${a.user.name}${covered ? ` (VIP cobriu ${(covered / 100).toFixed(2).replace('.', ',')})` : ''}`;
+  // O motivo do valor menor fica no próprio lançamento do caixa (plano VIP e cupom de desconto).
+  const money = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const notes = [covered && `VIP cobriu ${money(covered)}`, a.couponCode && `cupom ${a.couponCode}: -${money(a.couponDiscountCents ?? 0)}`].filter(Boolean);
+  const description = `${serviceNames(a)} - ${a.user.name}${notes.length ? ` (${notes.join('; ')})` : ''}`;
   if (existing) return prisma.financialEntry.update({ where: { id: existing.id }, data: { amountCents: amount, description } }); // status/recebimento são do admin
   try {
     return await prisma.financialEntry.create({ data: { type: 'INCOME', activity: 'BARBERSHOP', category: 'Serviços', description, amountCents: amount, date: a.date, status: 'PENDING', sourceType: 'appointment', sourceId: a.id } });
@@ -198,7 +201,7 @@ export async function cashClosing(period, date) {
   const byMethod = (xs) => Object.entries(xs.reduce((acc, e) => { const k = e.method ?? 'NONE'; (acc[k] ??= []).push(e); return acc; }, {}))
     .map(([method, list]) => ({ method, count: list.length, total: total(list) })).sort((x, y) => y.total - x.total);
   const line = (e) => ({ id: e.id, date: e.settledOn ?? e.date, description: e.description, amount: cents(e.amountCents), fee: cents(e.feeCents), method: e.method });
-  const apptLine = (x) => ({ id: x.id, date: x.date, time: x.time, client: x.user.name, barber: x.barber.name, services: serviceNames(x), price: cents(x.priceCents) });
+  const apptLine = (x) => ({ id: x.id, date: x.date, time: x.time, client: x.user.name, barber: x.barber.name, services: `${serviceNames(x)}${x.couponCode ? ` (cupom ${x.couponCode})` : ''}`, price: cents(x.priceCents) });
   const apptGroup = (list) => ({ count: list.length, total: cents(sumOf(list, 'priceCents')), entries: list.map(apptLine) });
   const counter = incomes.filter((e) => e.sourceType === 'appointment');
   const online = incomes.filter((e) => e.sourceType === 'payment');
