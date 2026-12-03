@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { HttpError } from '../lib/errors.js';
-import { nowLocal } from '../lib/time.js';
+import { addDays, nowLocal } from '../lib/time.js';
+import { periodEnd, recomputeSubscription } from './vip.js';
+import { syncPaymentEntry } from './finance.js';
 
 // Comanda (só o administrador): no fechamento do atendimento entram serviços a mais e itens vendidos no balcão.
 // - Serviço a mais: vira linha do próprio atendimento, pelo preço da tabela. A comissão sai pela regra do barbeiro,
@@ -9,6 +11,10 @@ import { nowLocal } from '../lib/time.js';
 // - Item vendido (produto da loja ou avulso): fica numa venda ligada ao atendimento, com lançamento próprio no
 //   financeiro (Loja), separado dos serviços. Produto baixa o estoque. Comissão de venda: % digitado pelo admin,
 //   para o barbeiro que vendeu (zero = sem comissão).
+// - Plano VIP (pago no balcão): ativa a assinatura do cliente por um mês (ou renova: mais um mês depois do período
+//   pago). Gera um pagamento aprovado "balcao", e daí em diante tudo funciona como no VIP pago pelo site: o
+//   lançamento sai em VIP · Mensalidade, cada corte desconta sozinho e o cliente acompanha em "Meu VIP".
+//   Venda de plano não tem comissão automática; só a de venda, se o admin digitar o %.
 // Tudo é gravado numa transação só, junto com a conclusão: ou a comanda inteira fecha, ou nada muda.
 
 const id = z.string().min(1).max(40);
@@ -20,6 +26,7 @@ const seller = {
 export const saleItemSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('product'), variantId: id, qty: z.number().int().min(1).max(50).default(1), unitPrice: money.optional(), ...seller }),
   z.object({ kind: z.literal('custom'), description: z.string().trim().min(2, 'Descreva o item.').max(80), qty: z.number().int().min(1).max(50).default(1), unitPrice: money, ...seller }),
+  z.object({ kind: z.literal('vip'), planId: id, unitPrice: money.optional(), ...seller }),
 ]).refine((i) => !i.commissionPct || i.sellerBarberId, { message: 'Escolha quem vendeu para dar a comissão.' });
 export const comandaSchema = {
   extraServiceIds: z.array(id).max(5).default([]),
@@ -45,13 +52,20 @@ async function addExtraServices(tx, a, serviceIds) {
 }
 
 // Linhas da venda com preço e descrição vindos do banco (produto) ou digitados (avulso). Baixa o estoque.
-async function buildItems(tx, items) {
+async function buildItems(tx, items, userId) {
   const sellers = [...new Set(items.map((i) => i.sellerBarberId).filter(Boolean))];
   if (sellers.length && (await tx.barber.count({ where: { id: { in: sellers }, removedAt: null } })) !== sellers.length) throw new HttpError(404, 'Barbeiro (quem vendeu) não encontrado.');
   const out = [];
   for (const [i, it] of items.entries()) {
-    let description = it.description, unit = it.unitPrice, variantId = null;
-    if (it.kind === 'product') {
+    let description = it.description, unit = it.unitPrice, variantId = null, planId = null;
+    if (it.kind === 'vip') {
+      if (!userId) throw new HttpError(400, 'O plano VIP precisa de um cliente cadastrado (é ele quem usa os benefícios).');
+      const plan = await tx.vipPlan.findUnique({ where: { id: it.planId } });
+      if (!plan || plan.status === 'ARCHIVED') throw new HttpError(404, 'Plano VIP não encontrado.');
+      description = plan.name;
+      unit ??= plan.priceCents;
+      planId = plan.id;
+    } else if (it.kind === 'product') {
       const v = await tx.productVariant.findUnique({ where: { id: it.variantId }, include: { product: true } });
       if (!v || !v.active || v.product.status === 'ARCHIVED') throw new HttpError(404, 'Produto não encontrado ou fora de venda.');
       description = [v.product.name, v.size, v.color].filter(Boolean).join(' · ');
@@ -61,18 +75,60 @@ async function buildItems(tx, items) {
       if (!r.count) throw new HttpError(409, `Sem estoque de ${description} (restam ${v.stock}).`);
       variantId = v.id;
     }
-    out.push({ kind: it.kind === 'product' ? 'PRODUCT' : 'CUSTOM', description, variantId, qty: it.qty, unitPriceCents: unit, totalCents: unit * it.qty,
-      sellerBarberId: it.sellerBarberId, commissionBps: Math.round(it.commissionPct * 100), sortOrder: i });
+    const qty = it.kind === 'vip' ? 1 : it.qty;
+    out.push({ kind: it.kind.toUpperCase(), description, variantId, qty, unitPriceCents: unit, totalCents: unit * qty,
+      sellerBarberId: it.sellerBarberId, commissionBps: Math.round(it.commissionPct * 100), sortOrder: i, planId });
   }
   return out;
 }
 
+const brDate = (d) => d.split('-').reverse().join('/');
+
+// Plano VIP pago no balcão: assinatura nova (ou a aberta, do mesmo plano) + um mês pago a partir de hoje ou do fim
+// do período já pago. Dentro da transação da venda.
+async function activateVipInTx(tx, { userId, planId, item, method }) {
+  const today = nowLocal().date;
+  const plan = await tx.vipPlan.findUnique({ where: { id: planId } });
+  let sub = await tx.subscription.findFirst({ where: { userId, status: { not: 'CANCELLED' } } });
+  if (sub && sub.planId !== planId) throw new HttpError(409, `O cliente já tem o ${sub.planName}. Para trocar de plano, cancele o atual em VIP.`);
+  if (sub?.providerSubscriptionId) throw new HttpError(409, 'Este cliente paga o VIP pelo site (cobrança online). Cancele a assinatura online antes de receber no balcão.');
+  if (!sub) {
+    try { sub = await tx.subscription.create({ data: { userId, planId, planName: plan.name, priceCents: item.unitPriceCents } }); }
+    catch (e) { if (e.code === 'P2002') throw new HttpError(409, 'O cliente já tem uma assinatura VIP aberta.'); throw e; }
+  }
+  const start = sub.paidUntil && sub.paidUntil >= today ? addDays(sub.paidUntil, 1) : today;
+  if (start > addDays(today, 32)) throw new HttpError(409, `O plano já está pago até ${brDate(sub.paidUntil)}.`);
+  const payment = await tx.payment.create({ data: {
+    provider: 'balcao', providerPaymentId: `balcao_${item.id}`, subscriptionId: sub.id, status: 'APPROVED', providerStatus: 'RECEIVED_IN_PERSON',
+    billingType: method, amountCents: item.totalCents, dueDate: start, confirmedAt: new Date(),
+  } });
+  await tx.saleItem.update({ where: { id: item.id }, data: { paymentId: payment.id, description: `${plan.name} · ${brDate(start)} a ${brDate(periodEnd(start))}` } });
+  return { subscriptionId: sub.id, paymentId: payment.id };
+}
+
 export async function createSaleInTx(tx, { appointmentId = null, userId = null, customerName = null, method, items, createdById }) {
-  const lines = await buildItems(tx, items);
-  return tx.sale.create({
-    data: { appointmentId, userId, customerName, method, totalCents: lines.reduce((t, l) => t + l.totalCents, 0), date: nowLocal().date, createdById, items: { create: lines } },
+  const lines = await buildItems(tx, items, userId);
+  if (lines.filter((l) => l.kind === 'VIP').length > 1) throw new HttpError(400, 'Um plano VIP por venda.');
+  const sale = await tx.sale.create({
+    data: { appointmentId, userId, customerName, method, totalCents: lines.reduce((t, l) => t + l.totalCents, 0), date: nowLocal().date, createdById,
+      items: { create: lines.map((l) => ({ ...l, planId: undefined })) } },
     include: { items: true },
   });
+  const vip = [];
+  for (const l of lines.filter((x) => x.planId)) {
+    const item = sale.items.find((i) => i.sortOrder === l.sortOrder);
+    vip.push(await activateVipInTx(tx, { userId, planId: l.planId, item, method }));
+  }
+  return { ...sale, vip };
+}
+
+// Depois da transação: situação da assinatura (ativa, pago até...) e lançamentos/comissões da venda.
+export async function afterSale(sale) {
+  for (const v of sale.vip ?? []) {
+    await recomputeSubscription(v.subscriptionId);
+    await syncPaymentEntry(v.paymentId); // VIP · Mensalidade
+  }
+  await syncSaleEntries(sale.id);
 }
 
 // Fecha a comanda de um atendimento confirmado: serviços a mais, itens vendidos e a conclusão, juntos.
@@ -96,8 +152,8 @@ export async function syncSaleEntries(saleId) {
   if (!sale) return;
   const who = sale.user?.name ?? sale.customerName ?? 'Venda no balcão';
   for (const it of sale.items) {
-    if (!['PRODUCT', 'CUSTOM'].includes(it.kind)) continue; // VIP e evento têm o próprio lançamento
-    if (it.totalCents > 0) {
+    // VIP e evento: o lançamento é o do pagamento (VIP · Mensalidade, Eventos); aqui só a comissão de venda.
+    if (['PRODUCT', 'CUSTOM'].includes(it.kind) && it.totalCents > 0) {
       const data = { type: 'INCOME', activity: 'STORE', category: 'Vendas no balcão', description: `${it.description}${it.qty > 1 ? ` (${it.qty}x)` : ''} - ${who} (venda #${sale.number})`,
         amountCents: it.totalCents, date: sale.date, settledOn: sale.date, status: 'SETTLED', method: sale.method, sourceType: 'saleItem', sourceId: it.id, createdById: sale.createdById };
       try { await prisma.financialEntry.create({ data }); } catch (e) { if (e.code !== 'P2002') throw e; }
@@ -120,10 +176,11 @@ export const serializeSale = (s) => s && ({
 
 // Catálogo da comanda: serviços ativos, produtos à venda (com estoque por tamanho e cor) e a equipe (quem vendeu).
 export async function comandaCatalog() {
-  const [services, products, barbers] = await Promise.all([
+  const [services, products, barbers, plans] = await Promise.all([
     prisma.service.findMany({ where: { active: true, kids: false }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     prisma.product.findMany({ where: { status: { not: 'ARCHIVED' } }, include: { variants: { where: { active: true }, orderBy: [{ size: 'asc' }, { color: 'asc' }] } }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     prisma.barber.findMany({ where: { removedAt: null, active: true }, orderBy: { name: 'asc' } }),
+    prisma.vipPlan.findMany({ where: { status: { not: 'ARCHIVED' } }, include: { services: true }, orderBy: [{ sortOrder: 'asc' }, { priceCents: 'asc' }] }),
   ]);
   return {
     services: services.map((s) => ({ id: s.id, name: s.name, price: s.priceCents / 100 })),
@@ -132,5 +189,6 @@ export async function comandaCatalog() {
       variants: p.variants.map((v) => ({ id: v.id, size: v.size, color: v.color, stock: v.stock })),
     })),
     barbers: barbers.map((b) => ({ id: b.id, name: b.name })),
+    plans: plans.map((p) => ({ id: p.id, name: p.name, price: p.priceCents / 100, serviceIds: p.services.map((x) => x.serviceId) })),
   };
 }

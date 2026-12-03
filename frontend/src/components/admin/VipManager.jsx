@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Crown, Eye, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
-import { adminVipApi, errorMessage } from '../../services/api';
+import { Crown, Eye, HandCoins, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { adminManageApi, adminVipApi, errorMessage } from '../../services/api';
+import { METHODS, SellerFields } from './ComandaModal';
 import { brl } from '../../services/calendar';
 import { useToast } from '../../context/ToastContext';
 import { useShop } from '../../context/ShopContext';
@@ -82,12 +83,53 @@ function PlanModal({ plan, services, onClose, onSaved }) {
   );
 }
 
+// Renovação paga no balcão (enquanto o pagamento online está desligado): mais um mês depois do período pago
+// (ou a partir de hoje, se venceu). Lança em VIP · Mensalidade; comissão de venda só se o admin digitar o %.
+function RenewInPerson({ s, onDone }) {
+  const toast = useToast();
+  const [barbers, setBarbers] = useState([]);
+  const [form, setForm] = useState({ price: formatPrice(s.price), method: '', sellerBarberId: '', commissionPct: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { adminManageApi.comandaCatalog().then((c) => setBarbers(c.barbers)).catch(() => {}); }, []);
+  const submit = async (e) => {
+    e.preventDefault();
+    const price = parsePrice(form.price);
+    const pct = form.sellerBarberId && form.commissionPct !== '' ? Number(String(form.commissionPct).replace(',', '.')) : 0;
+    if (!Number.isFinite(price) || price < 0) { setError('Valor inválido.'); return; }
+    if (!form.method) { setError('Escolha a forma de pagamento.'); return; }
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) { setError('Comissão inválida (0 a 100%).'); return; }
+    setBusy(true); setError('');
+    try {
+      await adminManageApi.createSale({ userId: s.customer.id, method: form.method, items: [{ kind: 'vip', planId: s.planId, unitPrice: price, sellerBarberId: form.sellerBarberId || null, commissionPct: pct }] });
+      toast.success(`Plano renovado: ${brl(price)} em ${METHODS[form.method]}.`);
+      onDone();
+    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-lg border border-amber-900/40 p-4">
+      <p className="font-semibold">Renovar no balcão</p>
+      <p className="text-xs text-zinc-500">Soma um mês {s.paidUntil && s.paidUntil >= new Date().toISOString().slice(0, 10) ? `depois de ${brDate(s.paidUntil)}` : 'a partir de hoje'}. Dá para pagar o mês atual e o próximo.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label><span className="label">Valor recebido</span><input className="input" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+        <label><span className="label">Forma de pagamento</span>
+          <select className="input" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option value="">Escolha</option>{Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      </div>
+      <SellerFields form={form} setForm={setForm} barbers={barbers} />
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      <button className="btn-gold !py-2 text-sm" disabled={busy}>{busy ? <><Spinner />Renovando...</> : 'Confirmar renovação'}</button>
+    </form>
+  );
+}
+
 function SubscriptionModal({ id, onClose, onChanged }) {
   const toast = useToast();
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  useEffect(() => { adminVipApi.subscription(id).then(setS).catch((err) => toast.error(errorMessage(err))); }, [id, toast]);
+  const [renewing, setRenewing] = useState(false);
+  const reload = useCallback(() => adminVipApi.subscription(id).then(setS).catch((err) => toast.error(errorMessage(err))), [id, toast]);
+  useEffect(() => { reload(); }, [reload]);
   const refresh = async () => {
     setBusy(true);
     try { const u = await adminVipApi.refresh(id); setS((x) => ({ ...x, ...u })); onChanged(); toast.success('Mensalidades atualizadas com o Asaas.'); }
@@ -102,15 +144,17 @@ function SubscriptionModal({ id, onClose, onChanged }) {
           <p>Pago até: <strong>{brDate(s.paidUntil)}</strong> · Próximo vencimento: {brDate(s.nextDueDate)}{s.cancelReason ? ` · ${s.cancelReason}` : ''}</p>
           {s.usage && <p>Uso no mês: {s.usage.services.map((u) => `${u.name} ${u.used}${u.included == null ? '' : `/${u.included}`}`).join(' · ')}</p>}
           <div><p className="label">Mensalidades</p>
-            <ul className="divide-y divide-zinc-800">{s.payments.map((p) => <li key={p.id} className="flex justify-between py-1.5"><span>Vence {brDate(p.dueDate)}</span><span>{brl(p.amount)} · {PAY_STATUS[p.status] ?? p.status}{p.confirmedAt ? ` em ${new Date(p.confirmedAt).toLocaleDateString('pt-BR')}` : ''}</span></li>)}</ul></div>
+            <ul className="divide-y divide-zinc-800">{s.payments.map((p) => <li key={p.id} className="flex justify-between py-1.5"><span>Vence {brDate(p.dueDate)}</span><span>{brl(p.amount)} · {PAY_STATUS[p.status] ?? p.status}{p.confirmedAt ? ` em ${new Date(p.confirmedAt).toLocaleDateString('pt-BR')}` : ''}{p.inPerson ? ` no balcão (${METHODS[p.method] ?? p.method})` : ''}</span></li>)}</ul></div>
           <div><p className="label">Serviços usados pelo plano</p>
             {s.usageHistory.length ? <ul className="divide-y divide-zinc-800">{s.usageHistory.map((u) => <li key={u.id} className="flex justify-between py-1.5"><span>{brDate(u.date)} {u.time} · {u.service}</span><span>{brl(u.covered)}</span></li>)}</ul> : <p className="text-zinc-500">Nenhum ainda.</p>}</div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-outline !py-2 text-sm" onClick={refresh} disabled={busy}>{busy ? <Spinner /> : <RefreshCw className="h-4 w-4" />}Verificar pagamentos</button>
+            {s.inPerson && s.status !== 'cancelled' && !renewing && <button className="btn-gold !py-2 text-sm" onClick={() => setRenewing(true)}><HandCoins className="h-4 w-4" />Renovar no balcão</button>}
+            {!s.inPerson && <button className="btn-outline !py-2 text-sm" onClick={refresh} disabled={busy}>{busy ? <Spinner /> : <RefreshCw className="h-4 w-4" />}Verificar pagamentos</button>}
             {s.status !== 'cancelled' && <button className="btn-outline !py-2 text-sm" onClick={() => setCancelling(true)}><X className="h-4 w-4" />Cancelar assinatura</button>}
           </div>
+          {renewing && <RenewInPerson s={s} onDone={() => { setRenewing(false); reload(); onChanged(); }} />}
           <ConfirmDialog open={cancelling} onClose={() => setCancelling(false)} danger title="Cancelar assinatura?" confirmLabel="Cancelar assinatura" cancelLabel="Voltar"
-            message="A assinatura é encerrada no Asaas (mensalidades em aberto são canceladas). O período já pago continua valendo."
+            message={s.inPerson ? 'A assinatura é encerrada. O período já pago continua valendo.' : 'A assinatura é encerrada no Asaas (mensalidades em aberto são canceladas). O período já pago continua valendo.'}
             onConfirm={async () => { const u = await adminVipApi.cancel(id); setS((x) => ({ ...x, ...u })); onChanged(); toast.success('Assinatura cancelada.'); }} />
         </div>
       )}
@@ -179,7 +223,7 @@ export default function VipManager() {
             <li key={s.id} className="panel flex flex-wrap items-center justify-between gap-3 !py-3">
               <div>
                 <p className="font-semibold">{s.customer.name} <span className="ml-2"><SubBadge status={s.status} /></span></p>
-                <p className="text-sm text-zinc-400">{s.planName} · {brl(s.price)}/mês · pago até {brDate(s.paidUntil)} · próximo vencimento {brDate(s.nextDueDate)}</p>
+                <p className="text-sm text-zinc-400">{s.planName} · {brl(s.price)}/mês · pago até {brDate(s.paidUntil)} · {s.inPerson ? 'paga no balcão' : `próximo vencimento ${brDate(s.nextDueDate)}`}</p>
               </div>
               <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setViewing(s.id)}><Eye className="h-4 w-4" />Detalhes</button>
             </li>

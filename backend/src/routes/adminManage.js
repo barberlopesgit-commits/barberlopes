@@ -12,7 +12,7 @@ import * as google from '../services/google.js';
 import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
 import { coveragePreview, recordUsage } from '../services/vip.js';
 import { byPriority } from '../services/scheduling.js';
-import { closeComanda, comandaCatalog, comandaSchema, serializeSale, syncSaleEntries } from '../services/comanda.js';
+import { afterSale, closeComanda, comandaCatalog, comandaSchema, createSaleInTx, saleItemSchema, serializeSale } from '../services/comanda.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
 import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS, setSetting } from '../services/settings.js';
 
@@ -250,6 +250,17 @@ const PAY_METHODS = ['CASH', 'PIX', 'CREDIT_CARD', 'DEBIT_CARD', 'OTHER'];
 // (ex.: vai pagar depois). Tudo coberto pelo VIP: conclui sem forma. Também corrige a forma de um já concluído.
 // Comanda: serviços a mais (extraServiceIds) e itens vendidos (items) entram junto com a conclusão.
 adminManageRouter.get('/comanda/catalog', async (req, res) => res.json(await comandaCatalog()));
+// Venda no balcão sem atendimento (ex.: só uma camisa, ou a renovação do plano VIP). Paga na hora.
+adminManageRouter.post('/sales', validate(z.object({
+  userId: id.nullable().default(null), customerName: z.string().trim().max(80).nullable().default(null),
+  method: z.enum(PAY_METHODS), items: z.array(saleItemSchema).min(1, 'Adicione pelo menos um item.').max(30),
+})), async (req, res) => {
+  const b = req.valid.body;
+  if (b.userId && !await prisma.user.findUnique({ where: { id: b.userId } })) throw new HttpError(404, 'Cliente não encontrado.');
+  const sale = await prisma.$transaction((tx) => createSaleInTx(tx, { ...b, customerName: b.userId ? null : b.customerName, createdById: req.user.id }), { maxWait: 5000, timeout: 15000 });
+  await afterSale(sale);
+  res.status(201).json(serializeSale(await prisma.sale.findUnique({ where: { id: sale.id }, include: { items: true } })));
+});
 adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method: z.enum(PAY_METHODS).optional(), ...comandaSchema })), async (req, res) => {
   const a = await prisma.appointment.findUnique({ where: { id: req.params.id } });
   if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
@@ -262,7 +273,7 @@ adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method:
     let closed = false;
     if (comanda) {
       const { sale } = await closeComanda(a.id, { extraServiceIds, items, method: req.valid.body.method }, req.user.id);
-      if (sale) await syncSaleEntries(sale.id); // lançamentos da Loja e comissões de venda
+      if (sale) await afterSale(sale); // VIP ativado, lançamentos (Loja/VIP) e comissões de venda
       closed = true;
     } else closed = !!(await prisma.appointment.updateMany({ where: { id: a.id, status: 'CONFIRMED' }, data: { status: 'COMPLETED' } })).count;
     if (closed) { await recordUsage(a.id); await onAppointmentCompleted(a.id); } // uso do VIP, receita e comissões

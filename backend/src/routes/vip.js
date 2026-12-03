@@ -20,11 +20,12 @@ const limiter = (limit) => rateLimit({ windowMs: 60 * 1000, limit, message: { me
 const planInclude = { services: { include: { service: true } } };
 const servicesOf = (p) => p.services.map((s) => ({ serviceId: s.serviceId, name: s.service.name, quantityPerCycle: s.quantityPerCycle, value: s.service.priceCents / 100 }));
 const serializePlan = (p) => ({ id: p.id, name: p.name, description: p.description, price: p.priceCents / 100, benefits: p.benefits, rules: p.rules, services: servicesOf(p) });
-const serializePayment = (p) => ({ id: p.id, status: p.status.toLowerCase(), method: p.billingType, amount: p.amountCents / 100, dueDate: p.dueDate, confirmedAt: p.confirmedAt });
+const serializePayment = (p) => ({ id: p.id, status: p.status.toLowerCase(), method: p.billingType, amount: p.amountCents / 100, dueDate: p.dueDate, confirmedAt: p.confirmedAt, inPerson: p.provider === 'balcao' }); // inPerson: pago no balcão
 async function serializeSub(s, { admin = false } = {}) {
   return {
     id: s.id, status: s.status.toLowerCase(), planId: s.planId, planName: s.planName, price: s.priceCents / 100,
     paidUntil: s.paidUntil, nextDueDate: s.nextDueDate, createdAt: s.createdAt, cancelledAt: s.cancelledAt,
+    inPerson: !s.providerSubscriptionId, // paga no balcão: renova lá (sem cobrança online)
     plan: serializePlan(s.plan),
     payments: s.payments.map(serializePayment),
     usage: await usageSummary(s),

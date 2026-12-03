@@ -60,7 +60,8 @@ export function SubscriptionPanel() {
         {sub.paidUntil && <p className="text-sm text-zinc-400">Benefícios garantidos até <strong>{brDate(sub.paidUntil)}</strong>.</p>}
         {sub.status === 'cancelled' && <p className="text-sm text-zinc-400">Cancelada em {new Date(sub.cancelledAt).toLocaleDateString('pt-BR')}. <Link to="/vip" className="text-gold underline">Assinar de novo</Link></p>}
         {sub.status === 'overdue' && <p role="alert" className="text-sm text-red-300">Mensalidade em atraso: os benefícios estão suspensos até o pagamento.</p>}
-        <p className="flex gap-2 pt-1 text-xs text-zinc-500"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{RENEWAL_NOTE}</p>
+        {sub.inPerson && sub.status === 'pending' && <p role="alert" className="text-sm text-amber-300">O período pago terminou. Renove na barbearia para voltar a usar os benefícios.</p>}
+        <p className="flex gap-2 pt-1 text-xs text-zinc-500"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{sub.inPerson ? 'Plano pago na barbearia: para renovar, é só pagar no balcão. Cada serviço do plano desconta sozinho, e o uso do mês aparece aqui.' : RENEWAL_NOTE}</p>
       </div>
 
       {needsPayment && (
@@ -86,7 +87,7 @@ export function SubscriptionPanel() {
       <div className="panel">
         <h2 className="text-lg font-semibold">Mensalidades</h2>
         <ul className="mt-2 divide-y divide-zinc-800 text-sm">
-          {sub.payments.map((p) => <li key={p.id} className="flex justify-between gap-3 py-2"><span>Vencimento {brDate(p.dueDate)}</span><span>{brl(p.amount)} · {PAY_STATUS[p.status] ?? p.status}</span></li>)}
+          {sub.payments.map((p) => <li key={p.id} className="flex justify-between gap-3 py-2"><span>Vencimento {brDate(p.dueDate)}</span><span>{brl(p.amount)} · {PAY_STATUS[p.status] ?? p.status}{p.inPerson ? ' no balcão' : ''}</span></li>)}
         </ul>
       </div>
 

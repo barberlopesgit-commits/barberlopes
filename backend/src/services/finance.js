@@ -16,7 +16,7 @@ import { csvMoney, toCsv } from '../lib/csv.js';
 //   o barbeiro trabalhou do mesmo jeito). Fica pendente até o admin registrar o pagamento ao barbeiro.
 // - Lançamentos automáticos têm (sourceType, sourceId) únicos: sincronizar de novo nunca duplica.
 
-const METHOD = { PIX: 'PIX', CREDIT_CARD: 'CREDIT_CARD', DEBIT_CARD: 'DEBIT_CARD', BOLETO: 'BOLETO' };
+const METHOD = { PIX: 'PIX', CREDIT_CARD: 'CREDIT_CARD', DEBIT_CARD: 'DEBIT_CARD', BOLETO: 'BOLETO', CASH: 'CASH', OTHER: 'OTHER' }; // CASH/OTHER: pagos no balcão
 
 // Atendimentos concluídos como "pagar depois" há mais de um dia: a mesma regra no aviso da visão geral e na lista para dar baixa.
 export const awaitingPaymentWhere = () => ({ type: 'INCOME', status: 'PENDING', activity: 'BARBERSHOP', sourceType: 'appointment', date: { lt: addDays(nowLocal().date, -1) } });

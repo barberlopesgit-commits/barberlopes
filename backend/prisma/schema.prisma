@@ -476,6 +476,7 @@ model Payment {
   subscription      Subscription?      @relation(fields: [subscriptionId], references: [id])
   registrationId    String? // inscrição em evento
   registration      EventRegistration? @relation(fields: [registrationId], references: [id])
+  saleItem          SaleItem? // pago no balcão (provider "balcao")
   status            PaymentStatus      @default(PENDING)
   providerStatus    String // status bruto do provedor (PENDING, RECEIVED, CONFIRMED...)
   billingType       String // UNDEFINED até o cliente escolher; depois PIX, CREDIT_CARD...
@@ -850,6 +851,8 @@ model SaleItem {
   seller         Barber?         @relation(fields: [sellerBarberId], references: [id], onDelete: Restrict)
   commissionBps  Int             @default(0) // 10% = 1000
   commission     Commission?
+  paymentId      String?         @unique // plano VIP (ou evento) pago no balcão: o pagamento aprovado que ele gerou
+  payment        Payment?        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   sortOrder      Int             @default(0)
 
   @@index([saleId])
