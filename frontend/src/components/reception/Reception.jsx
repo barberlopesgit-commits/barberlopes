@@ -59,9 +59,11 @@ function ClientCard({ client, onChange, onClear }) {
 
       {client.verified ? (
         <p className="flex items-center gap-2 text-sm text-green-400"><ShieldCheck className="h-4 w-4" />Contato confirmado</p>
+      ) : !client.newAtCounter ? (
+        <p className="flex items-center gap-2 text-sm text-zinc-400"><ShieldCheck className="h-4 w-4" />Cliente com conta própria: não precisa confirmar o contato.</p>
       ) : (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4">
-          <p className="text-sm text-zinc-300"><strong>Confirmar o contato é opcional</strong> e não impede o agendamento. Use quando quiser ter certeza de que o WhatsApp e o e-mail são do cliente (ex.: cadastro feito agora no balcão): envie um código e digite o número que ele informar.</p>
+        <div className="rounded-lg border border-amber-900/40 bg-zinc-950/40 p-4">
+          <p className="text-sm text-zinc-300"><strong>Cliente novo (cadastrado no balcão):</strong> confirme o contato para garantir que o WhatsApp e o e-mail estão certos, porque é por eles que chegam a confirmação e os lembretes. Envie o código e digite o número que ele informar. Não impede o agendamento.</p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button className="btn-outline !py-2 text-sm" onClick={sendCode} disabled={busy === 'code' || wait > 0}>
               {busy === 'code' ? <Spinner /> : <MessageCircle className="h-4 w-4" />}{sent ? (wait ? `Reenviar em ${wait}s` : 'Reenviar código') : 'Enviar código'}
@@ -277,7 +279,7 @@ export default function Reception() {
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-semibold">Recepção</h2>
-        <p className="mt-1 text-sm text-zinc-400">Atendimento no balcão: encontre ou cadastre o cliente e marque o horário por ele (confirmar o contato por código é opcional).</p>
+        <p className="mt-1 text-sm text-zinc-400">Atendimento no balcão: encontre ou cadastre o cliente e marque o horário por ele. Cliente novo: confirme o contato por código.</p>
       </div>
       {client ? <ClientCard client={client} onChange={setClient} onClear={() => setClient(null)} /> : <FindClient onPick={setClient} />}
       {client && <BookFor key={client.id} client={client} onBooked={setDone} />}

@@ -31,6 +31,7 @@ const phone = phoneSchema;
 
 async function serializeClients(users) {
   const today = nowLocal().date;
+  const social = new Set((await prisma.socialAccount.findMany({ where: { userId: { in: users.map((u) => u.id) } }, select: { userId: true } })).map((x) => x.userId));
   const next = await prisma.appointment.findMany({
     where: { userId: { in: users.map((u) => u.id) }, status: 'CONFIRMED', date: { gte: today } },
     orderBy: [{ date: 'asc' }, { startMin: 'asc' }], select: { userId: true, date: true, time: true, barber: { select: { name: true } } },
@@ -41,6 +42,9 @@ async function serializeClients(users) {
       id: u.id, name: u.name, email: u.email, phone: nationalPhone(u.phone),
       verified: !!u.contactVerifiedAt, // contato confirmado por código na recepção
       hasLogin: !!u.passwordHash, // já criou senha (ou entra só com Google / ainda não acessou o site)
+      // Cliente novo: cadastrado na recepção e ainda sem acesso próprio (sem senha nem Google). Só para ele
+      // a recepção oferece confirmar o contato por código; quem já tem conta criou e usa o próprio contato.
+      newAtCounter: !!u.registeredById && !u.passwordHash && !social.has(u.id),
       nextAppointment: n ? { date: n.date, time: n.time, barberName: n.barber.name } : null,
     };
   });

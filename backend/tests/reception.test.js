@@ -39,6 +39,15 @@ describe('recepção: cadastro e busca', () => {
     await newClient({ phone: '123' }).expect(400);
   });
 
+  it('confirmar contato só para cliente novo do balcão; quem tem conta própria não precisa', async () => {
+    const { body: novo } = await newClient().expect(201);
+    expect(novo.newAtCounter).toBe(true);
+    const find = async (q) => (await api('get', `/clients?q=${encodeURIComponent(q)}`).expect(200)).body[0];
+    expect((await find(client.user.email)).newAtCounter).toBe(false); // criou a conta pelo site
+    await prisma.user.update({ where: { id: novo.id }, data: { passwordHash: 'x' } }); // depois criou a senha
+    expect((await find('joao@balcao.com')).newAtCounter).toBe(false);
+  });
+
   it('busca por nome, e-mail e WhatsApp; só clientes', async () => {
     const { body: created } = await newClient().expect(201);
     for (const q of ['joão', 'balcao.com', '97777']) {
