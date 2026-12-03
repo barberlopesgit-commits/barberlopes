@@ -96,7 +96,7 @@ export default function TeamAdmin() {
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.kids} onChange={(e) => setForm({ ...form, kids: e.target.checked })} />Corta infantil (aparece com o selo Corte infantil no agendamento)</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Ativo na equipe</label>
           <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={form.onlineBooking} onChange={(e) => setForm({ ...form, onlineBooking: e.target.checked })} />
-            <span>Aparece no agendamento<span className="block text-xs text-zinc-500">Desligado: não aparece no site nem na recepção. Os atendimentos dele são lançados no caixa, e a comissão sai normal.</span></span></label>
+            <span>Aparece no agendamento<span className="block text-xs text-zinc-500">Desligado: não aparece no site e o “Sem preferência” nunca escolhe ele. Na Recepção ele aparece para marcar escolhendo pelo nome; ele recebe o aviso no WhatsApp, vê no painel dele e a comissão sai normal na Comanda.</span></span></label>
           <div><label className="label" htmlFor="tb-prio">Ordem no “Sem preferência” (opcional)</label>
             <input id="tb-prio" type="number" min={1} max={99} className="input" placeholder="Sem ordem" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />
             <p className="mt-1 text-xs text-zinc-500">Quando o cliente escolhe “Sem preferência”, o horário vai primeiro para o barbeiro livre com a menor ordem (1, depois 2...). Sem ordem, o sistema divide entre quem tem menos atendimentos no dia.</p></div>
