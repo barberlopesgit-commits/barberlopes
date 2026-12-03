@@ -35,7 +35,7 @@ const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).pad
 const NEW_SALE = { services: [], price: 0, toCharge: 0, clientName: '' };
 
 // Cliente da venda: busca no cadastro (o mesmo da Recepção).
-export function ClientPicker({ client, setClient, customerName, setCustomerName, required }) {
+export function ClientPicker({ client, setClient, customerName, setCustomerName, required, hint }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState(null);
   const [error, setError] = useState('');
@@ -52,7 +52,7 @@ export function ClientPicker({ client, setClient, customerName, setCustomerName,
   }
   return (
     <div className="space-y-2 text-sm">
-      <label className="label" htmlFor="ns-q">Cliente cadastrado {required ? '(obrigatório)' : '(opcional)'}</label>
+      <label className="label" htmlFor="ns-q">Cliente cadastrado {hint ?? (required ? <span className='text-amber-300'>(obrigatório para lançar corte já feito)</span> : '(obrigatório para corte já feito; opcional para produto e item avulso)')}</label>
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
         <input id="ns-q" className="input !pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, e-mail ou WhatsApp (2 letras ou mais)" /></div>
       {results && (results.length ? (

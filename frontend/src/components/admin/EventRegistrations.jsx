@@ -35,7 +35,7 @@ function CounterRegistration({ event, onDone, onCancel }) {
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border border-amber-900/40 p-4 text-sm">
       <p className="font-semibold">Inscrever no balcão</p>
-      <ClientPicker client={client} setClient={setClient} customerName="" setCustomerName={() => {}} required />
+      <ClientPicker client={client} setClient={setClient} customerName="" setCustomerName={() => {}} required hint="(obrigatório: a inscrição fica no nome dele)" />
       <div className="grid gap-3 sm:grid-cols-2">
         <label><span className="label">Nome do participante (se não for o cliente)</span><input className="input" maxLength={80} value={form.participantName} onChange={(e) => setForm({ ...form, participantName: e.target.value })} /></label>
         <label><span className="label">Nome artístico (opcional)</span><input className="input" maxLength={80} value={form.artistName} onChange={(e) => setForm({ ...form, artistName: e.target.value })} /></label>
