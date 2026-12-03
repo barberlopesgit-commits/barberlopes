@@ -4,6 +4,8 @@ import { HttpError } from '../lib/errors.js';
 import { addDays, nowLocal } from '../lib/time.js';
 import { periodEnd, recomputeSubscription } from './vip.js';
 import { syncPaymentEntry } from './finance.js';
+import { notifyConfirmed, registerAtCounterInTx } from './eventRegistrations.js';
+import { resolveServices } from './scheduling.js';
 
 // Comanda (só o administrador): no fechamento do atendimento entram serviços a mais e itens vendidos no balcão.
 // - Serviço a mais: vira linha do próprio atendimento, pelo preço da tabela. A comissão sai pela regra do barbeiro,
@@ -27,6 +29,7 @@ export const saleItemSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('product'), variantId: id, qty: z.number().int().min(1).max(50).default(1), unitPrice: money.optional(), ...seller }),
   z.object({ kind: z.literal('custom'), description: z.string().trim().min(2, 'Descreva o item.').max(80), qty: z.number().int().min(1).max(50).default(1), unitPrice: money, ...seller }),
   z.object({ kind: z.literal('vip'), planId: id, unitPrice: money.optional(), ...seller }),
+  z.object({ kind: z.literal('event'), eventId: id, participantName: z.string().trim().max(80).optional(), artistName: z.string().trim().max(80).optional(), unitPrice: money.optional(), ...seller }),
 ]).refine((i) => !i.commissionPct || i.sellerBarberId, { message: 'Escolha quem vendeu para dar a comissão.' });
 export const comandaSchema = {
   extraServiceIds: z.array(id).max(5).default([]),
@@ -57,8 +60,15 @@ async function buildItems(tx, items, userId) {
   if (sellers.length && (await tx.barber.count({ where: { id: { in: sellers }, removedAt: null } })) !== sellers.length) throw new HttpError(404, 'Barbeiro (quem vendeu) não encontrado.');
   const out = [];
   for (const [i, it] of items.entries()) {
-    let description = it.description, unit = it.unitPrice, variantId = null, planId = null;
-    if (it.kind === 'vip') {
+    let description = it.description, unit = it.unitPrice, variantId = null, planId = null, event = null;
+    if (it.kind === 'event') {
+      if (!userId) throw new HttpError(400, 'A inscrição precisa de um cliente cadastrado (a inscrição fica no nome dele).');
+      const e = await tx.event.findUnique({ where: { id: it.eventId } });
+      if (!e) throw new HttpError(404, 'Evento não encontrado.');
+      description = `Inscrição · ${e.title}`;
+      unit ??= e.feeCents ?? 0;
+      event = { eventId: e.id, participantName: it.participantName, artistName: it.artistName };
+    } else if (it.kind === 'vip') {
       if (!userId) throw new HttpError(400, 'O plano VIP precisa de um cliente cadastrado (é ele quem usa os benefícios).');
       const plan = await tx.vipPlan.findUnique({ where: { id: it.planId } });
       if (!plan || plan.status === 'ARCHIVED') throw new HttpError(404, 'Plano VIP não encontrado.');
@@ -75,9 +85,9 @@ async function buildItems(tx, items, userId) {
       if (!r.count) throw new HttpError(409, `Sem estoque de ${description} (restam ${v.stock}).`);
       variantId = v.id;
     }
-    const qty = it.kind === 'vip' ? 1 : it.qty;
+    const qty = ['vip', 'event'].includes(it.kind) ? 1 : it.qty;
     out.push({ kind: it.kind.toUpperCase(), description, variantId, qty, unitPriceCents: unit, totalCents: unit * qty,
-      sellerBarberId: it.sellerBarberId, commissionBps: Math.round(it.commissionPct * 100), sortOrder: i, planId });
+      sellerBarberId: it.sellerBarberId, commissionBps: Math.round(it.commissionPct * 100), sortOrder: i, planId, event });
   }
   return out;
 }
@@ -111,7 +121,7 @@ export async function createSaleInTx(tx, { appointmentId = null, userId = null, 
   if (lines.filter((l) => l.kind === 'VIP').length > 1) throw new HttpError(400, 'Um plano VIP por venda.');
   const sale = await tx.sale.create({
     data: { appointmentId, userId, customerName, method, totalCents: lines.reduce((t, l) => t + l.totalCents, 0), date: nowLocal().date, createdById,
-      items: { create: lines.map((l) => ({ ...l, planId: undefined })) } },
+      items: { create: lines.map((l) => ({ ...l, planId: undefined, event: undefined })) } },
     include: { items: true },
   });
   const vip = [];
@@ -119,7 +129,12 @@ export async function createSaleInTx(tx, { appointmentId = null, userId = null, 
     const item = sale.items.find((i) => i.sortOrder === l.sortOrder);
     vip.push(await activateVipInTx(tx, { userId, planId: l.planId, item, method }));
   }
-  return { ...sale, vip };
+  const events = [];
+  for (const l of lines.filter((x) => x.event)) {
+    const item = sale.items.find((i) => i.sortOrder === l.sortOrder);
+    events.push(await registerAtCounterInTx(tx, { userId, ...l.event, item, method }));
+  }
+  return { ...sale, vip, events };
 }
 
 // Depois da transação: situação da assinatura (ativa, pago até...) e lançamentos/comissões da venda.
@@ -127,6 +142,11 @@ export async function afterSale(sale) {
   for (const v of sale.vip ?? []) {
     await recomputeSubscription(v.subscriptionId);
     await syncPaymentEntry(v.paymentId); // VIP · Mensalidade
+  }
+  for (const ev of sale.events ?? []) {
+    if (ev.paymentId) await syncPaymentEntry(ev.paymentId); // Eventos · Inscrições
+    const reg = await prisma.eventRegistration.findUnique({ where: { id: ev.registrationId }, include: { event: true } });
+    if (reg) notifyConfirmed(reg);
   }
   await syncSaleEntries(sale.id);
 }
@@ -144,6 +164,38 @@ export async function closeComanda(appointmentId, { extraServiceIds, items, meth
     const sale = items.length ? await createSaleInTx(tx, { appointmentId: a.id, userId: a.userId, method, items, createdById }) : null;
     return { sale };
   }, { maxWait: 5000, timeout: 15000 });
+}
+
+// Corte no balcão (sem agendamento): o cliente chegou e foi atendido, por qualquer barbeiro da equipe, inclusive
+// quem não aparece no agendamento online. Cria o atendimento já no horário informado (não passa pelas regras da
+// agenda: horário de trabalho, intervalo entre inícios), e a conclusão segue como a de qualquer atendimento:
+// comissão pela regra do barbeiro, VIP cobre o que estiver no plano, itens vendidos juntos.
+// A trava de sobreposição continua: o mesmo barbeiro não fica com dois atendimentos no mesmo horário.
+export const walkInSchema = {
+  userId: id, barberId: id, serviceIds: z.array(id).min(1, 'Escolha pelo menos um serviço.').max(5),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Horário inválido.'),
+};
+export async function createWalkIn({ userId, barberId, serviceIds, date, time }, createdById) {
+  const today = nowLocal().date;
+  date ??= today;
+  if (date > today) throw new HttpError(400, 'O corte no balcão é de hoje (ou de um dia que já passou). Para depois, agende pela Recepção.');
+  if (date < addDays(today, -31)) throw new HttpError(400, 'Data muito antiga.');
+  const [user, barber] = await Promise.all([prisma.user.findUnique({ where: { id: userId } }), prisma.barber.findUnique({ where: { id: barberId } })]);
+  if (!user || user.deletedAt) throw new HttpError(404, 'Cliente não encontrado.');
+  if (!barber || barber.removedAt || !barber.active) throw new HttpError(404, 'Barbeiro não encontrado.');
+  const services = await resolveServices(serviceIds);
+  const [h, m] = time.split(':').map(Number);
+  const start = h * 60 + m, end = start + services.duration;
+  if (end > 24 * 60) throw new HttpError(400, 'O atendimento passaria da meia-noite. Ajuste o horário.');
+  try {
+    return await prisma.appointment.create({ data: {
+      userId, createdById, barberId, date, time, startMin: start, endMin: end, priceCents: services.priceCents, duration: services.duration,
+      services: { create: services.list.map((x, i) => ({ serviceId: x.id, name: x.name, priceCents: x.priceCents, duration: x.duration, qty: x.qty, sortOrder: i })) },
+    } });
+  } catch (e) {
+    if (/Appointment_no_overlap|23P01/.test(`${e?.message} ${e?.meta?.code ?? ''}`)) throw new HttpError(409, `${barber.name} já tem um atendimento nesse horário. Ajuste o horário.`);
+    throw e;
+  }
 }
 
 // Lançamentos e comissões dos itens vendidos. Um lançamento por item (sourceType saleItem): nunca duplica.
@@ -176,11 +228,12 @@ export const serializeSale = (s) => s && ({
 
 // Catálogo da comanda: serviços ativos, produtos à venda (com estoque por tamanho e cor) e a equipe (quem vendeu).
 export async function comandaCatalog() {
-  const [services, products, barbers, plans] = await Promise.all([
+  const [services, products, barbers, plans, events] = await Promise.all([
     prisma.service.findMany({ where: { active: true, kids: false }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     prisma.product.findMany({ where: { status: { not: 'ARCHIVED' } }, include: { variants: { where: { active: true }, orderBy: [{ size: 'asc' }, { color: 'asc' }] } }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
     prisma.barber.findMany({ where: { removedAt: null, active: true }, orderBy: { name: 'asc' } }),
     prisma.vipPlan.findMany({ where: { status: { not: 'ARCHIVED' } }, include: { services: true }, orderBy: [{ sortOrder: 'asc' }, { priceCents: 'asc' }] }),
+    prisma.event.findMany({ where: { status: 'PUBLISHED', date: { gte: nowLocal().date } }, orderBy: [{ date: 'asc' }, { startTime: 'asc' }] }),
   ]);
   return {
     services: services.map((s) => ({ id: s.id, name: s.name, price: s.priceCents / 100 })),
@@ -188,7 +241,8 @@ export async function comandaCatalog() {
       id: p.id, name: p.name, category: p.category, price: (p.promoPriceCents ?? p.priceCents) / 100,
       variants: p.variants.map((v) => ({ id: v.id, size: v.size, color: v.color, stock: v.stock })),
     })),
-    barbers: barbers.map((b) => ({ id: b.id, name: b.name })),
+    barbers: barbers.map((b) => ({ id: b.id, name: b.name, online: b.onlineBooking })),
+    events: events.map((e) => ({ id: e.id, title: e.title, date: e.date, startTime: e.startTime, fee: (e.feeCents ?? 0) / 100, seatsLeft: e.capacity == null ? null : Math.max(0, e.capacity - e.seatsTaken) })),
     plans: plans.map((p) => ({ id: p.id, name: p.name, price: p.priceCents / 100, serviceIds: p.services.map((x) => x.serviceId) })),
   };
 }

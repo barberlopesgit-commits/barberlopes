@@ -54,12 +54,12 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
                     <p className="font-semibold">#{r.number} {r.participantName}{r.artistName && <span className="text-gold"> ({r.artistName})</span>} <RegistrationBadge status={r.status} /></p>
                     <p className="text-zinc-400">{r.customer.email} · {r.phone}</p>
                     {r.notes && <p className="text-zinc-500">Obs.: {r.notes}</p>}
-                    <p className="text-xs text-zinc-500">{new Date(r.createdAt).toLocaleString('pt-BR')} · {r.amount > 0 ? `${brl(r.amount)}${r.payment ? ` · ${PAYMENT_METHOD[r.payment.method] ?? r.payment.method} (${r.payment.providerStatus})` : ''}` : 'Gratuita'}</p>
+                    <p className="text-xs text-zinc-500">{new Date(r.createdAt).toLocaleString('pt-BR')} · {r.amount > 0 ? `${brl(r.amount)}${r.payment ? ` · ${PAYMENT_METHOD[r.payment.method] ?? r.payment.method} (${r.payment.inPerson ? 'pago no balcão' : r.payment.providerStatus})` : ''}` : 'Gratuita'}</p>
                     {r.note && <p className="text-xs text-amber-300">{r.note}</p>}
                   </div>
                   <div className="flex gap-2">
-                    {r.payment && <button className="btn-outline !px-3 !py-1.5 text-xs" disabled={!!busy} onClick={() => check(r)}>{busy === r.id ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}Conferir no Asaas</button>}
-                    {r.amount > 0 && ['confirmed', 'payment_review'].includes(r.status) && ['PIX', 'CREDIT_CARD'].includes(r.payment?.method) && <button className="btn-outline !px-3 !py-1.5 text-xs" disabled={!!busy} onClick={() => setRefunding(r)}><Undo2 className="h-3.5 w-3.5" />Estornar</button>}
+                    {r.payment && !r.payment.inPerson && <button className="btn-outline !px-3 !py-1.5 text-xs" disabled={!!busy} onClick={() => check(r)}>{busy === r.id ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}Conferir no Asaas</button>}
+                    {r.amount > 0 && ['confirmed', 'payment_review'].includes(r.status) && (r.payment?.inPerson || ['PIX', 'CREDIT_CARD'].includes(r.payment?.method)) && <button className="btn-outline !px-3 !py-1.5 text-xs" disabled={!!busy} onClick={() => setRefunding(r)}><Undo2 className="h-3.5 w-3.5" />Estornar</button>}
                     {(r.status === 'pending_payment' || (r.status === 'confirmed' && r.amount === 0)) && <button className="btn-outline !px-3 !py-1.5 text-xs" onClick={() => setCancelling(r)}><X className="h-3.5 w-3.5" />Cancelar</button>}
                   </div>
                 </li>
@@ -70,7 +70,7 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
         </div>
       )}
       <ConfirmDialog open={!!refunding} onClose={() => setRefunding(null)} danger title="Estornar inscrição?" confirmLabel="Estornar" cancelLabel="Voltar"
-        message={refunding ? `#${refunding.number} ${refunding.participantName}: ${brl(refunding.amount)} voltam pelo Asaas (Pix na hora; cartão em até 10 dias úteis) e a vaga fica livre. O valor sai do saldo da conta Asaas e as taxas não são devolvidas. A pessoa é avisada.` : ''}
+        message={refunding?.payment?.inPerson ? `#${refunding.number} ${refunding.participantName}: inscrição paga no balcão. Devolva ${brl(refunding.amount)} em mãos; a vaga fica livre e o lançamento em Eventos é cancelado.` : refunding ? `#${refunding.number} ${refunding.participantName}: ${brl(refunding.amount)} voltam pelo Asaas (Pix na hora; cartão em até 10 dias úteis) e a vaga fica livre. O valor sai do saldo da conta Asaas e as taxas não são devolvidas. A pessoa é avisada.` : ''}
         onConfirm={async () => { await adminRegistrationsApi.refund(refunding.id); toast.success('Inscrição estornada.'); load(); onChanged(); }} />
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} danger title="Cancelar inscrição?" confirmLabel="Sim, cancelar" cancelLabel="Manter"
         message={cancelling ? `#${cancelling.number} ${cancelling.participantName}: ${cancelling.status === 'pending_payment' ? 'a cobrança é cancelada e ' : ''}a vaga fica livre.` : ''}

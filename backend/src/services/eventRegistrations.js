@@ -28,10 +28,10 @@ export function serializeRegistration(r, { admin = false } = {}) {
     participantName: r.participantName, artistName: r.artistName, phone: r.phone?.replace(/^55/, ''), notes: r.notes,
     event: r.event ? { ...r.event, title: r.eventTitle } : { title: r.eventTitle },
     createdAt: r.createdAt, expiresAt: r.expiresAt, confirmedAt: r.confirmedAt,
-    payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType } : null,
+    payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType, inPerson: pay.provider === 'balcao' } : null,
     ...(admin && {
       note: r.note, customer: r.user,
-      payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType, providerStatus: pay.providerStatus, providerPaymentId: pay.providerPaymentId, amount: pay.amountCents / 100, net: pay.netAmountCents != null ? pay.netAmountCents / 100 : null, confirmedAt: pay.confirmedAt } : null,
+      payment: pay ? { status: pay.status.toLowerCase(), method: pay.billingType, inPerson: pay.provider === 'balcao', providerStatus: pay.providerStatus, providerPaymentId: pay.providerPaymentId, amount: pay.amountCents / 100, net: pay.netAmountCents != null ? pay.netAmountCents / 100 : null, confirmedAt: pay.confirmedAt } : null,
     }),
   };
 }
@@ -39,7 +39,7 @@ export function serializeRegistration(r, { admin = false } = {}) {
 /* ---------- Vagas ---------- */
 
 // Segura uma vaga se houver (capacity null = sem limite). Comparar duas colunas exige SQL.
-async function hold(tx, eventId) {
+export async function hold(tx, eventId) {
   const n = await tx.$executeRaw`UPDATE "Event" SET "seatsTaken" = "seatsTaken" + 1 WHERE "id" = ${eventId} AND ("capacity" IS NULL OR "seatsTaken" < "capacity")`;
   if (!n) throw new HttpError(409, 'As vagas deste evento acabaram.');
 }
@@ -120,6 +120,36 @@ export async function register(user, eventId, { participantName, artistName, pho
   return prisma.eventRegistration.findUnique({ where: { id: reg.id }, include: registrationInclude });
 }
 
+/* ---------- Inscrição paga no balcão (venda do caixa) ---------- */
+
+// Dentro da transação da venda: segura a vaga e confirma na hora. Pago (valor > 0): pagamento aprovado "balcao",
+// e o lançamento sai em Eventos · Inscrições como as pagas pelo site. O admin pode inscrever mesmo com as
+// inscrições pelo site fechadas, desde que o evento esteja publicado, não tenha passado e tenha vaga.
+export async function registerAtCounterInTx(tx, { userId, eventId, participantName, artistName, item, method }) {
+  const event = await tx.event.findUnique({ where: { id: eventId } });
+  const today = nowLocal().date;
+  if (!event || event.status !== 'PUBLISHED') throw new HttpError(404, 'Evento não encontrado ou não publicado.');
+  if (event.date < today) throw new HttpError(409, 'Este evento já passou.');
+  const active = await tx.eventRegistration.findFirst({ where: { eventId, userId, status: { in: ['PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_REVIEW'] } } });
+  if (active) throw new HttpError(409, `O cliente já tem a inscrição nº ${active.number} neste evento.`);
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true, phone: true } });
+  await hold(tx, eventId);
+  const reg = await tx.eventRegistration.create({ data: {
+    eventId, userId, idempotencyKey: `balcao_${item.id}`, participantName: participantName || user.name, artistName: artistName || null,
+    phone: user.phone ?? '', eventTitle: event.title, amountCents: item.totalCents, status: 'CONFIRMED', confirmedAt: new Date(),
+    note: 'Inscrição feita e paga no balcão.',
+  } });
+  let paymentId = null;
+  if (item.totalCents > 0) {
+    paymentId = (await tx.payment.create({ data: {
+      provider: 'balcao', providerPaymentId: `balcao_${item.id}`, registrationId: reg.id, status: 'APPROVED', providerStatus: 'RECEIVED_IN_PERSON',
+      billingType: method, amountCents: item.totalCents, dueDate: today, confirmedAt: new Date(),
+    } })).id;
+  }
+  await tx.saleItem.update({ where: { id: item.id }, data: { paymentId, description: `Inscrição nº ${reg.number} · ${event.title}` } });
+  return { registrationId: reg.id, paymentId };
+}
+
 /* ---------- Confirmação (chamada pelo syncPayment de orders.js) ---------- */
 
 export async function applyRegistrationPayment(registrationId, p, status) {
@@ -162,7 +192,7 @@ function notifyRefunded(reg) {
     .catch((err) => console.error('[inscricao] aviso', err.message));
 }
 
-function notifyConfirmed(reg) {
+export function notifyConfirmed(reg) {
   const e = reg.event;
   notify({ userId: reg.userId, phone: reg.phone, ...waMessage('aviso_cliente', config.SHOP_NAME, `Inscrição nº ${reg.number} confirmada: ${reg.eventTitle}, ${brDate(e.date)} às ${e.startTime}, ${e.location}. Até lá!`) })
     .catch((err) => console.error('[inscricao] aviso', err.message));
@@ -200,9 +230,25 @@ export async function cancelRegistration(reg, note, sync) {
 export async function refundRegistration(reg) {
   const pay = reg.payments?.[0];
   if (!pay || reg.amountCents === 0 || !['CONFIRMED', 'PAYMENT_REVIEW'].includes(reg.status)) throw new HttpError(409, 'Só inscrições pagas podem ser estornadas.');
+  if (pay.provider === 'balcao') return refundAtCounter(reg, pay); // pago no balcão: a barbearia devolve em mãos
   const status = await refundProviderPayment(pay.providerPaymentId, `Estorno da inscrição #${reg.number} - ${reg.eventTitle}`);
   if (status === 'REFUNDING') throw new HttpError(409, REFUNDING_MESSAGE);
   if (status !== 'REFUNDED') throw new HttpError(409, 'O Asaas ainda não confirmou o estorno. Confira no painel do Asaas e use "Conferir no Asaas".');
+}
+
+// Paga no balcão: o dinheiro volta em mãos. Aqui só registra: pagamento estornado, inscrição estornada, vaga de volta
+// e o lançamento do financeiro cancelado.
+async function refundAtCounter(reg, pay) {
+  const done = await prisma.$transaction(async (tx) => {
+    const r = await tx.eventRegistration.updateMany({ where: { id: reg.id, status: { in: ['CONFIRMED', 'PAYMENT_REVIEW'] } }, data: { status: 'REFUNDED', closedAt: new Date(), note: 'Estornada no balcão (dinheiro devolvido em mãos).' } });
+    if (!r.count) return false;
+    await tx.payment.update({ where: { id: pay.id }, data: { status: 'REFUNDED', providerStatus: 'REFUNDED_IN_PERSON' } });
+    await release(tx, reg.id);
+    return true;
+  });
+  if (!done) throw new HttpError(409, 'Esta inscrição mudou agora há pouco. Atualize a página.');
+  const { syncPaymentEntry } = await import('./finance.js');
+  await syncPaymentEntry(pay.id);
 }
 
 // Rotina: inscrições com prazo vencido. Antes de expirar, confere se não foram pagas (webhook perdido).

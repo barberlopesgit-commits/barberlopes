@@ -11,8 +11,8 @@ import { afterCancel } from '../services/events.js';
 import * as google from '../services/google.js';
 import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
 import { coverageDetail, recordUsage } from '../services/vip.js';
-import { byPriority } from '../services/scheduling.js';
-import { afterSale, closeComanda, comandaCatalog, comandaSchema, createSaleInTx, saleItemSchema, serializeSale } from '../services/comanda.js';
+import { byPriority, resolveServices } from '../services/scheduling.js';
+import { afterSale, closeComanda, comandaCatalog, comandaSchema, createSaleInTx, createWalkIn, walkInSchema, saleItemSchema, serializeSale } from '../services/comanda.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
 import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS, setSetting } from '../services/settings.js';
 
@@ -292,6 +292,31 @@ adminManageRouter.post('/sales', validate(z.object({
   res.status(201).json(serializeSale(await prisma.sale.findUnique({ where: { id: sale.id }, include: { items: true } })));
 });
 adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method: z.enum(PAY_METHODS).optional(), ...comandaSchema })), async (req, res) => {
+  res.json(await completeAppointment(req.params.id, req.valid.body, req.user.id));
+});
+// Corte no balcão (sem agendamento): cria o atendimento no horário informado e fecha na hora, com a mesma conclusão
+// da comanda (comissão do barbeiro, VIP, itens vendidos). Serve para o barbeiro que não aparece no agendamento online.
+adminManageRouter.post('/walk-in', validate(z.object({ ...walkInSchema, method: z.enum(PAY_METHODS).optional(), items: comandaSchema.items })), async (req, res) => {
+  const { method, items, ...data } = req.valid.body;
+  if (items.length && !method) throw new HttpError(400, 'Escolha a forma de pagamento.');
+  const a = await createWalkIn(data, req.user.id);
+  try {
+    res.status(201).json(await completeAppointment(a.id, { method, items, extraServiceIds: [] }, req.user.id));
+  } catch (e) {
+    // Item da venda falhou (ex.: sem estoque): o corte não fica pela metade.
+    await prisma.appointment.deleteMany({ where: { id: a.id, status: 'CONFIRMED' } });
+    throw e;
+  }
+});
+// Prévia do VIP para o corte no balcão (antes de cobrar): o que o plano do cliente cobre nesses serviços hoje.
+adminManageRouter.post('/walk-in/preview', validate(z.object({ userId: id, serviceIds: walkInSchema.serviceIds })), async (req, res) => {
+  const { list } = await resolveServices(req.valid.body.serviceIds);
+  const a = { id: 'preview', userId: req.valid.body.userId, date: nowLocal().date, services: list.map((s) => ({ serviceId: s.id, priceCents: s.priceCents })) };
+  const { covered, vip } = await coverageDetail(a);
+  res.json({ covered: covered / 100, vip });
+});
+async function completeAppointment(appointmentId, body, userId) {
+  const req = { params: { id: appointmentId }, valid: { body }, user: { id: userId } };
   const a = await prisma.appointment.findUnique({ where: { id: req.params.id } });
   if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
   if (!['CONFIRMED', 'COMPLETED'].includes(a.status)) throw new HttpError(409, 'Agendamento cancelado ou com falta não pode ser concluído.');
@@ -315,8 +340,8 @@ adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method:
   const covered = usages.reduce((t, u) => t + u.coveredCents, 0);
   const done = await prisma.appointment.findUnique({ where: { id: a.id }, include: appointmentInclude });
   const sale = await prisma.sale.findUnique({ where: { appointmentId: a.id }, include: { items: true } });
-  res.json({ ...withPayment(done, entry), vipCovered: covered / 100, toCharge: (done.priceCents - covered) / 100, sale: serializeSale(sale) });
-});
+  return { ...withPayment(done, entry), vipCovered: covered / 100, toCharge: (done.priceCents - covered) / 100, sale: serializeSale(sale) };
+}
 
 // A barbearia cancela um horário (ex.: barbeiro doente). O cliente é avisado como no cancelamento pelo barbeiro.
 adminManageRouter.patch('/appointments/:id/cancel', async (req, res) => {

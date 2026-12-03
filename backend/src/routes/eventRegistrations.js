@@ -105,7 +105,7 @@ const adminFind = async (id) => {
 };
 adminRegistrationsRouter.post('/event-registrations/:id/refresh', async (req, res) => {
   const r = await adminFind(req.params.id);
-  if (r.payments[0]) await syncPayment(r.payments[0].providerPaymentId);
+  if (r.payments[0] && r.payments[0].provider !== 'balcao') await syncPayment(r.payments[0].providerPaymentId); // balcão: nada a conferir no Asaas
   res.json(serializeRegistration(await adminFind(r.id), { admin: true }));
 });
 // Estorno integral pelo Asaas; a vaga é liberada quando o Asaas confirma.

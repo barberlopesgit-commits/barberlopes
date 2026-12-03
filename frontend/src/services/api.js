@@ -474,6 +474,8 @@ export const adminManageApi = {
   async comandaCatalog() { return (await http.get('/admin/comanda/catalog')).data; },
   // Venda no balcão sem atendimento (produto, avulso, plano VIP).
   async createSale(body) { return (await http.post('/admin/sales', body)).data; },
+  async walkIn(body) { return (await http.post('/admin/walk-in', body)).data; },
+  async walkInPreview(body) { return (await http.post('/admin/walk-in/preview', body)).data; },
   async admins() { if (USE_MOCK) noMock(); return (await http.get('/admin/team/admins')).data; },
   async addAdmin(email) { return (await http.post('/admin/team/admins', { email })).data; },
   async removeAdmin(userId) { return (await http.delete(`/admin/team/admins/${userId}`)).data; },
