@@ -15,7 +15,7 @@ const book = (u, time, barberId = 'any', date = nextOpenDate()) => request(app).
 const ids = (list) => list.map((b) => b.id);
 
 describe('barbeiro fora do agendamento online', () => {
-  it('some da agenda do site e da recepção, mas continua na equipe e nas listas dos painéis', async () => {
+  it('some do site e do "Sem preferência"; a recepção marca com ele só escolhendo pelo nome', async () => {
     const { body: b } = await patch('bruno', { onlineBooking: false }).expect(200);
     expect(b).toMatchObject({ onlineBooking: false, active: true });
     const date = nextOpenDate();
@@ -24,9 +24,15 @@ describe('barbeiro fora do agendamento online', () => {
     expect(ids(who)).toEqual(['rafael']);
     await request(app).get('/api/appointments/availability').set(client.auth).query({ date, barberId: 'bruno', serviceIds: 'cabelo' }).expect(404);
     expect((await book(client, '10:00', 'bruno').expect(404)).body.message).toBe('Barbeiro não encontrado.');
-    const barber = await createUser({ role: 'BARBER', barberId: 'rafael' });
-    await request(app).post('/api/reception/appointments').set(barber.auth)
-      .send({ userId: client.user.id, serviceIds: ['cabelo'], barberId: 'bruno', date, time: '10:00' }).expect(404);
+    // Recepção (equipe): vê a agenda dele e marca escolhendo pelo nome; o cliente e o barbeiro são avisados como sempre
+    const { body: slots } = await request(app).get('/api/appointments/availability').set(admin.auth).query({ date, barberId: 'bruno', serviceIds: 'cabelo' }).expect(200);
+    expect(slots.map((x) => x.time)).toContain('11:00');
+    const { body: rec } = await request(app).post('/api/reception/appointments').set(admin.auth)
+      .send({ userId: client.user.id, serviceIds: ['cabelo'], barberId: 'bruno', date, time: '11:00' }).expect(201);
+    expect(rec.barberId).toBe('bruno');
+    // pela recepção, "qualquer barbeiro" também não cai nele
+    const { body: anyNext } = await request(app).get('/api/appointments/next-available').set(admin.auth).query({ serviceIds: 'cabelo' }).expect(200);
+    expect(anyNext.barberId).toBe('rafael');
 
     // "Sem preferência" nunca cai nele: com o Rafael ocupado, não há vaga
     await book(client, '10:00').expect(201);

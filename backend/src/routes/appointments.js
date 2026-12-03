@@ -14,6 +14,8 @@ import { previewCoupon } from '../services/coupons.js';
 import { resolveServices } from '../services/scheduling.js';
 
 export const appointmentsRouter = Router();
+// Equipe (recepção): pode ver a agenda de barbeiro fora do agendamento online, escolhendo ele pelo nome.
+const isStaff = (req) => ['ADMIN', 'BARBER'].includes(req.user?.role);
 // Montado na raiz de /api: o login é exigido só nos caminhos deste roteador (o resto segue para o 404).
 appointmentsRouter.use(['/appointments', '/history'], requireAuth);
 
@@ -39,11 +41,11 @@ appointmentsRouter.get('/appointments', async (req, res) => {
 
 appointmentsRouter.get('/appointments/availability', validate(z.object({ date, barberId, serviceIds: serviceIdsQuery }), 'query'), async (req, res) => {
   const q = req.valid.query;
-  res.json(await availability(q.date, q.barberId, q.serviceIds));
+  res.json(await availability(q.date, q.barberId, q.serviceIds, { staff: isStaff(req) }));
 });
 
 appointmentsRouter.get('/appointments/next-available', validate(z.object({ barberId, serviceIds: serviceIdsQuery }), 'query'), async (req, res) => {
-  res.json(await nextAvailable(req.valid.query.barberId, req.valid.query.serviceIds));
+  res.json(await nextAvailable(req.valid.query.barberId, req.valid.query.serviceIds, { staff: isStaff(req) }));
 });
 
 // Depois de escolher o horário: quais barbeiros estão livres para começar nele.

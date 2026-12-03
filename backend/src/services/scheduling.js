@@ -118,13 +118,15 @@ function rank(barbers, appts, date) {
     a.name.localeCompare(b.name));
 }
 
-// Só quem aparece no agendamento: ativo e com o agendamento online ligado (vale para o site e para a recepção).
-const activeBarbers = (db, barberId) =>
-  db.barber.findMany({ where: { active: true, onlineBooking: true, ...(barberId && barberId !== 'any' && { id: barberId }) }, include: { user: { select: { avatarUrl: true } } } });
+// Só quem aparece no agendamento: ativo e com o agendamento online ligado. Exceção: a equipe (recepção) pode marcar
+// com um barbeiro fora do agendamento online escolhendo ele pelo nome; o "Sem preferência" nunca escolhe esses.
+const explicit = (barberId) => barberId && barberId !== 'any';
+const activeBarbers = (db, barberId, staff = false) =>
+  db.barber.findMany({ where: { active: true, ...(!(staff && explicit(barberId)) && { onlineBooking: true }), ...(explicit(barberId) && { id: barberId }) }, include: { user: { select: { avatarUrl: true } } } });
 
 // Barbeiros que podem fazer estes serviços: com serviço infantil, só quem corta infantil.
-async function barbersFor(db, barberId, kids) {
-  const barbers = await activeBarbers(db, barberId);
+async function barbersFor(db, barberId, kids, staff = false) {
+  const barbers = await activeBarbers(db, barberId, staff);
   if (!barbers.length) throw new HttpError(404, 'Barbeiro não encontrado.');
   if (!kids) return barbers;
   const able = barbers.filter((b) => b.kids);
@@ -135,10 +137,10 @@ const servicesFor = async (serviceIds) => (serviceIds?.length ? resolveServices(
 
 // Só os inícios válidos do dia para a duração total dos serviços, com o término previsto de cada um.
 // "Sem preferência": junta os inícios de todos os barbeiros (a reserva escolhe um que esteja livre).
-export async function availability(date, barberId, serviceIds) {
+export async function availability(date, barberId, serviceIds, { staff = false } = {}) {
   if (!isDateStr(date)) throw new HttpError(400, 'Data inválida.');
   const { duration, kids } = await servicesFor(serviceIds);
-  const barbers = await barbersFor(prisma, barberId, kids);
+  const barbers = await barbersFor(prisma, barberId, kids, staff);
   const now = nowLocal();
   const inWindow = date >= now.date && date <= addDays(now.date, config.BOOKING_WINDOW_DAYS);
   const day = await getDay(date);
@@ -167,9 +169,9 @@ export async function barbersAt(date, time, serviceIds) {
     .map(publicBarber);
 }
 
-export async function nextAvailable(barberId = 'any', serviceIds) {
+export async function nextAvailable(barberId = 'any', serviceIds, { staff = false } = {}) {
   const { duration, kids } = await servicesFor(serviceIds);
-  const barbers = await barbersFor(prisma, barberId, kids);
+  const barbers = await barbersFor(prisma, barberId, kids, staff);
   const now = nowLocal();
   const last = addDays(now.date, config.BOOKING_WINDOW_DAYS);
   const ids = barbers.map((b) => b.id);
@@ -215,7 +217,7 @@ async function checkClient(tx, userId, date, start, end, count = 1, byStaff = fa
 async function bookInTx(tx, userId, { services, barberId, date, start, day, include, avoid = [], discount = true, createdById = null, couponCode = null }) {
   const now = nowLocal();
   const end = start + services.duration;
-  const barbers = (await barbersFor(tx, barberId, services.kids)).filter((b) => !avoid.includes(b.id));
+  const barbers = (await barbersFor(tx, barberId, services.kids, !!createdById)).filter((b) => !avoid.includes(b.id));
   if (!barbers.length) throw new HttpError(409, 'Este barbeiro já está com a outra parte do agendamento. Escolha outro.');
   const ids = barbers.map((b) => b.id);
   const [{ appts, busyOf }, dayOf] = await Promise.all([loadBusy(tx, date, addDays(date, 7), ids), loadBarberDays(tx, ids)]);
