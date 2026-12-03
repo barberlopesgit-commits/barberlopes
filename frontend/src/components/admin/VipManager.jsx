@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Crown, Eye, HandCoins, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
-import { adminManageApi, adminVipApi, errorMessage } from '../../services/api';
+import { Crown, Eye, HandCoins, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { adminManageApi, adminVipApi, errorMessage, receptionApi } from '../../services/api';
 import { METHODS, SellerFields } from './ComandaModal';
 import { brl } from '../../services/calendar';
 import { useToast } from '../../context/ToastContext';
@@ -122,6 +122,76 @@ function RenewInPerson({ s, onDone }) {
   );
 }
 
+// Venda do plano no balcão para um cliente já cadastrado (sem precisar de atendimento): ativa um mês na hora.
+function SellVipModal({ plans, onClose, onSold }) {
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState(null);
+  const [client, setClient] = useState(null);
+  const [barbers, setBarbers] = useState([]);
+  const [form, setForm] = useState({ planId: '', price: '', method: '', sellerBarberId: '', commissionPct: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const forSale = plans.filter((p) => p.status !== 'archived');
+  useEffect(() => { adminManageApi.comandaCatalog().then((c) => setBarbers(c.barbers)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (client || q.trim().length < 2) { setResults(null); return undefined; }
+    const t = setTimeout(() => receptionApi.search(q.trim()).then(setResults).catch((err) => setError(errorMessage(err))), 300);
+    return () => clearTimeout(t);
+  }, [q, client]);
+  const submit = async (e) => {
+    e.preventDefault();
+    const price = parsePrice(form.price);
+    const pct = form.sellerBarberId && form.commissionPct !== '' ? Number(String(form.commissionPct).replace(',', '.')) : 0;
+    if (!client) { setError('Escolha o cliente.'); return; }
+    if (!form.planId) { setError('Escolha o plano.'); return; }
+    if (!Number.isFinite(price) || price < 0) { setError('Valor inválido.'); return; }
+    if (!form.method) { setError('Escolha a forma de pagamento.'); return; }
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) { setError('Comissão inválida (0 a 100%).'); return; }
+    setBusy(true); setError('');
+    try {
+      await adminManageApi.createSale({ userId: client.id, method: form.method, items: [{ kind: 'vip', planId: form.planId, unitPrice: price, sellerBarberId: form.sellerBarberId || null, commissionPct: pct }] });
+      toast.success(`Plano ativado para ${client.name}.`);
+      onSold();
+    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open onClose={onClose} busy={busy} title="Vender plano no balcão" size="max-w-xl"
+      footer={<><button type="button" className="btn-outline !py-2" onClick={onClose} disabled={busy}>Voltar</button>
+        <button type="submit" form="sell-vip" className="btn-gold !py-2" disabled={busy}>{busy ? <><Spinner />Ativando...</> : 'Receber e ativar'}</button></>}>
+      <form id="sell-vip" onSubmit={submit} className="space-y-4 text-sm">
+        {!client ? (
+          <div>
+            <label className="label" htmlFor="sv-q">Cliente (nome, e-mail ou WhatsApp)</label>
+            <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <input id="sv-q" className="input !pl-9" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Digite pelo menos 2 letras" /></div>
+            {results && (results.length ? (
+              <ul className="mt-2 divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+                {results.map((c) => <li key={c.id}><button type="button" className="w-full px-3 py-2 text-left hover:bg-zinc-900" onClick={() => setClient(c)}>
+                  <span className="font-semibold">{c.name}</span> <span className="text-zinc-500">· {c.phone || c.email}</span></button></li>)}
+              </ul>
+            ) : <p className="mt-2 text-zinc-500">Nenhum cliente encontrado. Cadastre na Recepção primeiro.</p>)}
+          </div>
+        ) : (
+          <p className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 px-3 py-2"><span><strong>{client.name}</strong> <span className="text-zinc-500">· {client.phone || client.email}</span></span>
+            <button type="button" className="text-gold underline" onClick={() => { setClient(null); setQ(''); }}>trocar</button></p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label><span className="label">Plano</span>
+            <select className="input" value={form.planId} onChange={(e) => { const p = forSale.find((x) => x.id === e.target.value); setForm({ ...form, planId: e.target.value, price: p ? formatPrice(p.price) : '' }); }}>
+              <option value="">Escolha</option>{forSale.map((p) => <option key={p.id} value={p.id}>{p.name} · {brl(p.price)}/mês</option>)}</select></label>
+          <label><span className="label">Valor recebido</span><input className="input" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+          <label className="sm:col-span-2"><span className="label">Forma de pagamento</span>
+            <select className="input" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option value="">Escolha</option>{Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        </div>
+        <SellerFields form={form} setForm={setForm} barbers={barbers} />
+        <p className="text-xs text-zinc-500">O plano ativa na hora por um mês. A cada corte do plano, o caixa já mostra o valor descontado e o uso conta sozinho; o cliente acompanha em “Meu VIP”. Se ele já tiver este plano, use “Renovar no balcão” nos detalhes da assinatura.</p>
+        {error && <p role="alert" className="text-red-400">{error}</p>}
+      </form>
+    </Modal>
+  );
+}
+
 function SubscriptionModal({ id, onClose, onChanged }) {
   const toast = useToast();
   const [s, setS] = useState(null);
@@ -173,6 +243,7 @@ export default function VipManager() {
   const [planModal, setPlanModal] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [selling, setSelling] = useState(false);
 
   const load = useCallback(async () => {
     try { const [p, s] = await Promise.all([adminVipApi.plans(), adminVipApi.subscriptions()]); setPlans(p); setSubs(s); setState('ready'); }
@@ -210,7 +281,10 @@ export default function VipManager() {
       </section>
 
       <section>
-        <h2 className="text-xl font-semibold">Assinantes</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">Assinantes</h2>
+          <button className="btn-gold !py-2" onClick={() => setSelling(true)} disabled={!plans.some((p) => p.status !== 'archived')}><HandCoins className="h-4 w-4" />Vender plano no balcão</button>
+        </div>
         <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar assinaturas">
           {Object.entries(SUB_STATUS).map(([k, [label]]) => (
             <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
@@ -233,6 +307,7 @@ export default function VipManager() {
 
       {planModal && <PlanModal plan={planModal.id ? planModal : null} services={services} onClose={() => setPlanModal(null)}
         onSaved={(_, editing) => { setPlanModal(null); toast.success(editing ? 'Plano atualizado.' : 'Plano criado.'); refresh(); }} />}
+      {selling && <SellVipModal plans={plans} onClose={() => setSelling(false)} onSold={() => { setSelling(false); setFilter('active'); load(); }} />}
       {viewing && <SubscriptionModal id={viewing} onClose={() => setViewing(null)} onChanged={load} />}
       <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} danger title="Excluir plano?" confirmLabel="Excluir"
         message={removing ? `"${removing.name}" será apagado. Se já teve assinantes, arquive em vez de excluir.` : ''}
