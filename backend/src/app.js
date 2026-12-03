@@ -27,6 +27,7 @@ import { receptionRouter } from './routes/reception.js';
 import { adminCouponsRouter } from './routes/coupons.js';
 import { serializeAsset } from './services/media.js';
 import { publicBarber } from './lib/serialize.js';
+import { byPriority } from './services/scheduling.js';
 import { paymentsConfigured } from './services/paymentProvider.js';
 import { publicSchedule } from './services/hours.js';
 
@@ -76,8 +77,10 @@ api.get('/services', async (req, res) => {
   res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, kids: s.kids })));
 });
 api.get('/barbers', async (req, res) => {
-  const list = await prisma.barber.findMany({ where: { active: true }, orderBy: { name: 'asc' }, include: { user: { select: { avatarUrl: true } } } });
-  res.json(list.map(publicBarber));
+  const list = await prisma.barber.findMany({ where: { active: true }, orderBy: [{ priority: 'asc' }, { name: 'asc' }], include: { user: { select: { avatarUrl: true } } } });
+  // Inclui quem não aparece no agendamento (online: false): os painéis usam esta lista para comissões e filtros.
+  // O agendamento (site e recepção) usa as rotas da agenda, que já deixam ele de fora.
+  res.json(list.sort(byPriority).map((b) => ({ ...publicBarber(b), online: b.onlineBooking })));
 });
 api.use('/', publicContentRouter); // GET /api/menu e /api/events
 api.use('/', customerRegistrationsRouter); // inscrição em eventos (cliente logado)

@@ -90,6 +90,8 @@ model Barber {
   kids                  Boolean   @default(false) // corta infantil: selo no agendamento e único que faz serviço infantil
   whatsapp              String? // número que recebe os avisos (com DDI)
   active                Boolean   @default(true)
+  onlineBooking         Boolean   @default(true) // false: não aparece no agendamento (site e recepção); atende só lançado no balcão
+  priority              Int       @default(0) // ordem do "Sem preferência": menor vem primeiro (0 = sem ordem definida)
   removedAt             DateTime? // removido da equipe: fora da lista e do agendamento, histórico mantido
   userId                String?   @unique
   user                  User?     @relation(fields: [userId], references: [id], onDelete: SetNull)

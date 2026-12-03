@@ -102,18 +102,25 @@ async function loadBusy(db, from, to, barberIds) {
   return { appts, busyOf };
 }
 
-// "Sem preferência": entre os barbeiros livres, escolhe o menos agendado no dia; empate -> menos agendado na semana; depois nome.
+// Ordem definida pelo dono na Equipe (1, 2, 3...); sem ordem (0) fica depois de quem tem.
+export const priorityKey = (b) => (b.priority > 0 ? b.priority : Number.MAX_SAFE_INTEGER);
+export const byPriority = (a, b) => priorityKey(a) - priorityKey(b) || a.name.localeCompare(b.name);
+
+// "Sem preferência": entre os barbeiros livres, vai primeiro para quem tem a menor ordem da Equipe; empate (ou sem
+// ordem definida) -> o menos agendado no dia; depois o menos agendado na semana; depois o nome.
 function rank(barbers, appts, date) {
   const weekEnd = addDays(date, 7);
   const count = (id, test) => appts.filter((a) => a.barberId === id && test(a.date)).length;
   return [...barbers].sort((a, b) =>
+    priorityKey(a) - priorityKey(b) ||
     count(a.id, (d) => d === date) - count(b.id, (d) => d === date) ||
     count(a.id, (d) => d >= date && d <= weekEnd) - count(b.id, (d) => d >= date && d <= weekEnd) ||
     a.name.localeCompare(b.name));
 }
 
+// Só quem aparece no agendamento: ativo e com o agendamento online ligado (vale para o site e para a recepção).
 const activeBarbers = (db, barberId) =>
-  db.barber.findMany({ where: { active: true, ...(barberId && barberId !== 'any' && { id: barberId }) }, include: { user: { select: { avatarUrl: true } } } });
+  db.barber.findMany({ where: { active: true, onlineBooking: true, ...(barberId && barberId !== 'any' && { id: barberId }) }, include: { user: { select: { avatarUrl: true } } } });
 
 // Barbeiros que podem fazer estes serviços: com serviço infantil, só quem corta infantil.
 async function barbersFor(db, barberId, kids) {
@@ -156,7 +163,7 @@ export async function barbersAt(date, time, serviceIds) {
   const [{ busyOf }, dayOf] = await Promise.all([loadBusy(prisma, date, date, ids), loadBarberDays(prisma, ids)]);
   const from = firstStart(date, now);
   return barbers.filter((b) => barberStarts(dayOf(day, b.id), busyOf(b.id, date), duration, from).includes(start))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort(byPriority)
     .map(publicBarber);
 }
 

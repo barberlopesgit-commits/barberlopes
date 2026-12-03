@@ -219,7 +219,7 @@ function BookFor({ client, onBooked }) {
         <label><span className="label">Barbeiro</span>
           <select className="input" value={barberId} onChange={(e) => { setBarberId(e.target.value); setTime(''); }}>
             <option value="any">Qualquer barbeiro livre</option>
-            {barbers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {barbers.filter((b) => b.online !== false).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </label>
         <label><span className="label">Dia</span><input className="input" type="date" min={today()} value={date} onChange={(e) => { setDate(e.target.value); setTime(''); }} /></label>

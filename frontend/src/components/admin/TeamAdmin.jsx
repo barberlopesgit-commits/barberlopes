@@ -36,7 +36,7 @@ export default function TeamAdmin() {
   const [error, setError] = useState('');
   const load = useCallback(() => adminManageApi.barbers().then((l) => { setList(l); setState('ready'); }).catch(() => setState('error')), []);
   useEffect(() => { load(); }, [load]);
-  const openEdit = (b) => { setError(''); setForm({ name: b?.name ?? '', specialty: b?.specialty ?? '', kids: b?.kids ?? false, whatsapp: b?.whatsapp ?? '', active: b?.active ?? true }); setEdit(b ?? {}); };
+  const openEdit = (b) => { setError(''); setForm({ name: b?.name ?? '', specialty: b?.specialty ?? '', kids: b?.kids ?? false, whatsapp: b?.whatsapp ?? '', active: b?.active ?? true, onlineBooking: b?.onlineBooking ?? true, priority: b?.priority ? String(b.priority) : '' }); setEdit(b ?? {}); };
   const run = async (fn, ok) => {
     if (busy) return;
     setBusy(true); setError('');
@@ -51,14 +51,14 @@ export default function TeamAdmin() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-xl font-semibold">Equipe</h2><p className="mt-1 text-sm text-zinc-400">Barbeiros ativos aparecem no agendamento. A conta ligada dá acesso ao painel do barbeiro.</p></div>
+        <div><h2 className="text-xl font-semibold">Equipe</h2><p className="mt-1 text-sm text-zinc-400">Barbeiros ativos aparecem no agendamento (a menos que estejam fora do agendamento online). A conta ligada dá acesso ao painel do barbeiro.</p></div>
         <button className="btn-gold !py-2" onClick={() => openEdit(null)}><Plus className="h-4 w-4" />Novo barbeiro</button>
       </div>
       <ul className="space-y-2">
         {team.map((b) => (
           <li key={b.id} className={`panel flex flex-wrap items-center gap-3 !py-3 ${b.active ? '' : 'opacity-60'}`}>
             <div className="min-w-0 flex-1">
-              <p className="font-semibold">{b.name}{b.kids && <span className="ml-2 rounded-full border border-sky-400/50 px-2 py-0.5 text-xs font-normal text-sky-300">Corte infantil</span>}{!b.active && <span className="ml-2 text-xs font-normal text-zinc-500">inativo</span>}</p>
+              <p className="font-semibold">{b.name}{b.kids && <span className="ml-2 rounded-full border border-sky-400/50 px-2 py-0.5 text-xs font-normal text-sky-300">Corte infantil</span>}{!b.active && <span className="ml-2 text-xs font-normal text-zinc-500">inativo</span>}{b.active && !b.onlineBooking && <span className="ml-2 rounded-full border border-amber-400/50 px-2 py-0.5 text-xs font-normal text-amber-300">Fora do agendamento online</span>}{b.priority > 0 && <span className="ml-2 text-xs font-normal text-gold">{b.priority}º no “Sem preferência”</span>}</p>
               <p className="text-sm text-zinc-400">{b.specialty || 'Sem especialidade'}{b.whatsapp ? ` · WhatsApp ${b.whatsapp}` : ' · sem WhatsApp para avisos'}</p>
               <p className="text-xs text-zinc-500">{b.account ? `Conta: ${b.account.email}` : 'Sem conta de acesso'}{b.googleConnected ? ' · Google Agenda conectado' : ''} · {b.futureAppointments} agendamento(s) futuro(s)</p>
             </div>
@@ -89,12 +89,17 @@ export default function TeamAdmin() {
       )}
       {edit && (
         <FormModal title={edit.id ? `Editar ${edit.name}` : 'Novo barbeiro'} busy={busy} error={error} onClose={() => setEdit(null)}
-          onSubmit={(e) => { e.preventDefault(); const data = { ...form, whatsapp: form.whatsapp || null }; run(() => (edit.id ? adminManageApi.updateBarber(edit.id, data) : adminManageApi.createBarber(data)), edit.id ? 'Barbeiro atualizado.' : 'Barbeiro cadastrado.'); }}>
+          onSubmit={(e) => { e.preventDefault(); const data = { ...form, whatsapp: form.whatsapp || null, priority: form.priority ? Number(form.priority) : 0 }; run(() => (edit.id ? adminManageApi.updateBarber(edit.id, data) : adminManageApi.createBarber(data)), edit.id ? 'Barbeiro atualizado.' : 'Barbeiro cadastrado.'); }}>
           <div><label className="label" htmlFor="tb-name">Nome</label><input id="tb-name" className="input" required minLength={2} maxLength={60} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
           <div><label className="label" htmlFor="tb-spec">Especialidade</label><input id="tb-spec" className="input" maxLength={80} value={form.specialty} onChange={(e) => setForm({ ...form, specialty: e.target.value })} /></div>
           <div><label className="label" htmlFor="tb-wa">WhatsApp (recebe os avisos de agendamento)</label><input id="tb-wa" className="input" value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} placeholder="(11) 99999-9999" /></div>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.kids} onChange={(e) => setForm({ ...form, kids: e.target.checked })} />Corta infantil (aparece com o selo Corte infantil no agendamento)</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Ativo (aparece no agendamento)</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Ativo na equipe</label>
+          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={form.onlineBooking} onChange={(e) => setForm({ ...form, onlineBooking: e.target.checked })} />
+            <span>Aparece no agendamento<span className="block text-xs text-zinc-500">Desligado: não aparece no site nem na recepção. Os atendimentos dele são lançados no caixa, e a comissão sai normal.</span></span></label>
+          <div><label className="label" htmlFor="tb-prio">Ordem no “Sem preferência” (opcional)</label>
+            <input id="tb-prio" type="number" min={1} max={99} className="input" placeholder="Sem ordem" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />
+            <p className="mt-1 text-xs text-zinc-500">Quando o cliente escolhe “Sem preferência”, o horário vai primeiro para o barbeiro livre com a menor ordem (1, depois 2...). Sem ordem, o sistema divide entre quem tem menos atendimentos no dia.</p></div>
         </FormModal>
       )}
       {hoursOf && (

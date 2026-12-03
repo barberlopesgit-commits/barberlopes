@@ -11,6 +11,7 @@ import { afterCancel } from '../services/events.js';
 import * as google from '../services/google.js';
 import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
 import { coveragePreview, recordUsage } from '../services/vip.js';
+import { byPriority } from '../services/scheduling.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
 import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS, setSetting } from '../services/settings.js';
 
@@ -72,13 +73,15 @@ const phone = z.string().trim().max(20).nullable().transform((v, ctx) => {
   if (!n) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'WhatsApp inválido. Use DDD + número.' }); return z.NEVER; }
   return n;
 });
-const barberFields = { name: z.string().trim().min(2, 'Nome muito curto.').max(60), specialty: z.string().trim().max(80).default(''), kids: z.boolean().default(false), whatsapp: phone.default(null), active: z.boolean().default(true) };
+const barberFields = { name: z.string().trim().min(2, 'Nome muito curto.').max(60), specialty: z.string().trim().max(80).default(''), kids: z.boolean().default(false), whatsapp: phone.default(null), active: z.boolean().default(true),
+  onlineBooking: z.boolean().default(true), // false: fora do agendamento (site e recepção); os atendimentos dele são lançados no balcão
+  priority: z.number().int().min(0).max(99).default(0) }; // ordem no "Sem preferência" (1 = primeiro; 0 = sem ordem)
 async function serializeBarbers(where = {}) {
   const today = nowLocal().date;
-  const list = await prisma.barber.findMany({ where, include: { user: { select: { id: true, email: true, name: true } } }, orderBy: { name: 'asc' } });
+  const list = (await prisma.barber.findMany({ where, include: { user: { select: { id: true, email: true, name: true } } } })).sort(byPriority);
   const future = await prisma.appointment.groupBy({ by: ['barberId'], where: { status: 'CONFIRMED', date: { gte: today } }, _count: true });
   return list.map((b) => ({
-    id: b.id, name: b.name, specialty: b.specialty, kids: b.kids, whatsapp: nationalPhone(b.whatsapp), active: b.active, removedAt: b.removedAt,
+    id: b.id, name: b.name, specialty: b.specialty, kids: b.kids, whatsapp: nationalPhone(b.whatsapp), active: b.active, onlineBooking: b.onlineBooking, priority: b.priority, removedAt: b.removedAt,
     account: b.user ? { id: b.user.id, email: b.user.email, name: b.user.name } : null,
     googleConnected: !!b.googleRefreshTokenEnc, futureAppointments: future.find((f) => f.barberId === b.id)?._count ?? 0,
   }));
