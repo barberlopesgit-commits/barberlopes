@@ -235,7 +235,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
             {walkVip?.covered > 0 && <Row label={`Coberto pelo ${walkVip.vip?.planName ?? 'plano VIP'}`} value={-walkVip.covered} />}
             {items.map((i, idx) => <Row key={idx} extra label={`${i.label}${i.qty > 1 ? ` (${i.qty}x)` : ''}`} sub={`${KIND_LABEL[i.kind]}${i.sellerBarberId ? ` · vendido por ${sellerName(i.sellerBarberId)}${pctLabel(i.commissionPct)}` : ''}`} value={i.total} onRemove={() => setItems(items.filter((_, j) => j !== idx))} />)}
           </ul>}
-          {extraServices.length > 0 && <p className="text-xs text-zinc-500">Se o cliente for VIP e o serviço a mais estiver no plano, o plano cobre e o caixa recebe menos.</p>}
+          {!isNew && extraServices.length > 0 && <p className="text-xs text-zinc-500">Se o cliente for VIP e o serviço a mais estiver no plano, o plano cobre e o caixa recebe menos.</p>}
 
           {!adding && (
             <div className="flex flex-wrap gap-2">

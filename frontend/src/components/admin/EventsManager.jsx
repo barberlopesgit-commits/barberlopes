@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, CalendarDays, Eye, EyeOff, Mic2, Pencil, Plus, RotateCcw, Ticket, Trash2, Users } from 'lucide-react';
+import { Archive, CalendarDays, Eye, EyeOff, Mic2, Pencil, Plus, RotateCcw, Ticket, Trash2, UserPlus, Users } from 'lucide-react';
 import { adminEventsApi, errorMessage } from '../../services/api';
 import { saveWithImage } from '../../services/upload';
 import { brl, formatDateBR, toISODate } from '../../services/calendar';
@@ -11,7 +11,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import ImageInput from '../ui/ImageInput';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
 import { formatPrice, parsePrice } from './MenuManager';
-import EventRegistrations from './EventRegistrations';
+import EventRegistrations, { CounterRegistrationModal } from './EventRegistrations';
 
 const STATUS = { draft: ['Rascunho', 'border-zinc-600 text-zinc-400'], published: ['Publicado', 'border-green-600/60 text-green-400'], archived: ['Arquivado', 'border-zinc-700 text-zinc-500'] };
 const FILTERS = [
@@ -116,6 +116,7 @@ export default function EventsManager() {
   const [removing, setRemoving] = useState(null);
   const [busy, setBusy] = useState(null);
   const [registrations, setRegistrations] = useState(null);
+  const [counter, setCounter] = useState(false); // inscrição feita e paga no balcão
   const today = toISODate(new Date());
 
   const load = useCallback(async () => {
@@ -146,7 +147,10 @@ export default function EventsManager() {
           <h2 className="text-xl font-semibold">Eventos</h2>
           <p className="mt-1 text-sm text-zinc-400">Só eventos publicados aparecem no site: os próximos em destaque e os já realizados em “Eventos anteriores”.</p>
         </div>
-        <button className="btn-gold !py-2" onClick={() => setModal({})}><Plus className="h-4 w-4" />Novo evento</button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <button className="btn-outline !py-2" onClick={() => setCounter(true)}><UserPlus className="h-4 w-4" />Inscrever no balcão</button>
+          <button className="btn-gold !py-2" onClick={() => setModal({})}><Plus className="h-4 w-4" />Novo evento</button>
+        </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Filtrar eventos">
         {FILTERS.map(([id, label, test]) => (
@@ -182,6 +186,8 @@ export default function EventsManager() {
 
       {modal && <EventModal event={modal.id ? modal : null} defaultLocation={shop?.address} onClose={() => setModal(null)}
         onSaved={(_, editing) => { setModal(null); toast.success(editing ? 'Evento atualizado.' : 'Evento criado.'); refresh(); }} />}
+      {counter && <CounterRegistrationModal events={list.filter((e) => e.status === 'published' && e.date >= toISODate(new Date()))} onClose={() => setCounter(false)}
+        onDone={(msg) => { toast.success(msg); setCounter(false); refresh(); }} />}
       {registrations && <EventRegistrations event={registrations} onClose={() => setRegistrations(null)} onChanged={refresh} />}
       <ConfirmDialog open={!!removing} onClose={() => setRemoving(null)} danger title="Excluir rascunho?" confirmLabel="Excluir"
         message={removing ? `"${removing.title}" será apagado de vez, junto com o cartaz.` : ''}

@@ -97,9 +97,9 @@ export default function Booking() {
   };
   const vipBadge = (s) => {
     const st = vipState(s.id); const part = vipParts(s);
-    if (st === 'covered') return <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Coberto pelo seu VIP</span>;
-    if (part) return <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Seu VIP cobre {part.names} ({brl(part.value)})</span>;
-    if (st === 'limit') return <span className="ml-2 rounded-full border border-amber-400/50 px-2 py-0.5 text-xs font-normal text-amber-300">VIP: limite do mês já usado</span>;
+    if (st === 'covered') return <span className="ml-2 inline-block rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Coberto pelo seu VIP</span>;
+    if (part) return <span className="ml-2 inline-block rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Seu VIP cobre {part.names} ({brl(part.value)})</span>;
+    if (st === 'limit') return <span className="ml-2 inline-block rounded-full border border-amber-400/50 px-2 py-0.5 text-xs font-normal text-amber-300">VIP: limite do mês já usado</span>;
     return null;
   };
   // Cupom (só no agendamento normal, sem família): prévia do servidor; trocar os serviços tira o cupom.
@@ -253,13 +253,13 @@ export default function Booking() {
                 return (
                   <Option key={s.id} selected={on} role="checkbox" aria-checked={on} onClick={() => toggleService(s.id)} disabled={!on && serviceIds.length >= MAX_SERVICES}>
                     <div className="flex items-center justify-between gap-4">
-                      <div className="flex items-start gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
                         <span className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${on ? 'border-gold bg-gold text-zinc-950' : 'border-zinc-600'}`}>{on && <Check className="h-4 w-4" />}</span>
                         <div><p className="font-semibold">{s.name}
                           {vipBadge(s)}</p>
                           <p className="text-sm text-zinc-400">{s.description ? `${s.description} · ` : ''}{minutes(s.duration)}</p></div>
                       </div>
-                      <span className="font-serif text-xl text-gold">{brl(s.price)}</span>
+                      <span className="shrink-0 font-serif text-xl text-gold">{brl(s.price)}</span>
                     </div>
                   </Option>
                 );

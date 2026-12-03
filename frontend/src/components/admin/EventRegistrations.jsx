@@ -33,8 +33,7 @@ function CounterRegistration({ event, onDone, onCancel }) {
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   };
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-amber-900/40 p-4 text-sm">
-      <p className="font-semibold">Inscrever no balcão</p>
+    <form onSubmit={submit} className="space-y-3 text-sm">
       <ClientPicker client={client} setClient={setClient} customerName="" setCustomerName={() => {}} required hint="(obrigatório: a inscrição fica no nome dele)" />
       <div className="grid gap-3 sm:grid-cols-2">
         <label><span className="label">Nome do participante (se não for o cliente)</span><input className="input" maxLength={80} value={form.participantName} onChange={(e) => setForm({ ...form, participantName: e.target.value })} /></label>
@@ -54,6 +53,27 @@ function CounterRegistration({ event, onDone, onCancel }) {
   );
 }
 
+// Inscrever no balcão (botão ao lado de "Novo evento"): escolhe o evento publicado que ainda não passou.
+export function CounterRegistrationModal({ events, onClose, onDone }) {
+  const [eventId, setEventId] = useState(events.length === 1 ? events[0].id : '');
+  const event = events.find((e) => e.id === eventId);
+  return (
+    <Modal open onClose={onClose} title="Inscrever no balcão" size="max-w-2xl">
+      <div className="space-y-4">
+        <label className="block text-sm"><span className="label">Evento</span>
+          <select className="input" value={eventId} onChange={(e) => setEventId(e.target.value)}>
+            <option value="">Escolha o evento</option>
+            {events.map((e) => {
+              const left = e.capacity != null ? Math.max(0, e.capacity - e.seatsTaken) : null;
+              return <option key={e.id} value={e.id} disabled={left === 0}>{e.title} · {e.date.split('-').reverse().join('/')} {e.startTime}{left != null ? ` (${left} vaga${left === 1 ? '' : 's'})` : ''}</option>;
+            })}
+          </select></label>
+        {event ? <CounterRegistration key={event.id} event={event} onCancel={onClose} onDone={onDone} /> : <p className="text-sm text-zinc-500">Escolha o evento para continuar.</p>}
+      </div>
+    </Modal>
+  );
+}
+
 // Inscritos de um evento: situação real das inscrições e dos pagamentos (lida do servidor/Asaas).
 export default function EventRegistrations({ event, onClose, onChanged }) {
   const toast = useToast();
@@ -63,8 +83,6 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
   const [busy, setBusy] = useState(null);
   const [cancelling, setCancelling] = useState(null);
   const [refunding, setRefunding] = useState(null);
-  const [adding, setAdding] = useState(false);
-  const canAdd = event.status === 'published' && event.date >= new Date().toLocaleDateString('en-CA');
   const load = useCallback(() => {
     setState('loading');
     adminRegistrationsApi.list(event.id, status).then((d) => { setData(d); setState('ready'); }).catch(() => setState('error'));
@@ -88,9 +106,6 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
             <p className="panel !p-3"><span className="block text-zinc-500">Vagas ocupadas</span><strong className="text-lg">{data.event.seatsTaken}{data.event.capacity != null ? ` / ${data.event.capacity}` : ''}</strong></p>
             <p className="panel !p-3"><span className="block text-zinc-500">Recebido</span><strong className="text-lg text-gold">{brl(data.totals.received)}</strong></p>
           </div>
-          {canAdd && (adding
-            ? <CounterRegistration event={event} onCancel={() => setAdding(false)} onDone={(msg) => { toast.success(msg); setAdding(false); load(); onChanged(); }} />
-            : <button className="btn-gold !py-2 text-sm" onClick={() => setAdding(true)}><UserPlus className="h-4 w-4" />Inscrever no balcão</button>)}
           {data.totals.review > 0 && <p role="alert" className="text-sm text-red-300">{data.totals.review} inscrição(ões) em revisão: pagamento que não bate ou chegou sem vaga. Confira e estorne no Asaas.</p>}
           <select aria-label="Filtrar por situação" className="input !w-auto !py-1.5" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Todas as situações</option>

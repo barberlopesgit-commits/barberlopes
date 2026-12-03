@@ -87,7 +87,7 @@ export default function AppointmentsAdmin({ view }) {
                   <p className="text-sm text-zinc-400"><ServiceList a={a} /> · {a.barberName} · {brl(a.price)}{a.clientPhone ? ` · ${a.clientPhone}` : ''}</p>
                   <VipNote vip={a.vip} />
                   {a.services.some((s) => s.extra) && <p className="text-xs text-gold">Na comanda: {a.services.filter((s) => s.extra).map((s) => s.name).join(', ')}</p>}
-                  {a.sale && <p className="text-xs text-gold">Venda #{a.sale.number} (Loja): {a.sale.items.map((i) => `${i.description}${i.qty > 1 ? ` ${i.qty}x` : ''}`).join(', ')} · {brl(a.sale.total)}</p>}</div>
+                  {a.sale && <p className="text-xs text-gold">Vendido na comanda (venda #{a.sale.number}): {a.sale.items.map((i) => `${i.description}${i.qty > 1 ? ` ${i.qty}x` : ''}`).join(', ')} · {brl(a.sale.total)}</p>}</div>
               </div>
               {/* Ações em coluna: Comanda, depois concluir/pagamento, depois cancelar */}
               {a.status !== 'cancelled' && a.status !== 'no_show' && (
