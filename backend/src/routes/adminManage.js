@@ -10,7 +10,7 @@ import { appointmentInclude, serializeAppointment } from '../lib/serialize.js';
 import { afterCancel } from '../services/events.js';
 import * as google from '../services/google.js';
 import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
-import { coveragePreview, recordUsage } from '../services/vip.js';
+import { coverageDetail, recordUsage } from '../services/vip.js';
 import { byPriority } from '../services/scheduling.js';
 import { afterSale, closeComanda, comandaCatalog, comandaSchema, createSaleInTx, saleItemSchema, serializeSale } from '../services/comanda.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
@@ -34,7 +34,7 @@ const partialOf = (shape) => z.object(Object.fromEntries(Object.entries(shape).m
 
 /* ---------- Serviços ---------- */
 
-const serializeService = (s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, active: s.active, kids: s.kids, sortOrder: s.sortOrder });
+const serializeService = (s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, active: s.active, kids: s.kids, sortOrder: s.sortOrder, includes: s.includes });
 const serviceFields = {
   name: z.string().trim().min(2, 'Nome muito curto.').max(60),
   description: z.string().trim().max(300).default(''),
@@ -42,13 +42,23 @@ const serviceFields = {
   duration: z.number().int().min(5, 'Duração mínima de 5 min.').max(480, 'Duração máxima de 8 h.').refine((v) => v % 5 === 0, 'Use múltiplos de 5 minutos.'),
   active: z.boolean().default(true),
   kids: z.boolean().default(false), // corte infantil: o cliente escolhe quantas crianças; só barbeiros que cortam infantil
+  includes: z.array(id).max(10).default([]), // combo: os serviços que ele junta (o plano VIP com o combo cobre cada um)
 };
+// Partes do combo: serviços que existem, sem ele mesmo e sem outro combo dentro.
+async function checkIncludes(selfId, includes) {
+  if (!includes?.length) return;
+  if (includes.includes(selfId)) throw new HttpError(400, 'Um combo não pode incluir ele mesmo.');
+  const found = await prisma.service.findMany({ where: { id: { in: includes } } });
+  if (found.length !== new Set(includes).size) throw new HttpError(400, 'Serviço do combo não encontrado.');
+  if (found.some((x) => x.includes.length)) throw new HttpError(400, 'Um combo não pode incluir outro combo.');
+}
 const toServiceData = ({ price, ...rest }) => ({ ...rest, ...(price !== undefined && { priceCents: price }) });
 
 adminManageRouter.get('/services', async (req, res) => {
   res.json((await prisma.service.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })).map(serializeService));
 });
 adminManageRouter.post('/services', validate(z.object(serviceFields)), async (req, res) => {
+  await checkIncludes(null, req.valid.body.includes);
   const last = await prisma.service.aggregate({ _max: { sortOrder: true } });
   const s = await prisma.service.create({ data: { ...toServiceData(req.valid.body), id: await slugFor('service', req.valid.body.name), sortOrder: (last._max.sortOrder ?? 0) + 1 } });
   res.status(201).json(serializeService(s));
@@ -57,6 +67,7 @@ adminManageRouter.post('/services', validate(z.object(serviceFields)), async (re
 // Serviço não é excluído (há histórico de agendamentos, comissões e planos): desative para tirar do site.
 adminManageRouter.patch('/services/:id', validate(partialOf(serviceFields)), async (req, res) => {
   if (!await prisma.service.findUnique({ where: { id: req.params.id } })) throw new HttpError(404, 'Serviço não encontrado.');
+  await checkIncludes(req.params.id, req.valid.body.includes);
   res.json(serializeService(await prisma.service.update({ where: { id: req.params.id }, data: toServiceData(req.valid.body) })));
 });
 adminManageRouter.put('/services/order', validate(z.object({ ids: z.array(id).max(200) })), async (req, res) => {
@@ -238,9 +249,16 @@ adminManageRouter.get('/appointments', validate(z.object({
     include: appointmentInclude, orderBy: [{ date: 'asc' }, { startMin: 'asc' }], take: 500,
   });
   const entries = await prisma.financialEntry.findMany({ where: { sourceType: 'appointment', sourceId: { in: list.map((a) => a.id) } } });
-  // Confirmado: quanto cobrar no caixa já descontando o que o plano VIP cobre (o dono vê antes de concluir).
-  const toCharge = await Promise.all(list.map(async (a) => (a.status === 'CONFIRMED' ? (a.priceCents - await coveragePreview(a)) / 100 : null)));
-  res.json({ from, to, appointments: list.map((a, i) => ({ ...withPayment(a, entries.find((e) => e.sourceId === a.id)), toCharge: toCharge[i] })) });
+  // Confirmado: quanto cobrar no caixa já descontando o que o plano VIP cobre, serviço a serviço (o dono vê antes
+  // de concluir), ou o aviso de plano vencido/em atraso. Concluído: os serviços que o plano cobriu.
+  const usages = await prisma.vipUsage.findMany({ where: { appointmentId: { in: list.filter((a) => a.status === 'COMPLETED').map((a) => a.id) } }, include: { subscription: { select: { planName: true } } } });
+  const vipOf = await Promise.all(list.map(async (a) => {
+    if (a.status === 'CONFIRMED') return coverageDetail(a);
+    const mine = usages.filter((u) => u.appointmentId === a.id);
+    return { covered: null, vip: mine.length ? { planName: mine[0].subscription.planName, state: 'used', services: Object.fromEntries(mine.map((u) => [u.serviceId, 'covered'])) } : null };
+  }));
+  res.json({ from, to, appointments: list.map((a, i) => ({ ...withPayment(a, entries.find((e) => e.sourceId === a.id)),
+    toCharge: a.status === 'CONFIRMED' ? (a.priceCents - vipOf[i].covered) / 100 : null, vip: vipOf[i].vip })) });
 });
 
 // Pagamento no caixa: situação e forma vêm do lançamento do atendimento no financeiro.

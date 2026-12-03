@@ -134,52 +134,85 @@ export async function coverageOn(userId, date) {
 
 const kidsServiceIds = async () => new Set((await prisma.service.findMany({ where: { kids: true }, select: { id: true } })).map((s) => s.id));
 
-// Quanto o plano cobre neste atendimento, sem gravar nada (o dono vê o valor a cobrar antes de concluir).
-export async function coveragePreview(a) {
-  const cov = await coverageOn(a.userId, a.date);
-  if (!cov) return 0;
+// Para cada serviço do atendimento, o item do plano que paga: o próprio serviço ou um combo que o inclui
+// (plano com "Cabelo e barba" cobre só o corte, só a barba, ou os dois). Cada item do plano gasta 1 da quantidade
+// do mês por atendimento: corte + barba pelo combo = 1 combo. O item direto tem preferência sobre o combo.
+// Resultado: { [serviceId]: { state: 'covered', quota } | { state: 'limit' } } ('limit': no plano, mas a quantidade acabou).
+async function planFor(a, cov) {
   const kidsIds = await kidsServiceIds();
-  let covered = 0;
+  const entries = cov.subscription.plan.services;
+  const combos = await prisma.service.findMany({ where: { id: { in: entries.map((e) => e.serviceId) } }, select: { id: true, includes: true } });
+  const covers = (e, sid) => e.serviceId === sid || !!combos.find((c) => c.id === e.serviceId)?.includes.includes(sid);
+  const used = new Map();
+  const usedOf = async (quota) => {
+    if (!used.has(quota)) {
+      const rows = await prisma.vipUsage.findMany({
+        where: { subscriptionId: cov.subscription.id, periodStart: cov.periodStart, appointmentId: { not: a.id }, OR: [{ quotaServiceId: quota }, { quotaServiceId: null, serviceId: quota }] },
+        distinct: ['appointmentId'], select: { appointmentId: true },
+      });
+      used.set(quota, rows.length);
+    }
+    return used.get(quota);
+  };
+  const out = {};
   for (const s of a.services) {
     if (kidsIds.has(s.serviceId)) continue; // corte das crianças não entra no plano do assinante
-    const inc = cov.subscription.plan.services.find((x) => x.serviceId === s.serviceId);
-    if (!inc) continue;
-    const used = await prisma.vipUsage.count({ where: { subscriptionId: cov.subscription.id, periodStart: cov.periodStart, serviceId: s.serviceId, appointmentId: { not: a.id } } });
-    if (inc.quantityPerCycle == null || used < inc.quantityPerCycle) covered += s.priceCents;
+    const cands = entries.filter((e) => covers(e, s.serviceId)).sort((x, y) => (y.serviceId === s.serviceId) - (x.serviceId === s.serviceId));
+    if (!cands.length) continue;
+    let pick = null;
+    for (const e of cands) if (e.quantityPerCycle == null || (await usedOf(e.serviceId)) < e.quantityPerCycle) { pick = e; break; }
+    out[s.serviceId] = pick ? { state: 'covered', quota: pick.serviceId } : { state: 'limit' };
   }
-  return covered;
+  return out;
 }
 
-// Ao concluir um atendimento: registra o uso dos serviços incluídos no plano, respeitando a quantidade do mês.
+// O que o plano cobre neste atendimento, serviço a serviço, sem gravar nada (o dono vê antes de concluir).
+// services: { [serviceId]: 'covered' | 'limit' }. Sem cobertura na data e com assinatura aberta: avisa que venceu/atrasou.
+export async function coverageDetail(a) {
+  const cov = await coverageOn(a.userId, a.date);
+  if (!cov) {
+    const sub = await prisma.subscription.findFirst({ where: { userId: a.userId, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'desc' } });
+    return { covered: 0, vip: sub ? { planName: sub.planName, state: sub.status === 'OVERDUE' ? 'overdue' : 'expired', paidUntil: sub.paidUntil, inPerson: !sub.providerSubscriptionId, services: {} } : null };
+  }
+  const plan = await planFor(a, cov);
+  const covered = a.services.filter((s) => plan[s.serviceId]?.state === 'covered').reduce((t, s) => t + s.priceCents, 0);
+  return { covered, vip: { planName: cov.subscription.planName, state: 'active', paidUntil: cov.subscription.paidUntil, inPerson: !cov.subscription.providerSubscriptionId,
+    services: Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, v.state])) } };
+}
+export const coveragePreview = async (a) => (await coverageDetail(a)).covered;
+
+// Ao concluir um atendimento: registra o uso dos serviços cobertos pelo plano, respeitando a quantidade do mês.
 // Idempotente (único por atendimento + serviço): concluir de novo não conta duas vezes.
 export async function recordUsage(appointmentId) {
   const a = await prisma.appointment.findUnique({ where: { id: appointmentId }, include: { services: true } });
   if (!a || a.status !== 'COMPLETED') return [];
   const cov = await coverageOn(a.userId, a.date);
   if (!cov) return [];
-  const kidsIds = await kidsServiceIds();
+  const plan = await planFor(a, cov);
   const created = [];
   for (const s of a.services) {
-    if (kidsIds.has(s.serviceId)) continue; // corte das crianças não entra no plano do assinante
-    const inc = cov.subscription.plan.services.find((x) => x.serviceId === s.serviceId);
-    if (!inc) continue;
-    const used = await prisma.vipUsage.count({ where: { subscriptionId: cov.subscription.id, periodStart: cov.periodStart, serviceId: s.serviceId } });
-    if (inc.quantityPerCycle != null && used >= inc.quantityPerCycle) continue;
+    const p = plan[s.serviceId];
+    if (p?.state !== 'covered') continue;
     try {
-      created.push(await prisma.vipUsage.create({ data: { subscriptionId: cov.subscription.id, appointmentId: a.id, serviceId: s.serviceId, periodStart: cov.periodStart, coveredCents: s.priceCents } }));
+      created.push(await prisma.vipUsage.create({ data: { subscriptionId: cov.subscription.id, appointmentId: a.id, serviceId: s.serviceId, quotaServiceId: p.quota, periodStart: cov.periodStart, coveredCents: s.priceCents } }));
     } catch (e) { if (e.code !== 'P2002') throw e; }
   }
   return created;
 }
 
-// Resumo do mês atual do plano: quanto de cada serviço já foi usado.
+// Resumo do mês atual do plano: quantas vezes cada item foi usado (atendimentos) e o que ele cobre (combo: as partes).
 export async function usageSummary(sub, date = nowLocal().date) {
   const cov = await coverageOn(sub.userId, date);
   if (!cov || cov.subscription.id !== sub.id) return null;
-  const used = await prisma.vipUsage.groupBy({ by: ['serviceId'], where: { subscriptionId: sub.id, periodStart: cov.periodStart }, _count: true });
+  const rows = await prisma.vipUsage.findMany({ where: { subscriptionId: sub.id, periodStart: cov.periodStart }, select: { appointmentId: true, serviceId: true, quotaServiceId: true } });
+  const combos = await prisma.service.findMany({ where: { id: { in: sub.plan.services.map((s) => s.serviceId) } }, select: { id: true, includes: true } });
   return {
     periodStart: cov.periodStart, periodEnd: cov.periodEnd,
-    services: sub.plan.services.map((s) => ({ serviceId: s.serviceId, name: s.service.name, included: s.quantityPerCycle, used: used.find((u) => u.serviceId === s.serviceId)?._count ?? 0 })),
+    services: sub.plan.services.map((s) => ({
+      serviceId: s.serviceId, name: s.service.name, included: s.quantityPerCycle,
+      used: new Set(rows.filter((r) => (r.quotaServiceId ?? r.serviceId) === s.serviceId).map((r) => r.appointmentId)).size,
+      covers: [s.serviceId, ...(combos.find((c) => c.id === s.serviceId)?.includes ?? [])],
+    })),
   };
 }
 

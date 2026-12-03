@@ -8,6 +8,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock } from '../ui/Spinner';
 import { brDate } from './finance/shared';
 import ComandaModal, { METHODS } from './ComandaModal';
+import { ServiceList, VipNote } from './VipBadges';
 const STATUS = { confirmed: ['Confirmado', 'text-gold'], completed: ['Concluído', 'text-green-400'], no_show: ['Faltou', 'text-red-300'], cancelled: ['Cancelado', 'text-zinc-500'] };
 
 // Agenda geral: todos os barbeiros num dia, com filtros. O dono conclui ao receber no caixa (registrando a forma)
@@ -83,7 +84,8 @@ export default function AppointmentsAdmin({ view }) {
               <div className="flex min-w-0 flex-1 gap-3">
                 <span className="w-24 shrink-0 font-serif text-lg text-gold">{pendingOnly && <span className="block text-sm text-zinc-300">{brDate(a.date)}</span>}{a.time}<span className="block text-sm text-zinc-500">até {a.endTime}</span></span>
                 <div className="min-w-0 flex-1"><p className="font-semibold">{a.clientName} <span className={`ml-2 text-xs ${STATUS[a.status][1]}`}>{STATUS[a.status][0]}</span>{a.bookedBy && <span className="ml-2 text-xs text-zinc-500">· marcado na recepção por {a.bookedBy}</span>}{a.coupon && <span className="ml-2 text-xs text-gold">· cupom {a.coupon.code}</span>}</p>
-                  <p className="text-sm text-zinc-400">{a.serviceName} · {a.barberName} · {brl(a.price)}{a.clientPhone ? ` · ${a.clientPhone}` : ''}</p>
+                  <p className="text-sm text-zinc-400"><ServiceList a={a} /> · {a.barberName} · {brl(a.price)}{a.clientPhone ? ` · ${a.clientPhone}` : ''}</p>
+                  <VipNote vip={a.vip} />
                   {a.services.some((s) => s.extra) && <p className="text-xs text-gold">Na comanda: {a.services.filter((s) => s.extra).map((s) => s.name).join(', ')}</p>}
                   {a.sale && <p className="text-xs text-gold">Venda #{a.sale.number} (Loja): {a.sale.items.map((i) => `${i.description}${i.qty > 1 ? ` ${i.qty}x` : ''}`).join(', ')} · {brl(a.sale.total)}</p>}</div>
               </div>

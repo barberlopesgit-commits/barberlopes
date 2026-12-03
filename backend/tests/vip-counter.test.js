@@ -119,3 +119,63 @@ describe('VIP no balcão: renovação e regras', () => {
     expect(body.plans).toEqual([{ id: plan.id, name: 'VIP Ouro', price: 120, serviceIds: ['cabelo'] }]);
   });
 });
+
+describe('VIP no caixa: aviso por serviço', () => {
+  const listOf = async () => (await request(app).get('/api/admin/appointments').set(admin.auth).query({ from: today(), to: today() }).expect(200)).body.appointments;
+  it('marca o que o plano cobre, o que passou da quantidade do mês e o plano vencido', async () => {
+    await sell({ userId: client.user.id, method: 'PIX', items: [vipItem()] }).expect(201);
+    const a = await appt(client, ['cabelo', 'barba']);
+    hour += 1; // corte + barba passa de uma hora
+    let row = (await listOf()).find((x) => x.id === a.id);
+    expect(row).toMatchObject({ toCharge: 40, vip: { planName: 'VIP Ouro', state: 'active', services: { cabelo: 'covered' } } });
+    await close(a.id, { method: 'PIX' }).expect(200);
+    expect((await listOf()).find((x) => x.id === a.id).vip).toMatchObject({ state: 'used', services: { cabelo: 'covered' } });
+
+    await close((await appt()).id, {}).expect(200); // 2º corte do mês: coberto
+    const third = await appt();
+    row = (await listOf()).find((x) => x.id === third.id);
+    expect(row).toMatchObject({ toCharge: 50, vip: { state: 'active', services: { cabelo: 'limit' } } });
+
+    // Período pago terminou: o caixa cobra tudo e avisa que o plano venceu
+    const sub = await prisma.subscription.findFirst({ where: { userId: client.user.id } });
+    await prisma.payment.updateMany({ where: { subscriptionId: sub.id }, data: { dueDate: addDays(today(), -40) } });
+    await request(app).post(`/api/admin/vip/subscriptions/${sub.id}/refresh`).set(admin.auth).expect(200);
+    row = (await listOf()).find((x) => x.id === third.id);
+    expect(row).toMatchObject({ toCharge: 50, vip: { planName: 'VIP Ouro', state: 'expired', inPerson: true } });
+  });
+});
+
+describe('VIP com combo ("Cabelo e barba")', () => {
+  it('o combo cobre cada parte sozinha; o que não é do plano é cobrado; um atendimento gasta 1 combo do mês', async () => {
+    await prisma.service.create({ data: { id: 'combo', name: 'Cabelo e barba', priceCents: 8000, duration: 75, includes: ['cabelo', 'barba'] } });
+    const combo = await prisma.vipPlan.create({ data: { name: 'Combo VIP', priceCents: 15000, status: 'ACTIVE', services: { create: [{ serviceId: 'combo', quantityPerCycle: 2 }] } } });
+    await sell({ userId: client.user.id, method: 'PIX', items: [{ kind: 'vip', planId: combo.id }] }).expect(201);
+    const listOf = async () => (await request(app).get('/api/admin/appointments').set(admin.auth).query({ from: today(), to: today() }).expect(200)).body.appointments;
+
+    // Só a barba + sobrancelha (fora do plano): cobre a barba, cobra a sobrancelha
+    const a = await appt(client, ['barba', 'sobrancelha']);
+    expect((await listOf()).find((x) => x.id === a.id)).toMatchObject({ toCharge: 20, vip: { services: { barba: 'covered' } } });
+    await close(a.id, { method: 'PIX' }).expect(200);
+
+    // Corte + barba no mesmo atendimento: os dois cobertos, gasta 1 combo (2º do mês)
+    hour += 1;
+    const b = await appt(client, ['cabelo', 'barba']);
+    hour += 1;
+    expect((await close(b.id, {}).expect(200)).body).toMatchObject({ vipCovered: 90, toCharge: 0 });
+    const { body: me } = await request(app).get('/api/vip/me').set(client.auth).expect(200);
+    expect(me.subscription.usage.services[0]).toMatchObject({ name: 'Cabelo e barba', included: 2, used: 2, covers: ['combo', 'cabelo', 'barba'] });
+
+    // 3º atendimento no mês: o combo acabou, cobra normal
+    const c = await appt();
+    expect((await listOf()).find((x) => x.id === c.id)).toMatchObject({ toCharge: 50, vip: { services: { cabelo: 'limit' } } });
+  });
+
+  it('cadastro do combo: valida as partes', async () => {
+    const make = (body) => request(app).post('/api/admin/services').set(admin.auth).send({ name: 'Combo X', price: 70, duration: 60, ...body });
+    const { body } = await make({ includes: ['cabelo', 'barba'] }).expect(201);
+    expect(body.includes).toEqual(['cabelo', 'barba']);
+    await make({ includes: ['nao-existe'] }).expect(400);
+    await make({ includes: [body.id] }).expect(400); // combo dentro de combo
+    await request(app).patch(`/api/admin/services/${body.id}`).set(admin.auth).send({ includes: [body.id] }).expect(400);
+  });
+});

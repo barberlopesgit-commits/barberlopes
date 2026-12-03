@@ -3,6 +3,7 @@ import { Crown, Package, Plus, Scissors, ShoppingBag, Trash2 } from 'lucide-reac
 import { adminManageApi, errorMessage } from '../../services/api';
 import { brl } from '../../services/calendar';
 import Modal from '../ui/Modal';
+import { VipNote } from './VipBadges';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
 
 export const METHODS = { CASH: 'Dinheiro', PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', OTHER: 'Outra' };
@@ -133,10 +134,14 @@ export default function ComandaModal({ appointment: a, onClose, onDone }) {
       {error ? <ErrorBlock message={error} onRetry={load} /> : !catalog ? <LoadingBlock lines={4} /> : (
         <div className="space-y-4">
           <p className="text-sm text-zinc-400">{a.time} · Barbeiro: <strong className="text-zinc-200">{a.barberName}</strong>. Adicione o que o cliente levou e feche: tudo é pago junto.</p>
+          <VipNote vip={a.vip} />
 
           <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 px-4">
-            {a.services.map((s) => <Row key={s.id} label={s.name} value={s.price} />)}
-            {a.toCharge != null && a.toCharge < a.price && <Row label="Coberto pelo plano VIP" value={a.toCharge - a.price} />}
+            {a.services.map((s) => {
+              const st = a.vip?.services?.[s.id];
+              return <Row key={s.id} label={s.name} value={s.price} sub={st === 'covered' ? 'Coberto pelo VIP' : st === 'limit' ? 'No plano, mas o limite do mês já foi usado: cobra normal' : null} />;
+            })}
+            {a.toCharge != null && a.toCharge < a.price && <Row label={`Coberto pelo ${a.vip?.planName ?? 'plano VIP'}`} value={a.toCharge - a.price} />}
             {vipCovers > 0 && <Row label={`Coberto pelo ${vipPlan.name} (vendido agora)`} value={-vipCovers} />}
             {extraServices.map((s) => <Row key={s.id} extra label={s.name} sub={`Serviço a mais · comissão de ${a.barberName} pela regra`} value={s.price} onRemove={() => setExtras(extras.filter((x) => x !== s.id))} />)}
             {items.map((i, idx) => <Row key={idx} extra label={`${i.label}${i.qty > 1 ? ` (${i.qty}x)` : ''}`} sub={`${{ product: 'Produto da loja', custom: 'Item avulso', vip: 'Plano VIP · ativa na hora, pago no balcão' }[i.kind]}${i.sellerBarberId ? ` · vendido por ${sellerName(i.sellerBarberId)}${pctLabel(i.commissionPct)}` : ''}`} value={i.total} onRemove={() => setItems(items.filter((_, j) => j !== idx))} />)}

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, CalendarPlus, MessageCircle, CheckCircle2, Check, Clock, CalendarSearch, Baby, Minus, Plus, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { closedReason, useShop } from '../context/ShopContext';
-import { appointmentApi, errorMessage, userApi } from '../services/api';
+import { appointmentApi, errorMessage, userApi, vipApi } from '../services/api';
 import { buildCalendarEvent, googleCalendarUrl, whatsappLink, formatDateBR, toISODate, brl } from '../services/calendar';
 import { ErrorBlock, LoadingBlock, Skeleton, Spinner } from '../components/ui/Spinner';
 import CouponField from '../components/booking/CouponField';
@@ -73,6 +73,17 @@ export default function Booking() {
   // Desconto (convite de 15 dias ou campanha): o servidor aplica na reserva; aqui só mostra.
   const [discount, setDiscount] = useState(null);
   useEffect(() => { userApi.me().then((u) => setDiscount(u.returnDiscount ?? null)).catch(() => {}); }, []);
+  // Plano VIP do cliente: mostra o que o plano cobre (o caixa desconta sozinho ao concluir). Só a prévia:
+  // quem decide é o servidor, na conclusão, com a data do atendimento e a quantidade do mês.
+  const [vip, setVip] = useState(null);
+  useEffect(() => { vipApi.me().then((d) => setVip(d.subscription?.status === 'active' && d.subscription.usage ? d.subscription : null)).catch(() => {}); }, []);
+  const vipState = (id) => {
+    // O item do plano que cobre: o próprio serviço ou um combo que o inclui (direto tem preferência).
+    const items = (vip?.usage.services ?? []).filter((x) => (x.covers ?? [x.serviceId]).includes(id)).sort((x, y) => (y.serviceId === id) - (x.serviceId === id));
+    const u = items.find((x) => x.included == null || x.used < x.included) ?? items[0];
+    if (!u || (date && vip.paidUntil && date > vip.paidUntil)) return null;
+    return u.included == null || u.used < u.included ? 'covered' : 'limit';
+  };
   // Cupom (só no agendamento normal, sem família): prévia do servidor; trocar os serviços tira o cupom.
   const [coupon, setCoupon] = useState(null);
   const servicesKey = serviceIds.join(',');
@@ -90,6 +101,12 @@ export default function Booking() {
   const total = adultTotal + kidsTotal;
   const fullTotal = chosen.reduce((t, s) => t + s.price, 0) + (kidsLine?.price ?? 0);
   const couponOn = !family && !!coupon?.applies;
+  const linePrice = (s) => (discount && !couponOn ? discounted(s.price, discount.percent) : s.price);
+  const vipCovers = chosen.filter((s) => vipState(s.id) === 'covered').reduce((t, s) => t + linePrice(s), 0);
+  const toPay = Math.max(0, (couponOn ? coupon.total : total) - vipCovers);
+  const vipNote = vipCovers > 0 && <span className="text-sm text-green-400">Seu VIP cobre {brl(vipCovers)}: você paga {brl(toPay)} na barbearia</span>;
+  const vipLate = vip && date && vip.paidUntil && date > vip.paidUntil && chosen.some((s) => vip.usage.services.some((u) => (u.covers ?? [u.serviceId]).includes(s.id)))
+    && <span className="text-sm text-amber-300">Seu plano VIP está pago até {formatDateBR(vip.paidUntil)}: nesta data o serviço é cobrado normalmente, a menos que você renove antes.</span>;
   const discountNote = discount && !couponOn && <span className="text-sm text-green-400">{discount.percent}% de desconto (até {formatDateBR(toISODate(new Date(discount.until)))})</span>;
   const labels = [...chosen.map((s) => s.label), ...(kidsLine ? [kidsLine.label] : [])].join(' + ');
   // Serviços de um atendimento só (sem família ou só as crianças)
@@ -188,6 +205,7 @@ export default function Booking() {
       {(discount || couponOn) && <span className="text-zinc-500 line-through">{brl(fullTotal)}</span>}
       <span className="font-semibold text-gold">{brl(couponOn ? coupon.total : total)}</span>
       {discountNote}
+      {vipNote}
     </p>
   );
   // Com só um barbeiro infantil livre, ele fica com as crianças e sai das opções do adulto (o mesmo horário).
@@ -219,7 +237,10 @@ export default function Booking() {
                     <div className="flex items-center justify-between gap-4">
                       <div className="flex items-start gap-3">
                         <span className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${on ? 'border-gold bg-gold text-zinc-950' : 'border-zinc-600'}`}>{on && <Check className="h-4 w-4" />}</span>
-                        <div><p className="font-semibold">{s.name}</p><p className="text-sm text-zinc-400">{s.description ? `${s.description} · ` : ''}{minutes(s.duration)}</p></div>
+                        <div><p className="font-semibold">{s.name}
+                          {vipState(s.id) === 'covered' && <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Coberto pelo seu VIP</span>}
+                          {vipState(s.id) === 'limit' && <span className="ml-2 rounded-full border border-amber-400/50 px-2 py-0.5 text-xs font-normal text-amber-300">VIP: limite do mês já usado</span>}</p>
+                          <p className="text-sm text-zinc-400">{s.description ? `${s.description} · ` : ''}{minutes(s.duration)}</p></div>
                       </div>
                       <span className="font-serif text-xl text-gold">{brl(s.price)}</span>
                     </div>
@@ -372,7 +393,7 @@ export default function Booking() {
             {chosen.length > 0 && (
               <div>
                 <p className="text-zinc-500">{family ? 'Você' : 'Serviços'} <span className="text-sm">· {[ANY, ...free.parent].find((b) => b.id === barberId)?.name} · das {time} às {endTime}</span></p>
-                <ul className="mt-1 space-y-1 pl-4">{chosen.map((s) => <li key={s.id} className="flex justify-between gap-4"><span>{s.label} <span className="text-sm text-zinc-500">({minutes(s.duration)})</span></span><span>{brl(discount && !couponOn ? discounted(s.price, discount.percent) : s.price)}</span></li>)}</ul>
+                <ul className="mt-1 space-y-1 pl-4">{chosen.map((s) => <li key={s.id} className="flex justify-between gap-4"><span>{s.label} <span className="text-sm text-zinc-500">({minutes(s.duration)})</span>{vipState(s.id) === 'covered' && <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs text-green-300">Coberto pelo seu VIP</span>}</span><span>{brl(linePrice(s))}</span></li>)}</ul>
               </div>
             )}
             {family && (
@@ -384,6 +405,8 @@ export default function Booking() {
             {!family && <CouponField value={coupon} onChange={setCoupon} preview={(code) => appointmentApi.couponPreview({ code, serviceIds })} />}
             <p className="border-t border-amber-900/30 pt-2 text-lg"><span className="text-zinc-500">Total:</span> {(discount || couponOn) && <span className="text-zinc-500 line-through">{brl(fullTotal)}</span>} <span className="font-semibold text-gold">{brl(couponOn ? coupon.total : total)}</span> <span className="text-sm text-zinc-500">(pague na barbearia)</span></p>
             {discountNote}
+            {vipNote && <p>{vipNote}</p>}
+            {vipLate && <p>{vipLate}</p>}
             {error && (
               <div role="alert" className="text-sm text-red-400">
                 <p>{error}</p>

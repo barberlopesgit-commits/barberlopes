@@ -8,8 +8,9 @@ import Modal from '../ui/Modal';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
 import { formatPrice, parsePrice } from './MenuManager';
 
-function ServiceModal({ service, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: service?.name ?? '', description: service?.description ?? '', price: service ? formatPrice(service.price) : '', duration: service?.duration ?? 30, active: service?.active ?? true, kids: service?.kids ?? false });
+function ServiceModal({ service, all, onClose, onSaved }) {
+  const [form, setForm] = useState({ name: service?.name ?? '', description: service?.description ?? '', price: service ? formatPrice(service.price) : '', duration: service?.duration ?? 30, active: service?.active ?? true, kids: service?.kids ?? false, includes: service?.includes ?? [] });
+  const parts = all.filter((x) => x.id !== service?.id && !x.includes?.length && !x.kids); // um combo junta serviços simples
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async (e) => {
@@ -18,7 +19,7 @@ function ServiceModal({ service, onClose, onSaved }) {
     if (!Number.isFinite(price) || price < 0) { setError('Informe um preço válido, ex.: 50,00.'); return; }
     setBusy(true); setError('');
     try {
-      const data = { name: form.name.trim(), description: form.description.trim(), price, duration: Number(form.duration), active: form.active, kids: form.kids };
+      const data = { name: form.name.trim(), description: form.description.trim(), price, duration: Number(form.duration), active: form.active, kids: form.kids, includes: form.includes };
       onSaved(service ? await adminManageApi.updateService(service.id, data) : await adminManageApi.createService(data), !!service);
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   };
@@ -37,6 +38,14 @@ function ServiceModal({ service, onClose, onSaved }) {
             </select></div>
         </div>
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={form.kids} onChange={(e) => setForm({ ...form, kids: e.target.checked })} /><span>Corte infantil <span className="block text-sm text-zinc-400">O cliente escolhe quantas crianças (até 5). Preço e duração são por criança, e só os barbeiros marcados como corta infantil atendem.</span></span></label>
+        <fieldset>
+          <legend className="label">É um combo? Marque os serviços que ele junta (opcional)</legend>
+          <div className="flex flex-wrap gap-3">{parts.map((p) => (
+            <label key={p.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.includes.includes(p.id)}
+              onChange={(e) => setForm({ ...form, includes: e.target.checked ? [...form.includes, p.id] : form.includes.filter((x) => x !== p.id) })} />{p.name}</label>
+          ))}</div>
+          <p className="mt-1 text-xs text-zinc-500">Ex.: “Cabelo e barba” junta Corte de cabelo + Barba. Um plano VIP com o combo cobre cada parte sozinha também (só o corte, ou só a barba).</p>
+        </fieldset>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />Disponível para agendamento</label>
         {service && <p className="text-xs text-zinc-500">Novo preço e duração valem para os próximos agendamentos. Os já marcados mantêm o valor da reserva.</p>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
@@ -83,7 +92,7 @@ export default function ServicesAdmin() {
         ))}
       </ul>
       <p className="text-xs text-zinc-500">Serviços não são excluídos (fazem parte do histórico de atendimentos e comissões): desmarque “disponível” para tirá-los do site.</p>
-      {modal && <ServiceModal service={modal.id ? modal : null} onClose={() => setModal(null)} onSaved={(_, ed) => { setModal(null); toast.success(ed ? 'Serviço atualizado.' : 'Serviço criado.'); after(); }} />}
+      {modal && <ServiceModal service={modal.id ? modal : null} all={list} onClose={() => setModal(null)} onSaved={(_, ed) => { setModal(null); toast.success(ed ? 'Serviço atualizado.' : 'Serviço criado.'); after(); }} />}
     </div>
   );
 }
