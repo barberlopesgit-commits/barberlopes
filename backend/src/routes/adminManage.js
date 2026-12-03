@@ -12,6 +12,7 @@ import * as google from '../services/google.js';
 import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
 import { coveragePreview, recordUsage } from '../services/vip.js';
 import { byPriority } from '../services/scheduling.js';
+import { closeComanda, comandaCatalog, comandaSchema, serializeSale, syncSaleEntries } from '../services/comanda.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
 import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS, setSetting } from '../services/settings.js';
 
@@ -109,7 +110,7 @@ adminManageRouter.delete('/barbers/:id', async (req, res) => {
   const [future, pending, history] = await Promise.all([
     prisma.appointment.count({ where: { barberId: b.id, status: 'CONFIRMED', date: { gte: nowLocal().date } } }),
     prisma.commission.aggregate({ where: { barberId: b.id, status: 'PENDING' }, _sum: { commissionCents: true }, _count: true }),
-    Promise.all([prisma.appointment.count({ where: { barberId: b.id } }), prisma.commission.count({ where: { barberId: b.id } }), prisma.commissionPayout.count({ where: { barberId: b.id } })]).then((n) => n.reduce((a, x) => a + x, 0)),
+    Promise.all([prisma.appointment.count({ where: { barberId: b.id } }), prisma.commission.count({ where: { barberId: b.id } }), prisma.commissionPayout.count({ where: { barberId: b.id } }), prisma.saleItem.count({ where: { sellerBarberId: b.id } })]).then((n) => n.reduce((a, x) => a + x, 0)),
   ]);
   if (future) throw new HttpError(409, `${b.name} tem ${future} agendamento(s) futuro(s). Cancele ou remarque antes de remover.`);
   if (pending._count) throw new HttpError(409, `${b.name} tem ${(pending._sum.commissionCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} de comissão a pagar. Registre o pagamento em Financeiro antes de remover.`);
@@ -247,14 +248,24 @@ const withPayment = (a, e) => ({ ...serializeAppointment(a), payment: e ? { stat
 const PAY_METHODS = ['CASH', 'PIX', 'CREDIT_CARD', 'DEBIT_CARD', 'OTHER'];
 // Só o dono conclui: o cliente paga no caixa e ele registra a forma. Sem forma, a receita fica a receber
 // (ex.: vai pagar depois). Tudo coberto pelo VIP: conclui sem forma. Também corrige a forma de um já concluído.
-adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method: z.enum(PAY_METHODS).optional() })), async (req, res) => {
+// Comanda: serviços a mais (extraServiceIds) e itens vendidos (items) entram junto com a conclusão.
+adminManageRouter.get('/comanda/catalog', async (req, res) => res.json(await comandaCatalog()));
+adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method: z.enum(PAY_METHODS).optional(), ...comandaSchema })), async (req, res) => {
   const a = await prisma.appointment.findUnique({ where: { id: req.params.id } });
   if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
   if (!['CONFIRMED', 'COMPLETED'].includes(a.status)) throw new HttpError(409, 'Agendamento cancelado ou com falta não pode ser concluído.');
+  const { extraServiceIds, items } = req.valid.body;
+  const comanda = extraServiceIds.length > 0 || items.length > 0;
+  if (comanda && a.status !== 'CONFIRMED') throw new HttpError(409, 'Esta comanda já foi fechada. Para vender mais, use “Nova venda” no caixa.');
   if (a.status === 'CONFIRMED') {
     if (a.date > nowLocal().date) throw new HttpError(409, 'Só dá para concluir a partir do dia do atendimento.');
-    const r = await prisma.appointment.updateMany({ where: { id: a.id, status: 'CONFIRMED' }, data: { status: 'COMPLETED' } });
-    if (r.count) { await recordUsage(a.id); await onAppointmentCompleted(a.id); } // uso do VIP, receita e comissões
+    let closed = false;
+    if (comanda) {
+      const { sale } = await closeComanda(a.id, { extraServiceIds, items, method: req.valid.body.method }, req.user.id);
+      if (sale) await syncSaleEntries(sale.id); // lançamentos da Loja e comissões de venda
+      closed = true;
+    } else closed = !!(await prisma.appointment.updateMany({ where: { id: a.id, status: 'CONFIRMED' }, data: { status: 'COMPLETED' } })).count;
+    if (closed) { await recordUsage(a.id); await onAppointmentCompleted(a.id); } // uso do VIP, receita e comissões
   }
   let entry = await syncAppointmentEntry(a.id); // null: o plano VIP cobriu tudo
   const { method } = req.valid.body;
@@ -262,7 +273,8 @@ adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method:
   const usages = await prisma.vipUsage.findMany({ where: { appointmentId: a.id } });
   const covered = usages.reduce((t, u) => t + u.coveredCents, 0);
   const done = await prisma.appointment.findUnique({ where: { id: a.id }, include: appointmentInclude });
-  res.json({ ...withPayment(done, entry), vipCovered: covered / 100, toCharge: (done.priceCents - covered) / 100 });
+  const sale = await prisma.sale.findUnique({ where: { appointmentId: a.id }, include: { items: true } });
+  res.json({ ...withPayment(done, entry), vipCovered: covered / 100, toCharge: (done.priceCents - covered) / 100, sale: serializeSale(sale) });
 });
 
 // A barbearia cancela um horário (ex.: barbeiro doente). O cliente é avisado como no cancelamento pelo barbeiro.

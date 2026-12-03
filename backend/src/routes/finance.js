@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { config } from '../config.js';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireAuth, requireAdmin, requireBarber } from '../middleware/auth.js';
@@ -157,9 +158,16 @@ adminFinanceRouter.delete('/finance/commission-rules/:id', async (req, res) => {
 
 /* ---------- Comissões ---------- */
 
-const commInclude = { barber: true, service: true, appointment: { select: { time: true, user: { select: { name: true } } } }, payout: true };
+const commInclude = { barber: true, service: true, appointment: { select: { time: true, user: { select: { name: true } } } }, payout: true,
+  saleItem: { include: { sale: { select: { number: true, customerName: true, createdAt: true, user: { select: { name: true } } } } } } };
+// Comissão de serviço (atendimento) ou de venda no balcão (kind: 'sale', com o item vendido no lugar do serviço).
+const saleTime = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: config.TZ_SHOP });
 const serializeCommission = (c) => ({
-  id: c.id, date: c.date, time: c.appointment.time, client: c.appointment.user.name, barberId: c.barberId, barberName: c.barber.name, service: c.service.name,
+  id: c.id, date: c.date, kind: c.saleItem ? 'sale' : 'service',
+  time: c.appointment?.time ?? (c.saleItem ? saleTime(c.saleItem.sale.createdAt) : null),
+  client: c.appointment?.user.name ?? c.saleItem?.sale.user?.name ?? c.saleItem?.sale.customerName ?? 'Venda no balcão',
+  barberId: c.barberId, barberName: c.barber.name,
+  service: c.service?.name ?? `Venda: ${c.saleItem?.description}${c.saleItem?.qty > 1 ? ` (${c.saleItem.qty}x)` : ''}`,
   base: c.baseCents / 100, commission: c.commissionCents / 100, remaining: (c.baseCents - c.commissionCents) / 100, rule: c.rule,
   status: c.status.toLowerCase(), paidOn: c.payout?.paidOn ?? null, cancelReason: c.cancelReason,
 });

@@ -8,6 +8,8 @@ import { csvMoney, toCsv } from '../lib/csv.js';
 // - Barbearia: atendimento CONCLUÍDO gera receita "a receber" no valor dos serviços MENOS o que o plano VIP cobriu.
 //   Vira "recebida" quando o admin confirma (forma de pagamento na barbearia).
 // - VIP: cada mensalidade aprovada pelo provedor é receita recebida (competência = vencimento da mensalidade).
+// - Venda no balcão (comanda): cada item é receita recebida da Loja, separada dos serviços; comissão de venda
+//   só quando o admin digita o % para quem vendeu.
 // - Loja: pedido pago é receita recebida (competência = data do pagamento). Estorno cancela o lançamento.
 // - Taxas do meio de pagamento ficam separadas (feeCents = bruto - líquido informado pelo provedor).
 // - Comissão: gerada na conclusão, sobre o valor bruto de cada serviço (inclusive os cobertos pelo VIP:
@@ -204,6 +206,7 @@ export async function cashClosing(period, date) {
   const apptLine = (x) => ({ id: x.id, date: x.date, time: x.time, client: x.user.name, barber: x.barber.name, services: `${serviceNames(x)}${x.couponCode ? ` (cupom ${x.couponCode})` : ''}`, price: cents(x.priceCents) });
   const apptGroup = (list) => ({ count: list.length, total: cents(sumOf(list, 'priceCents')), entries: list.map(apptLine) });
   const counter = incomes.filter((e) => e.sourceType === 'appointment');
+  const sales = incomes.filter((e) => e.sourceType === 'saleItem'); // itens vendidos no balcão (comanda e nova venda)
   const online = incomes.filter((e) => e.sourceType === 'payment');
   const manual = incomes.filter((e) => !e.sourceType);
   const onlineOf = (activity) => { const list = online.filter((e) => e.activity === activity); return { count: list.length, total: total(list), fees: cents(sumOf(list, 'feeCents')), byMethod: byMethod(list), entries: list.map(line) }; };
@@ -213,6 +216,7 @@ export async function cashClosing(period, date) {
   return {
     period, from, to,
     counter: { total: total(counter), count: counter.length, byMethod: byMethod(counter), entries: counter.map(line) },
+    sales: { total: total(sales), count: sales.length, byMethod: byMethod(sales), entries: sales.map(line) },
     online: { store: onlineOf('STORE'), vip: onlineOf('VIP'), events: onlineOf('EVENTS') },
     other: { total: total(manual), count: manual.length, entries: manual.map(line) },
     expenses: { total: total(expenses), count: expenses.length, entries: expenses.map(line) },
@@ -242,6 +246,7 @@ export function closingCsv(c) {
     for (const e of list) add(brDate(e.date), e.description, METHOD_NAMES[e.method] ?? '', num(e.amount), num(e.fee));
   };
   entries('Balcão (atendimentos pagos)', c.counter.entries);
+  entries('Vendas no balcão (produtos e avulsos)', c.sales.entries);
   entries('Loja', c.online.store.entries); entries('Plano VIP', c.online.vip.entries); entries('Eventos', c.online.events.entries);
   entries('Outras entradas', c.other.entries); entries('Despesas pagas', c.expenses.entries);
   entries('A receber', c.receivable.entries); entries('Estornos', c.refunds.entries);

@@ -1,0 +1,195 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Package, Plus, Scissors, ShoppingBag, Trash2 } from 'lucide-react';
+import { adminManageApi, errorMessage } from '../../services/api';
+import { brl } from '../../services/calendar';
+import Modal from '../ui/Modal';
+import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
+
+export const METHODS = { CASH: 'Dinheiro', PIX: 'Pix', CREDIT_CARD: 'Cartão de crédito', DEBIT_CARD: 'Cartão de débito', OTHER: 'Outra' };
+const num = (v) => Number(String(v ?? '').replace(',', '.'));
+const pctLabel = (p) => (p ? ` · comissão ${String(p).replace('.', ',')}%` : '');
+
+// Quem vendeu e a comissão de venda (o admin digita o %; vazio = sem comissão).
+function SellerFields({ form, setForm, barbers }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label><span className="label">Quem vendeu (opcional)</span>
+        <select className="input" value={form.sellerBarberId} onChange={(e) => setForm({ ...form, sellerBarberId: e.target.value, ...(!e.target.value && { commissionPct: '' }) })}>
+          <option value="">Ninguém / a casa</option>
+          {barbers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+      </label>
+      <label><span className="label">Comissão da venda (%)</span>
+        <input className="input" inputMode="decimal" placeholder="Ex.: 5, 10, 15" disabled={!form.sellerBarberId} value={form.commissionPct} onChange={(e) => setForm({ ...form, commissionPct: e.target.value })} />
+      </label>
+    </div>
+  );
+}
+
+const EMPTY_PRODUCT = { productId: '', variantId: '', qty: '1', price: '', sellerBarberId: '', commissionPct: '' };
+const EMPTY_CUSTOM = { description: '', qty: '1', price: '', sellerBarberId: '', commissionPct: '' };
+
+// Comanda do atendimento (só o administrador): serviços a mais e itens vendidos (produto da loja ou avulso),
+// tudo pago junto. Nada é gravado até "Fechar comanda": aí entra tudo de uma vez, ou nada.
+export default function ComandaModal({ appointment: a, onClose, onDone }) {
+  const [catalog, setCatalog] = useState(null);
+  const [error, setError] = useState('');
+  const [extras, setExtras] = useState([]); // ids de serviços
+  const [items, setItems] = useState([]); // { kind, ..., label, total }
+  const [adding, setAdding] = useState(null); // 'service' | 'product' | 'custom'
+  const [form, setForm] = useState({});
+  const [formError, setFormError] = useState('');
+  const [method, setMethod] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+
+  const load = () => { setError(''); adminManageApi.comandaCatalog().then(setCatalog).catch((err) => setError(errorMessage(err))); };
+  useEffect(load, []);
+
+  const inComanda = useMemo(() => new Set([...a.services.map((s) => s.id), ...extras]), [a.services, extras]);
+  const extraServices = extras.map((id) => catalog?.services.find((s) => s.id === id)).filter(Boolean);
+  const servicesTotal = (a.toCharge ?? a.price) + extraServices.reduce((t, s) => t + s.price, 0);
+  const itemsTotal = items.reduce((t, i) => t + i.total, 0);
+  const total = servicesTotal + itemsTotal;
+  const product = catalog?.products.find((p) => p.id === form.productId);
+  const sellerName = (id) => catalog?.barbers.find((b) => b.id === id)?.name;
+
+  const open = (kind) => { setFormError(''); setAdding(kind); setForm(kind === 'product' ? EMPTY_PRODUCT : kind === 'custom' ? EMPTY_CUSTOM : { serviceId: '' }); };
+  const seller = () => {
+    const pct = form.sellerBarberId && form.commissionPct !== '' ? num(form.commissionPct) : 0;
+    if (Number.isNaN(pct) || pct < 0 || pct > 100) throw new Error('Comissão inválida (0 a 100%).');
+    return { sellerBarberId: form.sellerBarberId || null, commissionPct: pct };
+  };
+  const addItem = (e) => {
+    e.preventDefault();
+    setFormError('');
+    try {
+      if (adding === 'service') {
+        if (!form.serviceId) throw new Error('Escolha o serviço.');
+        setExtras([...extras, form.serviceId]);
+      } else {
+        const qty = Math.floor(num(form.qty));
+        const price = num(form.price);
+        if (!(qty >= 1 && qty <= 50)) throw new Error('Quantidade inválida.');
+        if (Number.isNaN(price) || price < 0) throw new Error('Preço inválido.');
+        const s = seller();
+        if (adding === 'product') {
+          const v = product?.variants.find((x) => x.id === form.variantId);
+          if (!v) throw new Error('Escolha o produto e o tamanho/cor.');
+          const already = items.filter((i) => i.variantId === v.id).reduce((t, i) => t + i.qty, 0);
+          if (qty + already > v.stock) throw new Error(`Estoque de ${product.name} ${v.size} ${v.color}: ${v.stock}.`);
+          setItems([...items, { kind: 'product', variantId: v.id, qty, unitPrice: price, ...s, label: `${product.name} · ${v.size} · ${v.color}`, total: price * qty }]);
+        } else {
+          if (form.description.trim().length < 2) throw new Error('Descreva o item (ex.: Doce, Água, Tênis).');
+          setItems([...items, { kind: 'custom', description: form.description.trim(), qty, unitPrice: price, ...s, label: form.description.trim(), total: price * qty }]);
+        }
+      }
+      setAdding(null);
+    } catch (err) { setFormError(err.message); }
+  };
+
+  const submit = async () => {
+    setSubmitError('');
+    if (items.length && !method) { setSubmitError('Escolha a forma de pagamento.'); return; }
+    setBusy(true);
+    try {
+      const payload = { extraServiceIds: extras, items: items.map((i) => ({ kind: i.kind, variantId: i.variantId, description: i.description, qty: i.qty, unitPrice: i.unitPrice, sellerBarberId: i.sellerBarberId, commissionPct: i.commissionPct })), ...(method && method !== 'LATER' && { method }) };
+      await adminManageApi.closeComanda(a.id, payload);
+      onDone(method && method !== 'LATER' ? `Comanda fechada: ${brl(total)} em ${METHODS[method]}.` : 'Comanda fechada. Os serviços ficaram a receber.');
+    } catch (err) { setSubmitError(errorMessage(err)); } finally { setBusy(false); }
+  };
+
+  const Row = ({ label, sub, value, onRemove, extra }) => (
+    <li className="flex items-center justify-between gap-3 py-2">
+      <div className="min-w-0"><p className={extra ? 'text-gold' : ''}>{extra && '+ '}{label}</p>{sub && <p className="text-xs text-zinc-500">{sub}</p>}</div>
+      <div className="flex items-center gap-2"><span className="whitespace-nowrap">{brl(value)}</span>
+        {onRemove && <button type="button" onClick={onRemove} className="rounded p-1 text-zinc-500 hover:text-red-300" aria-label={`Remover ${label}`}><Trash2 className="h-4 w-4" /></button>}</div>
+    </li>
+  );
+
+  return (
+    <Modal open onClose={onClose} busy={busy} size="max-w-2xl" title={`Comanda · ${a.clientName}`}
+      footer={catalog && <>
+        <select aria-label="Forma de pagamento" className="input !w-auto !py-2" value={method} onChange={(e) => setMethod(e.target.value)}>
+          <option value="">Forma de pagamento</option>
+          {Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          {!items.length && <option value="LATER">Pagar depois (serviços a receber)</option>}
+        </select>
+        <button type="button" className="btn-gold !py-2" disabled={busy || (!method && !(items.length === 0 && servicesTotal === 0))} onClick={submit}>{busy ? <><Spinner />Fechando...</> : `Fechar comanda · ${brl(total)}`}</button>
+      </>}>
+      {error ? <ErrorBlock message={error} onRetry={load} /> : !catalog ? <LoadingBlock lines={4} /> : (
+        <div className="space-y-4">
+          <p className="text-sm text-zinc-400">{a.time} · Barbeiro: <strong className="text-zinc-200">{a.barberName}</strong>. Adicione o que o cliente levou e feche: tudo é pago junto.</p>
+
+          <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 px-4">
+            {a.services.map((s) => <Row key={s.id} label={s.name} value={s.price} />)}
+            {a.toCharge != null && a.toCharge < a.price && <Row label="Coberto pelo plano VIP" value={a.toCharge - a.price} />}
+            {extraServices.map((s) => <Row key={s.id} extra label={s.name} sub={`Serviço a mais · comissão de ${a.barberName} pela regra`} value={s.price} onRemove={() => setExtras(extras.filter((x) => x !== s.id))} />)}
+            {items.map((i, idx) => <Row key={idx} extra label={`${i.label}${i.qty > 1 ? ` (${i.qty}x)` : ''}`} sub={`${i.kind === 'product' ? 'Produto da loja' : 'Item avulso'}${i.sellerBarberId ? ` · vendido por ${sellerName(i.sellerBarberId)}${pctLabel(i.commissionPct)}` : ''}`} value={i.total} onRemove={() => setItems(items.filter((_, j) => j !== idx))} />)}
+          </ul>
+          {extraServices.length > 0 && <p className="text-xs text-zinc-500">Se o cliente for VIP e o serviço a mais estiver no plano, o plano cobre e o caixa recebe menos.</p>}
+
+          {!adding && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('service')}><Scissors className="h-4 w-4" />Serviço</button>
+              <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('product')} disabled={!catalog.products.length} title={catalog.products.length ? '' : 'Nenhum produto cadastrado na loja'}><Package className="h-4 w-4" />Produto da loja</button>
+              <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('custom')}><ShoppingBag className="h-4 w-4" />Item avulso</button>
+            </div>
+          )}
+
+          {adding && (
+            <form onSubmit={addItem} className="space-y-3 rounded-lg border border-amber-900/40 p-4">
+              <p className="font-semibold">{{ service: 'Serviço a mais', product: 'Produto da loja', custom: 'Item avulso (doce, bebida, tênis...)' }[adding]}</p>
+              {adding === 'service' && (
+                <select className="input" aria-label="Serviço" value={form.serviceId} onChange={(e) => setForm({ serviceId: e.target.value })} autoFocus>
+                  <option value="">Escolha o serviço</option>
+                  {catalog.services.filter((s) => !inComanda.has(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name} · {brl(s.price)}</option>)}
+                </select>
+              )}
+              {adding === 'product' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label><span className="label">Produto</span>
+                    <select className="input" value={form.productId} autoFocus onChange={(e) => { const p = catalog.products.find((x) => x.id === e.target.value); setForm({ ...form, productId: e.target.value, variantId: '', price: p ? String(p.price).replace('.', ',') : '' }); }}>
+                      <option value="">Escolha</option>
+                      {catalog.products.map((p) => <option key={p.id} value={p.id}>{p.name} · {brl(p.price)}</option>)}
+                    </select>
+                  </label>
+                  <label><span className="label">Tamanho e cor</span>
+                    <select className="input" value={form.variantId} disabled={!product} onChange={(e) => setForm({ ...form, variantId: e.target.value })}>
+                      <option value="">Escolha</option>
+                      {product?.variants.map((v) => <option key={v.id} value={v.id} disabled={v.stock < 1}>{v.size} · {v.color} ({v.stock < 1 ? 'sem estoque' : `${v.stock} em estoque`})</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {adding === 'custom' && (
+                <label className="block"><span className="label">Descrição</span><input className="input" maxLength={80} placeholder="Ex.: Doce de leite, Água, Tênis" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} autoFocus /></label>
+              )}
+              {adding !== 'service' && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label><span className="label">Preço (unidade)</span><input className="input" inputMode="decimal" placeholder="0,00" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+                    <label><span className="label">Quantidade</span><input className="input" type="number" min={1} max={50} value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} /></label>
+                  </div>
+                  <SellerFields form={form} setForm={setForm} barbers={catalog.barbers} />
+                </>
+              )}
+              {formError && <p role="alert" className="text-sm text-red-400">{formError}</p>}
+              <div className="flex gap-2">
+                <button className="btn-gold !px-3 !py-1.5 text-sm"><Plus className="h-4 w-4" />Adicionar</button>
+                <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setAdding(null)}>Voltar</button>
+              </div>
+            </form>
+          )}
+
+          <div className="space-y-1 rounded-lg bg-zinc-900/60 px-4 py-3 text-sm">
+            <p className="flex justify-between"><span className="text-zinc-400">Serviços (Barbearia)</span><span>{brl(servicesTotal)}</span></p>
+            {items.length > 0 && <p className="flex justify-between"><span className="text-zinc-400">Itens vendidos (Loja, lançados à parte)</span><span>{brl(itemsTotal)}</span></p>}
+            <p className="flex justify-between text-base font-semibold"><span>Total a cobrar</span><span className="text-gold">{brl(total)}</span></p>
+          </div>
+          {submitError && <p role="alert" className="text-sm text-red-400">{submitError}</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}

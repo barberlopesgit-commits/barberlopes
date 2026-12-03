@@ -37,6 +37,8 @@ model User {
   deletedAt           DateTime? // conta excluída: dados pessoais já removidos, histórico financeiro mantido
   // Recepção: cadastro feito no balcão e confirmação do WhatsApp/e-mail por código (o código fica só como hash).
   registeredById      String? // quem cadastrou na recepção (vazio = a própria pessoa, pelo site)
+  purchases           Sale[]    @relation("SaleCustomer")
+  salesCreated        Sale[]    @relation("SaleCreatedBy")
   contactVerifiedAt   DateTime? // cliente informou à recepção o código enviado ao WhatsApp e ao e-mail dele
   contactCodeHash     String?
   contactCodeSentAt   DateTime?
@@ -105,6 +107,7 @@ model Barber {
   commissionRules CommissionRule[]
   commissions     Commission[]
   payouts         CommissionPayout[]
+  saleItems       SaleItem[]
 }
 
 model Service {
@@ -157,6 +160,7 @@ model Appointment {
   services    AppointmentService[]
   vipUsages   VipUsage[]
   commissions Commission[]
+  sale        Sale?
 
   @@index([userId, date])
   @@index([barberId, date])
@@ -175,6 +179,7 @@ model AppointmentService {
   duration      Int // total da linha (duração x quantidade)
   qty           Int         @default(1) // várias crianças no serviço infantil
   sortOrder     Int         @default(0)
+  extra         Boolean     @default(false) // adicionado na comanda, no fechamento (não estava no agendamento)
 
   @@unique([appointmentId, serviceId])
   @@index([serviceId])
@@ -397,6 +402,7 @@ model ProductVariant {
   active    Boolean @default(true)
 
   orderItems OrderItem[]
+  saleItems  SaleItem[]
 
   @@unique([productId, size, color])
 }
@@ -649,13 +655,16 @@ enum CommissionStatus {
   CANCELLED
 }
 
-// Comissão de um serviço num atendimento concluído (uma por atendimento + serviço: nunca duplica).
+// Comissão de um serviço num atendimento concluído (uma por atendimento + serviço: nunca duplica)
+// ou de um item vendido no balcão (uma por item).
 model Commission {
   id              String            @id @default(cuid())
-  appointmentId   String
-  appointment     Appointment       @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
-  serviceId       String
-  service         Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  appointmentId   String? // comissão de serviço: atendimento + serviço
+  appointment     Appointment?      @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  serviceId       String?
+  service         Service?          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  saleItemId      String?           @unique // comissão de venda (produto, avulso, plano VIP): % digitado no fechamento
+  saleItem        SaleItem?         @relation(fields: [saleItemId], references: [id], onDelete: Cascade)
   barberId        String
   barber          Barber            @relation(fields: [barberId], references: [id], onDelete: Restrict)
   date            String // data do atendimento
@@ -793,4 +802,55 @@ model Coupon {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   appointments Appointment[]
+}
+
+// ---------- Comanda: vendas no balcão ----------
+// Itens vendidos no fechamento do atendimento (ou numa venda sem atendimento): produto da loja, item avulso
+// (doce, bebida, tênis...), plano VIP ou inscrição em evento. Cada item vira um lançamento próprio no financeiro
+// (Loja, VIP ou Eventos), separado dos serviços. Comissão de venda: % digitado pelo admin, para quem vendeu.
+
+enum SaleItemKind {
+  PRODUCT // produto da loja (baixa o estoque da variante)
+  CUSTOM // item avulso, fora do cadastro da loja
+  VIP // plano VIP pago no balcão
+  EVENT // inscrição em evento paga no balcão
+}
+
+model Sale {
+  id            String       @id @default(cuid())
+  number        Int          @unique @default(autoincrement())
+  appointmentId String?      @unique
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  userId        String?
+  user          User?        @relation("SaleCustomer", fields: [userId], references: [id])
+  customerName  String? // venda sem cadastro
+  method        String // forma de pagamento (todos os itens são pagos juntos)
+  totalCents    Int
+  date          String
+  createdById   String?
+  createdBy     User?        @relation("SaleCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime     @default(now())
+  items         SaleItem[]
+
+  @@index([date])
+}
+
+model SaleItem {
+  id             String          @id @default(cuid())
+  saleId         String
+  sale           Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  kind           SaleItemKind
+  description    String // congelado na venda (ex.: "Camisa Lopes · GG · Preta")
+  variantId      String?
+  variant        ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  qty            Int             @default(1)
+  unitPriceCents Int
+  totalCents     Int
+  sellerBarberId String? // quem vendeu (recebe a comissão de venda)
+  seller         Barber?         @relation(fields: [sellerBarberId], references: [id], onDelete: Restrict)
+  commissionBps  Int             @default(0) // 10% = 1000
+  commission     Commission?
+  sortOrder      Int             @default(0)
+
+  @@index([saleId])
 }

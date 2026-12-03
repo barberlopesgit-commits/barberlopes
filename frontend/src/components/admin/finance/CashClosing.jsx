@@ -149,6 +149,7 @@ export default function CashClosing() {
           <div className="space-y-2">
             <h4 className="text-sm uppercase tracking-wide text-zinc-400">O que entrou</h4>
             <Section title="Balcão (atendimentos pagos)" count={data.counter.count} total={data.counter.total}><Methods list={data.counter.byMethod} /><Lines entries={data.counter.entries} /></Section>
+            {data.sales?.count > 0 && <Section title="Vendas no balcão (produtos e avulsos)" count={data.sales.count} total={data.sales.total}><Methods list={data.sales.byMethod} /><Lines entries={data.sales.entries} /></Section>}
             <Section title="Loja" count={data.online.store.count} total={data.online.store.total}><Lines entries={data.online.store.entries} /></Section>
             <Section title="Plano VIP" count={data.online.vip.count} total={data.online.vip.total}><Lines entries={data.online.vip.entries} /></Section>
             <Section title="Eventos" count={data.online.events.count} total={data.online.events.total}><Lines entries={data.online.events.entries} /></Section>

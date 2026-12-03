@@ -469,6 +469,9 @@ export const adminManageApi = {
   async saveBarberHours(id, body) { return (await http.put(`/admin/barbers/${id}/hours`, body)).data; },
   // Só o dono conclui, ao receber no caixa. Sem forma: fica a receber. Também corrige a forma depois.
   async completeAppointment(id, method) { return (await http.post(`/admin/appointments/${id}/complete`, method ? { method } : {})).data; },
+  // Comanda: serviços a mais e itens vendidos entram junto com a conclusão (tudo ou nada).
+  async closeComanda(id, body) { return (await http.post(`/admin/appointments/${id}/complete`, body)).data; },
+  async comandaCatalog() { return (await http.get('/admin/comanda/catalog')).data; },
   async admins() { if (USE_MOCK) noMock(); return (await http.get('/admin/team/admins')).data; },
   async addAdmin(email) { return (await http.post('/admin/team/admins', { email })).data; },
   async removeAdmin(userId) { return (await http.delete(`/admin/team/admins/${userId}`)).data; },
