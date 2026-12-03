@@ -6,6 +6,7 @@ import { useShop } from '../../context/ShopContext';
 import { useToast } from '../../context/ToastContext';
 import { Spinner } from '../ui/Spinner';
 import CouponField from '../booking/CouponField';
+import { VipNote } from '../admin/VipBadges';
 
 const EMPTY = { name: '', phone: '', email: '' };
 const today = () => toISODate(new Date());
@@ -175,6 +176,26 @@ function BookFor({ client, onBooked }) {
   const toggle = (id) => { setServiceIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])); setTime(''); setCoupon(null); };
   const [coupon, setCoupon] = useState(null);
   const couponOn = !!coupon?.applies;
+  // Plano VIP do cliente: o que cobre nesses serviços na data escolhida (o desconto entra no caixa, na Comanda).
+  const [vip, setVip] = useState(null);
+  const vipKey = `${client.id}|${serviceIds.join(',')}|${date}`;
+  useEffect(() => {
+    setVip(null);
+    if (!serviceIds.length) return;
+    receptionApi.vipPreview({ userId: client.id, serviceIds, date }).then(setVip).catch(() => {});
+  }, [vipKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sem nada escolhido, a prévia de "todos" mostra o que o plano cobre já na lista.
+  const [vipAll, setVipAll] = useState(null);
+  useEffect(() => {
+    const ids = services.filter((s) => !s.kids).map((s) => s.id);
+    const chunks = Array.from({ length: Math.ceil(ids.length / 5) }, (_, i) => ids.slice(i * 5, i * 5 + 5)); // até 5 serviços por consulta
+    Promise.all(chunks.map((c) => receptionApi.vipPreview({ userId: client.id, serviceIds: c, date })))
+      .then((rs) => setVipAll(rs[0]?.vip ? { vip: { ...rs[0].vip, services: Object.assign({}, ...rs.map((r) => r.vip?.services)), partial: Object.assign({}, ...rs.map((r) => r.vip?.partial)) } } : null))
+      .catch(() => {});
+  }, [client.id, date, services]);
+  const stateOf = (id) => vip?.vip?.services?.[id] ?? vipAll?.vip?.services?.[id];
+  const plan = vip?.vip ?? vipAll?.vip;
+  const toPay = Math.max(0, (couponOn ? coupon.total : total) - (vip?.covered ?? 0));
 
   useEffect(() => {
     if (!serviceIds.length) { setSlots(null); return undefined; }
@@ -212,9 +233,13 @@ function BookFor({ client, onBooked }) {
             <button key={s.id} type="button" onClick={() => toggle(s.id)} aria-pressed={serviceIds.includes(s.id)}
               className={`rounded-md border px-3 py-2 text-sm transition-colors ${serviceIds.includes(s.id) ? 'border-gold bg-gold/15 text-gold' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`}>
               {s.name} <span className="text-zinc-500">· {brl(s.price)} · {s.duration} min</span>
+              {stateOf(s.id) === 'covered' && <span className="ml-2 inline-block rounded-full border border-green-400/50 px-1.5 text-[11px] text-green-300">Coberto pelo VIP</span>}
+              {stateOf(s.id) === 'partial' && <span className="ml-2 inline-block rounded-full border border-green-400/50 px-1.5 text-[11px] text-green-300">VIP cobre {(vip?.vip ?? vipAll?.vip)?.partial?.[s.id]?.parts.join(' + ')}</span>}
+              {stateOf(s.id) === 'limit' && <span className="ml-2 inline-block rounded-full border border-amber-400/50 px-1.5 text-[11px] text-amber-300">VIP: limite do mês usado</span>}
             </button>
           ))}
         </div>
+        {plan && <div className="mt-2"><VipNote vip={plan} /></div>}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -248,7 +273,7 @@ function BookFor({ client, onBooked }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
         <p className="text-sm text-zinc-400">
-          {chosen.length ? <>{chosen.map((s) => s.name).join(' + ')} · {duration} min · {couponOn && <span className="line-through">{brl(total)}</span>} <span className="font-semibold text-gold">{brl(couponOn ? coupon.total : total)}</span></> : 'Escolha pelo menos um serviço.'}
+          {chosen.length ? <>{chosen.map((s) => s.name).join(' + ')} · {duration} min · {couponOn && <span className="line-through">{brl(total)}</span>} <span className="font-semibold text-gold">{brl(couponOn ? coupon.total : total)}</span>{vip?.covered > 0 && <span className="block text-green-400">VIP cobre {brl(vip.covered)}: cobrar {brl(toPay)} no caixa (o desconto entra sozinho na Comanda)</span>}</> : 'Escolha pelo menos um serviço.'}
         </p>
         <button className="btn-gold" onClick={confirm} disabled={!time || !serviceIds.length || busy === 'book'}>
           {busy === 'book' ? <><Spinner />Agendando...</> : <><CalendarCheck className="h-4 w-4" />Confirmar agendamento</>}

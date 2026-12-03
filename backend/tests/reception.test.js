@@ -133,3 +133,16 @@ describe('recepção: agendar pelo cliente', () => {
     expect(mine.body.map((x) => x.id)).toEqual([appt.id]);
   });
 });
+
+describe('recepção: prévia do plano VIP antes de confirmar', () => {
+  it('mostra o que o plano cobre na data escolhida; sem plano, nada', async () => {
+    const plan = await prisma.vipPlan.create({ data: { name: 'VIP Corte', priceCents: 9000, status: 'ACTIVE', services: { create: [{ serviceId: 'cabelo', quantityPerCycle: 2 }] } } });
+    await request(app).post('/api/admin/sales').set(admin.auth).send({ userId: client.user.id, method: 'PIX', items: [{ kind: 'vip', planId: plan.id }] }).expect(201);
+    const date = nextOpenDate(1);
+    const { body } = await api('post', '/vip-preview', barber).send({ userId: client.user.id, serviceIds: ['cabelo', 'barba'], date }).expect(200);
+    expect(body).toMatchObject({ covered: 50, vip: { planName: 'VIP Corte', state: 'active', services: { cabelo: 'covered' } } });
+    expect(body.vip.services.barba).toBeUndefined();
+    const other = await createUser();
+    expect((await api('post', '/vip-preview').send({ userId: other.user.id, serviceIds: ['cabelo'], date }).expect(200)).body).toEqual({ covered: 0, vip: null });
+  });
+});

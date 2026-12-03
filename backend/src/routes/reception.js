@@ -13,6 +13,7 @@ import { afterCreate } from '../services/events.js';
 import { findClient, sendContactCode, verifyContactCode } from '../services/reception.js';
 import { previewCoupon } from '../services/coupons.js';
 import { resolveServices } from '../services/scheduling.js';
+import { coverageDetail } from '../services/vip.js';
 
 // Recepção: quem está no balcão (administrador ou barbeiro) busca ou cadastra o cliente, confirma o contato e agenda por ele.
 export const receptionRouter = Router();
@@ -103,6 +104,17 @@ const couponSchema = z.object({ userId: z.string().min(1).max(40), code: z.strin
 receptionRouter.post('/coupon', limiter(120), validate(couponSchema), async (req, res) => {
   const { userId, code, serviceIds } = req.valid.body;
   res.json(await previewCoupon(code, await resolveServices(serviceIds), await findClient(userId), { byStaff: true }));
+});
+
+// Prévia do VIP antes de confirmar: o que o plano do cliente cobre nesses serviços na data escolhida.
+// Só mostra: o desconto do plano entra no caixa, ao concluir (com a quantidade do mês naquele dia).
+const vipPreviewSchema = z.object({ userId: bookSchema.shape.userId, serviceIds: bookSchema.shape.serviceIds, date: bookSchema.shape.date });
+receptionRouter.post('/vip-preview', limiter(600), validate(vipPreviewSchema), async (req, res) => {
+  const { userId, serviceIds, date } = req.valid.body;
+  await findClient(userId);
+  const { list } = await resolveServices(serviceIds);
+  const { covered, vip } = await coverageDetail({ id: 'preview', userId, date, services: list.map((s) => ({ serviceId: s.id, priceCents: s.priceCents })) });
+  res.json({ covered: covered / 100, vip });
 });
 
 receptionRouter.post('/appointments', limiter(200), validate(bookSchema), async (req, res) => {

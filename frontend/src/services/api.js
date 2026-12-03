@@ -485,6 +485,7 @@ export const adminManageApi = {
 // Administrador e barbeiros: buscar ou cadastrar o cliente, confirmar o contato por código e agendar por ele.
 const noMockReception = () => { throw new Error('A recepção não está disponível no modo simulado.'); };
 export const receptionApi = {
+  async vipPreview(body) { return (await http.post('/reception/vip-preview', body)).data; },
   async search(q) { if (USE_MOCK) noMockReception(); return (await http.get('/reception/clients', { params: { q } })).data; },
   async create(data) { if (USE_MOCK) noMockReception(); return (await http.post('/reception/clients', data)).data; }, // 409 com existingId: o e-mail já é de um cliente
   async update(id, data) { return (await http.put(`/reception/clients/${id}`, data)).data; },
