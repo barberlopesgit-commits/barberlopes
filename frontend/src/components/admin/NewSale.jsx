@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, Crown, Package, Scissors, ShoppingCart } from 'lucide-react';
+import { Package, Scissors, ShoppingBag, ShoppingCart } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import ComandaModal from './ComandaModal';
 
@@ -9,10 +9,9 @@ export default function NewSale() {
   const [open, setOpen] = useState(false);
   const [last, setLast] = useState([]);
   const cards = [
-    [Scissors, 'Corte no balcão', 'Cliente cadastrado que chegou sem marcar, com qualquer barbeiro (inclusive quem não aparece no agendamento online). Entra concluído, com a comissão do barbeiro.'],
-    [Package, 'Produto ou item avulso', 'Camiseta, boné, doce, bebida... Com ou sem cadastro. Produto da loja baixa o estoque.'],
-    [Crown, 'Plano VIP', 'Ativa ou renova o plano de um cliente cadastrado, pago no balcão.'],
-    [CalendarDays, 'Inscrição em evento', 'Confirma a inscrição de um cliente cadastrado na hora, paga no balcão.'],
+    [Package, 'Produto da loja', 'Camiseta, boné, moletom... Baixa o estoque. Com ou sem cadastro do cliente.'],
+    [ShoppingBag, 'Item avulso', 'Doce, bebida, tênis... O que não está na loja. Com ou sem cadastro.'],
+    [Scissors, 'Lançar corte já feito', 'Só para um corte que já aconteceu e não foi marcado (ex.: esqueceram de agendar). Entra concluído, com a comissão do barbeiro. Cliente que chegou agora: Recepção.'],
   ];
   return (
     <section className="space-y-5">
@@ -20,8 +19,8 @@ export default function NewSale() {
         <h2 className="text-xl font-semibold">Nova venda</h2>
         <button className="btn-gold !py-2" onClick={() => setOpen(true)}><ShoppingCart className="h-4 w-4" />Nova venda</button>
       </div>
-      <p className="text-sm text-zinc-400">Tudo que é pago no balcão sem um agendamento. Pode juntar vários itens numa venda só (ex.: corte + boné + inscrição). Para um cliente com horário marcado, use a <strong>Comanda</strong> em Agendamentos.</p>
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <p className="text-sm text-zinc-400">Produtos e itens avulsos pagos no balcão sem agendamento. Cliente que chegou para cortar agora: <strong>Recepção</strong> (e cobre pela <strong>Comanda</strong> em Agendamentos). Plano VIP: em <strong>VIP</strong>. Inscrição em evento: em <strong>Eventos → Inscritos</strong>.</p>
+      <ul className="grid gap-3 sm:grid-cols-3">
         {cards.map(([Icon, title, text]) => (
           <li key={title}><button type="button" onClick={() => setOpen(true)} className="panel h-full w-full text-left hover:border-gold/60">
             <p className="flex items-center gap-2 font-semibold"><Icon className="h-4 w-4 text-gold" />{title}</p>

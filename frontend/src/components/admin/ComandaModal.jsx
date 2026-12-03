@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Crown, Package, Plus, Scissors, Search, ShoppingBag, Trash2 } from 'lucide-react';
+import { Crown, Package, Plus, Scissors, Search, ShoppingBag, Trash2 } from 'lucide-react';
 import { adminManageApi, errorMessage, receptionApi } from '../../services/api';
-import { brl, formatDateBR } from '../../services/calendar';
+import { brl } from '../../services/calendar';
 import Modal from '../ui/Modal';
 import { VipNote } from './VipBadges';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
@@ -30,13 +30,12 @@ export function SellerFields({ form, setForm, barbers }) {
 const EMPTY_PRODUCT = { productId: '', variantId: '', qty: '1', price: '', sellerBarberId: '', commissionPct: '' };
 const EMPTY_CUSTOM = { description: '', qty: '1', price: '', sellerBarberId: '', commissionPct: '' };
 const EMPTY_VIP = { planId: '', price: '', sellerBarberId: '', commissionPct: '' };
-const EMPTY_EVENT = { eventId: '', participantName: '', artistName: '', price: '', sellerBarberId: '', commissionPct: '' };
 const KIND_LABEL = { product: 'Produto da loja', custom: 'Item avulso', vip: 'Plano VIP · ativa na hora, pago no balcão', event: 'Inscrição em evento · confirmada na hora' };
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes() - (d.getMinutes() % 5)).padStart(2, '0')}`; };
 const NEW_SALE = { services: [], price: 0, toCharge: 0, clientName: '' };
 
 // Cliente da venda: busca no cadastro (o mesmo da Recepção).
-function ClientPicker({ client, setClient, customerName, setCustomerName, required }) {
+export function ClientPicker({ client, setClient, customerName, setCustomerName, required }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState(null);
   const [error, setError] = useState('');
@@ -53,7 +52,7 @@ function ClientPicker({ client, setClient, customerName, setCustomerName, requir
   }
   return (
     <div className="space-y-2 text-sm">
-      <label className="label" htmlFor="ns-q">Cliente cadastrado {required ? '(obrigatório para corte, plano VIP e evento)' : '(opcional)'}</label>
+      <label className="label" htmlFor="ns-q">Cliente cadastrado {required ? '(obrigatório)' : '(opcional)'}</label>
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
         <input id="ns-q" className="input !pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, e-mail ou WhatsApp (2 letras ou mais)" /></div>
       {results && (results.length ? (
@@ -115,9 +114,8 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
 
   const clientName = isNew ? client?.name ?? 'o cliente' : a.clientName;
   const walkBarber = catalog?.barbers.find((b) => b.id === walk.barberId);
-  const needsClient = isNew && (extras.length > 0 || items.some((i) => ['vip', 'event'].includes(i.kind)));
-  const event = catalog?.events?.find((x) => x.id === form.eventId);
-  const open = (kind) => { setFormError(''); setAdding(kind); setForm({ product: EMPTY_PRODUCT, custom: EMPTY_CUSTOM, vip: EMPTY_VIP, event: EMPTY_EVENT }[kind] ?? { serviceId: '' }); };
+  const needsClient = isNew && extras.length > 0;
+  const open = (kind) => { setFormError(''); setAdding(kind); setForm({ product: EMPTY_PRODUCT, custom: EMPTY_CUSTOM, vip: EMPTY_VIP }[kind] ?? { serviceId: '' }); };
   const seller = () => {
     const pct = form.sellerBarberId && form.commissionPct !== '' ? num(form.commissionPct) : 0;
     if (Number.isNaN(pct) || pct < 0 || pct > 100) throw new Error('Comissão inválida (0 a 100%).');
@@ -130,13 +128,6 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
       if (adding === 'service') {
         if (!form.serviceId) throw new Error('Escolha o serviço.');
         setExtras([...extras, form.serviceId]);
-      } else if (adding === 'event') {
-        const price = num(form.price);
-        if (!event) throw new Error('Escolha o evento.');
-        if (Number.isNaN(price) || price < 0) throw new Error('Preço inválido.');
-        if (items.some((i) => i.eventId === event.id)) throw new Error('Este evento já está na venda.');
-        setItems([...items, { kind: 'event', eventId: event.id, participantName: form.participantName.trim() || undefined, artistName: form.artistName.trim() || undefined, qty: 1, unitPrice: price, ...seller(),
-          label: `Inscrição · ${event.title}${form.artistName.trim() ? ` (${form.artistName.trim()})` : ''}`, total: price }]);
       } else if (adding === 'vip') {
         const plan = catalog.plans.find((p) => p.id === form.planId);
         const price = num(form.price);
@@ -173,7 +164,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
     setBusy(true);
     try {
       const paid = method && method !== 'LATER' ? { method } : {};
-      const list = items.map((i) => ({ kind: i.kind, variantId: i.variantId, planId: i.planId, eventId: i.eventId, participantName: i.participantName, artistName: i.artistName, description: i.description, qty: i.qty, unitPrice: i.unitPrice, sellerBarberId: i.sellerBarberId, commissionPct: i.commissionPct }));
+      const list = items.map((i) => ({ kind: i.kind, variantId: i.variantId, planId: i.planId, description: i.description, qty: i.qty, unitPrice: i.unitPrice, sellerBarberId: i.sellerBarberId, commissionPct: i.commissionPct }));
       if (!isNew) {
         await adminManageApi.closeComanda(a.id, { extraServiceIds: extras, items: list, ...paid });
         onDone(paid.method ? `Comanda fechada: ${brl(total)} em ${METHODS[method]}.` : 'Comanda fechada. Os serviços ficaram a receber.');
@@ -210,7 +201,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
         <div className="space-y-4">
           {isNew ? (
             <>
-              <p className="text-sm text-zinc-400">Venda no balcão sem agendamento: produto, item avulso, plano VIP, inscrição em evento ou um corte de quem chegou sem marcar (use “Serviço”).</p>
+              <p className="text-sm text-zinc-400">Venda no balcão sem agendamento: produto da loja e item avulso. “Lançar corte já feito” só para registrar um corte que <strong>já aconteceu</strong> sem ter sido marcado; cliente que chegou agora vai pela <strong>Recepção</strong>.</p>
               <ClientPicker client={client} setClient={setClient} customerName={customerName} setCustomerName={setCustomerName} required={needsClient} />
               {extras.length > 0 && (
                 <div className="grid gap-3 rounded-lg border border-amber-900/40 p-3 text-sm sm:grid-cols-2">
@@ -220,6 +211,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
                       {catalog.barbers.map((b) => <option key={b.id} value={b.id}>{b.name}{b.online === false ? ' (fora do agendamento online)' : ''}</option>)}
                     </select></label>
                   <label><span className="label">Começou às (hoje)</span><input className="input" type="time" value={walk.time} onChange={(e) => setWalk({ ...walk, time: e.target.value })} /></label>
+                  <p className="rounded-md bg-amber-950/40 px-3 py-2 text-xs text-amber-200 sm:col-span-2">Só para corte que <strong>já foi feito</strong> e não estava na agenda. Não manda aviso, não aplica cupom nem desconto de retorno. Para quem chegou agora, use a <strong>Recepção</strong> (encaixe, cupom, aviso para o cliente e o barbeiro) e cobre pela Comanda.</p>
                   {walkVip?.vip && <div className="sm:col-span-2"><VipNote vip={walkVip.vip} /></div>}
                   <p className="text-xs text-zinc-500 sm:col-span-2">Entra como atendimento concluído na agenda do barbeiro, com a comissão dele pela regra. Se o cliente for VIP, o plano cobre o que estiver nele.</p>
                 </div>
@@ -247,17 +239,16 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
 
           {!adding && (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('service')}><Scissors className="h-4 w-4" />Serviço</button>
+              <button type="button" className={`btn-outline !px-3 !py-1.5 text-sm ${isNew ? 'order-last' : ''}`} onClick={() => open('service')}><Scissors className="h-4 w-4" />{isNew ? 'Lançar corte já feito' : 'Serviço'}</button>
               <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('product')} disabled={!catalog.products.length} title={catalog.products.length ? '' : 'Nenhum produto cadastrado na loja'}><Package className="h-4 w-4" />Produto da loja</button>
               <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('custom')}><ShoppingBag className="h-4 w-4" />Item avulso</button>
-              <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('vip')} disabled={!catalog.plans.length || !!vipItem} title={vipItem ? 'Um plano por comanda' : catalog.plans.length ? '' : 'Nenhum plano VIP cadastrado'}><Crown className="h-4 w-4" />Plano VIP</button>
-              <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('event')} disabled={!catalog.events?.length} title={catalog.events?.length ? '' : 'Nenhum evento publicado pela frente'}><CalendarDays className="h-4 w-4" />Evento</button>
+              {!isNew && <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('vip')} disabled={!catalog.plans.length || !!vipItem} title={vipItem ? 'Um plano por comanda' : catalog.plans.length ? '' : 'Nenhum plano VIP cadastrado'}><Crown className="h-4 w-4" />Plano VIP</button>}
             </div>
           )}
 
           {adding && (
             <form onSubmit={addItem} className="space-y-3 rounded-lg border border-amber-900/40 p-4">
-              <p className="font-semibold">{{ event: 'Inscrição em evento (paga no balcão)', service: isNew ? 'Serviço (corte no balcão)' : 'Serviço a mais', product: 'Produto da loja', custom: 'Item avulso (doce, bebida, tênis...)', vip: 'Plano VIP (pago no balcão)' }[adding]}</p>
+              <p className="font-semibold">{{ service: isNew ? 'Lançar corte já feito' : 'Serviço a mais', product: 'Produto da loja', custom: 'Item avulso (doce, bebida, tênis...)', vip: 'Plano VIP (pago no balcão)' }[adding]}</p>
               {adding === 'vip' && (
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -271,22 +262,6 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
                   </div>
                   <SellerFields form={form} setForm={setForm} barbers={catalog.barbers} />
                   <p className="text-xs text-zinc-500">Ativa um mês para {clientName} a partir de hoje (se já for VIP do mesmo plano, soma um mês ao período pago). Cada corte do plano desconta sozinho, e o cliente acompanha em “Meu VIP”.</p>
-                </>
-              )}
-              {adding === 'event' && (
-                <>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label><span className="label">Evento</span>
-                      <select className="input" value={form.eventId} autoFocus onChange={(e) => { const ev = catalog.events.find((x) => x.id === e.target.value); setForm({ ...form, eventId: e.target.value, price: ev ? String(ev.fee).replace('.', ',') : '' }); }}>
-                        <option value="">Escolha</option>
-                        {catalog.events.map((ev) => <option key={ev.id} value={ev.id} disabled={ev.seatsLeft === 0}>{ev.title} · {formatDateBR(ev.date)} {ev.startTime}{ev.seatsLeft != null ? ` (${ev.seatsLeft} vaga${ev.seatsLeft === 1 ? '' : 's'})` : ''}</option>)}
-                      </select></label>
-                    <label><span className="label">Valor recebido</span><input className="input" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
-                    <label><span className="label">Nome do participante (se não for o cliente)</span><input className="input" maxLength={80} value={form.participantName} onChange={(e) => setForm({ ...form, participantName: e.target.value })} /></label>
-                    <label><span className="label">Nome artístico (opcional)</span><input className="input" maxLength={80} value={form.artistName} onChange={(e) => setForm({ ...form, artistName: e.target.value })} /></label>
-                  </div>
-                  <SellerFields form={form} setForm={setForm} barbers={catalog.barbers} />
-                  <p className="text-xs text-zinc-500">A inscrição fica no nome de {clientName}, confirmada na hora (segura uma vaga), e entra no financeiro em Eventos. Se precisar devolver, use “Estornar” na lista de inscrições do evento.</p>
                 </>
               )}
               {adding === 'service' && (
@@ -334,7 +309,6 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
           <div className="space-y-1 rounded-lg bg-zinc-900/60 px-4 py-3 text-sm">
             <p className="flex justify-between"><span className="text-zinc-400">Serviços (Barbearia)</span><span>{brl(servicesTotal)}</span></p>
             {items.some((i) => ['product', 'custom'].includes(i.kind)) && <p className="flex justify-between"><span className="text-zinc-400">Itens vendidos (Loja, lançados à parte)</span><span>{brl(items.filter((i) => ['product', 'custom'].includes(i.kind)).reduce((t, i) => t + i.total, 0))}</span></p>}
-            {items.some((i) => i.kind === 'event') && <p className="flex justify-between"><span className="text-zinc-400">Inscrições (lançadas em Eventos)</span><span>{brl(items.filter((i) => i.kind === 'event').reduce((t, i) => t + i.total, 0))}</span></p>}
             {vipItem && <p className="flex justify-between"><span className="text-zinc-400">Plano VIP (lançado em VIP)</span><span>{brl(vipItem.total)}</span></p>}
             <p className="flex justify-between text-base font-semibold"><span>Total a cobrar</span><span className="text-gold">{brl(total)}</span></p>
           </div>

@@ -169,7 +169,7 @@ export default function EventsManager() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setModal(e)}><Pencil className="h-4 w-4" />Editar</button>
-              {(e.registrationOpen || e.seatsTaken > 0) && <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setRegistrations(e)}><Users className="h-4 w-4" />Inscritos</button>}
+              {(e.registrationOpen || e.seatsTaken > 0 || e.status === 'published') && <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setRegistrations(e)}><Users className="h-4 w-4" />Inscritos</button>}
               {e.status === 'draft' && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => setStatus(e, 'published', 'Evento publicado no site.')}>{busy === e.id ? <Spinner /> : <Eye className="h-4 w-4" />}Publicar</button>}
               {e.status === 'published' && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => setStatus(e, 'draft', 'Evento retirado do site (voltou a rascunho).')}>{busy === e.id ? <Spinner /> : <EyeOff className="h-4 w-4" />}Despublicar</button>}
               {e.status !== 'archived' && <button className="btn-outline !px-3 !py-1.5 text-sm" disabled={!!busy} onClick={() => setStatus(e, 'archived', 'Evento arquivado.')}><Archive className="h-4 w-4" />Arquivar</button>}

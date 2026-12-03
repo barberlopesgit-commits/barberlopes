@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Undo2, X } from 'lucide-react';
-import { adminRegistrationsApi, errorMessage } from '../../services/api';
+import { RefreshCw, Undo2, UserPlus, X } from 'lucide-react';
+import { adminManageApi, adminRegistrationsApi, errorMessage } from '../../services/api';
+import { ClientPicker, METHODS, SellerFields } from './ComandaModal';
 import { brl } from '../../services/calendar';
 import { useToast } from '../../context/ToastContext';
 import { PAYMENT_METHOD } from '../store/orderStatus';
@@ -8,6 +9,50 @@ import { REGISTRATION_STATUS, RegistrationBadge } from '../events/registrationSt
 import Modal from '../ui/Modal';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { ErrorBlock, LoadingBlock, Spinner } from '../ui/Spinner';
+
+// Inscrição feita e paga no balcão: confirma na hora, segura a vaga e lança em Eventos (valor > 0).
+function CounterRegistration({ event, onDone, onCancel }) {
+  const [client, setClient] = useState(null);
+  const [barbers, setBarbers] = useState([]);
+  const [form, setForm] = useState({ participantName: '', artistName: '', price: String(event.fee ?? 0).replace('.', ','), method: '', sellerBarberId: '', commissionPct: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { adminManageApi.comandaCatalog().then((c) => setBarbers(c.barbers)).catch(() => {}); }, []);
+  const submit = async (e) => {
+    e.preventDefault();
+    const price = Number(String(form.price).replace(',', '.'));
+    const pct = form.sellerBarberId && form.commissionPct !== '' ? Number(String(form.commissionPct).replace(',', '.')) : 0;
+    if (!client) { setError('Escolha o cliente (a inscrição fica no nome dele).'); return; }
+    if (!Number.isFinite(price) || price < 0) { setError('Valor inválido.'); return; }
+    if (price > 0 && !form.method) { setError('Escolha a forma de pagamento.'); return; }
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) { setError('Comissão inválida (0 a 100%).'); return; }
+    setBusy(true); setError('');
+    try {
+      await adminManageApi.createSale({ userId: client.id, method: form.method || 'CASH', items: [{ kind: 'event', eventId: event.id, participantName: form.participantName.trim() || undefined, artistName: form.artistName.trim() || undefined, unitPrice: price, sellerBarberId: form.sellerBarberId || null, commissionPct: pct }] });
+      onDone(`Inscrição de ${form.participantName.trim() || client.name} confirmada.`);
+    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-lg border border-amber-900/40 p-4 text-sm">
+      <p className="font-semibold">Inscrever no balcão</p>
+      <ClientPicker client={client} setClient={setClient} customerName="" setCustomerName={() => {}} required />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label><span className="label">Nome do participante (se não for o cliente)</span><input className="input" maxLength={80} value={form.participantName} onChange={(e) => setForm({ ...form, participantName: e.target.value })} /></label>
+        <label><span className="label">Nome artístico (opcional)</span><input className="input" maxLength={80} value={form.artistName} onChange={(e) => setForm({ ...form, artistName: e.target.value })} /></label>
+        <label><span className="label">Valor recebido</span><input className="input" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
+        <label><span className="label">Forma de pagamento</span>
+          <select className="input" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}><option value="">Escolha</option>{Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      </div>
+      <SellerFields form={form} setForm={setForm} barbers={barbers} />
+      <p className="text-xs text-zinc-500">Confirma na hora, ocupa uma vaga e o cliente recebe a confirmação no WhatsApp. Pago: entra no financeiro em Eventos. Vale mesmo com as inscrições pelo site fechadas.</p>
+      {error && <p role="alert" className="text-red-400">{error}</p>}
+      <div className="flex gap-2">
+        <button className="btn-gold !px-3 !py-1.5" disabled={busy}>{busy ? <Spinner /> : <UserPlus className="h-4 w-4" />}Confirmar inscrição</button>
+        <button type="button" className="btn-outline !px-3 !py-1.5" onClick={onCancel} disabled={busy}>Voltar</button>
+      </div>
+    </form>
+  );
+}
 
 // Inscritos de um evento: situação real das inscrições e dos pagamentos (lida do servidor/Asaas).
 export default function EventRegistrations({ event, onClose, onChanged }) {
@@ -18,6 +63,8 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
   const [busy, setBusy] = useState(null);
   const [cancelling, setCancelling] = useState(null);
   const [refunding, setRefunding] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const canAdd = event.status === 'published' && event.date >= new Date().toLocaleDateString('en-CA');
   const load = useCallback(() => {
     setState('loading');
     adminRegistrationsApi.list(event.id, status).then((d) => { setData(d); setState('ready'); }).catch(() => setState('error'));
@@ -41,6 +88,9 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
             <p className="panel !p-3"><span className="block text-zinc-500">Vagas ocupadas</span><strong className="text-lg">{data.event.seatsTaken}{data.event.capacity != null ? ` / ${data.event.capacity}` : ''}</strong></p>
             <p className="panel !p-3"><span className="block text-zinc-500">Recebido</span><strong className="text-lg text-gold">{brl(data.totals.received)}</strong></p>
           </div>
+          {canAdd && (adding
+            ? <CounterRegistration event={event} onCancel={() => setAdding(false)} onDone={(msg) => { toast.success(msg); setAdding(false); load(); onChanged(); }} />
+            : <button className="btn-gold !py-2 text-sm" onClick={() => setAdding(true)}><UserPlus className="h-4 w-4" />Inscrever no balcão</button>)}
           {data.totals.review > 0 && <p role="alert" className="text-sm text-red-300">{data.totals.review} inscrição(ões) em revisão: pagamento que não bate ou chegou sem vaga. Confira e estorne no Asaas.</p>}
           <select aria-label="Filtrar por situação" className="input !w-auto !py-1.5" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Todas as situações</option>
