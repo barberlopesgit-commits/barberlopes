@@ -84,6 +84,24 @@ export default function Booking() {
     if (!u || (date && vip.paidUntil && date > vip.paidUntil)) return null;
     return u.included == null || u.used < u.included ? 'covered' : 'limit';
   };
+  // Combo agendado e o plano cobre só parte dele (plano com corte, agendou "Cabelo e barba"): desconta o avulso da parte.
+  const vipParts = (s) => {
+    if (vipState(s.id) || !s.includes?.length) return null;
+    let left = s.price; const parts = [];
+    for (const pid of s.includes) {
+      const p = services.find((x) => x.id === pid);
+      if (!p || vipState(pid) !== 'covered' || left <= 0) continue;
+      const v = Math.min(p.price, left); left -= v; parts.push({ name: p.name, value: v });
+    }
+    return parts.length ? { names: parts.map((p) => p.name).join(' + '), value: parts.reduce((t, p) => t + p.value, 0) } : null;
+  };
+  const vipBadge = (s) => {
+    const st = vipState(s.id); const part = vipParts(s);
+    if (st === 'covered') return <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Coberto pelo seu VIP</span>;
+    if (part) return <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Seu VIP cobre {part.names} ({brl(part.value)})</span>;
+    if (st === 'limit') return <span className="ml-2 rounded-full border border-amber-400/50 px-2 py-0.5 text-xs font-normal text-amber-300">VIP: limite do mês já usado</span>;
+    return null;
+  };
   // Cupom (só no agendamento normal, sem família): prévia do servidor; trocar os serviços tira o cupom.
   const [coupon, setCoupon] = useState(null);
   const servicesKey = serviceIds.join(',');
@@ -102,7 +120,7 @@ export default function Booking() {
   const fullTotal = chosen.reduce((t, s) => t + s.price, 0) + (kidsLine?.price ?? 0);
   const couponOn = !family && !!coupon?.applies;
   const linePrice = (s) => (discount && !couponOn ? discounted(s.price, discount.percent) : s.price);
-  const vipCovers = chosen.filter((s) => vipState(s.id) === 'covered').reduce((t, s) => t + linePrice(s), 0);
+  const vipCovers = chosen.reduce((t, s) => t + (vipState(s.id) === 'covered' ? linePrice(s) : Math.min(linePrice(s), vipParts(s)?.value ?? 0)), 0);
   const toPay = Math.max(0, (couponOn ? coupon.total : total) - vipCovers);
   const vipNote = vipCovers > 0 && <span className="text-sm text-green-400">Seu VIP cobre {brl(vipCovers)}: você paga {brl(toPay)} na barbearia</span>;
   const vipLate = vip && date && vip.paidUntil && date > vip.paidUntil && chosen.some((s) => vip.usage.services.some((u) => (u.covers ?? [u.serviceId]).includes(s.id)))
@@ -238,8 +256,7 @@ export default function Booking() {
                       <div className="flex items-start gap-3">
                         <span className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${on ? 'border-gold bg-gold text-zinc-950' : 'border-zinc-600'}`}>{on && <Check className="h-4 w-4" />}</span>
                         <div><p className="font-semibold">{s.name}
-                          {vipState(s.id) === 'covered' && <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs font-normal text-green-300">Coberto pelo seu VIP</span>}
-                          {vipState(s.id) === 'limit' && <span className="ml-2 rounded-full border border-amber-400/50 px-2 py-0.5 text-xs font-normal text-amber-300">VIP: limite do mês já usado</span>}</p>
+                          {vipBadge(s)}</p>
                           <p className="text-sm text-zinc-400">{s.description ? `${s.description} · ` : ''}{minutes(s.duration)}</p></div>
                       </div>
                       <span className="font-serif text-xl text-gold">{brl(s.price)}</span>
@@ -393,7 +410,7 @@ export default function Booking() {
             {chosen.length > 0 && (
               <div>
                 <p className="text-zinc-500">{family ? 'Você' : 'Serviços'} <span className="text-sm">· {[ANY, ...free.parent].find((b) => b.id === barberId)?.name} · das {time} às {endTime}</span></p>
-                <ul className="mt-1 space-y-1 pl-4">{chosen.map((s) => <li key={s.id} className="flex justify-between gap-4"><span>{s.label} <span className="text-sm text-zinc-500">({minutes(s.duration)})</span>{vipState(s.id) === 'covered' && <span className="ml-2 rounded-full border border-green-400/50 px-2 py-0.5 text-xs text-green-300">Coberto pelo seu VIP</span>}</span><span>{brl(linePrice(s))}</span></li>)}</ul>
+                <ul className="mt-1 space-y-1 pl-4">{chosen.map((s) => <li key={s.id} className="flex justify-between gap-4"><span>{s.label} <span className="text-sm text-zinc-500">({minutes(s.duration)})</span>{vipBadge(s)}</span><span>{brl(linePrice(s))}</span></li>)}</ul>
               </div>
             )}
             {family && (

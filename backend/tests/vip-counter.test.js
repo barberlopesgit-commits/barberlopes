@@ -179,3 +179,25 @@ describe('VIP com combo ("Cabelo e barba")', () => {
     await request(app).patch(`/api/admin/services/${body.id}`).set(admin.auth).send({ includes: [body.id] }).expect(400);
   });
 });
+
+describe('VIP: combo agendado e o plano cobre só uma parte', () => {
+  it('plano com corte, agendou "Cabelo e barba": desconta o preço do corte e cobra o resto', async () => {
+    await prisma.service.create({ data: { id: 'combo', name: 'Cabelo e barba', priceCents: 8000, duration: 75, includes: ['cabelo', 'barba'] } });
+    await sell({ userId: client.user.id, method: 'PIX', items: [vipItem()] }).expect(201); // VIP Ouro: só o corte
+    const listOf = async () => (await request(app).get('/api/admin/appointments').set(admin.auth).query({ from: today(), to: today() }).expect(200)).body.appointments;
+
+    const a = await appt(client, ['combo']);
+    hour += 1;
+    const before = (await listOf()).find((x) => x.id === a.id);
+    expect(before).toMatchObject({ toCharge: 30, vip: { services: { combo: 'partial' }, partial: { combo: { covered: 50 } } } });
+    expect(before.vip.partial.combo.parts).toHaveLength(1);
+
+    expect((await close(a.id, { method: 'PIX' }).expect(200)).body).toMatchObject({ vipCovered: 50, toCharge: 30 });
+    const after = (await listOf()).find((x) => x.id === a.id);
+    expect(after.vip).toMatchObject({ state: 'used', services: { combo: 'partial' }, partial: { combo: { covered: 50 } } });
+    const { body: me } = await request(app).get('/api/vip/me').set(client.auth).expect(200);
+    expect(me.subscription.usage.services[0]).toMatchObject({ serviceId: 'cabelo', used: 1, included: 2 });
+    // o financeiro recebe só o que foi cobrado
+    expect((await prisma.financialEntry.findFirst({ where: { sourceType: 'appointment', sourceId: a.id } })).amountCents).toBe(3000);
+  });
+});

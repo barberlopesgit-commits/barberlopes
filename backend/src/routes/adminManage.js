@@ -251,11 +251,23 @@ adminManageRouter.get('/appointments', validate(z.object({
   const entries = await prisma.financialEntry.findMany({ where: { sourceType: 'appointment', sourceId: { in: list.map((a) => a.id) } } });
   // Confirmado: quanto cobrar no caixa já descontando o que o plano VIP cobre, serviço a serviço (o dono vê antes
   // de concluir), ou o aviso de plano vencido/em atraso. Concluído: os serviços que o plano cobriu.
-  const usages = await prisma.vipUsage.findMany({ where: { appointmentId: { in: list.filter((a) => a.status === 'COMPLETED').map((a) => a.id) } }, include: { subscription: { select: { planName: true } } } });
+  const usages = await prisma.vipUsage.findMany({ where: { appointmentId: { in: list.filter((a) => a.status === 'COMPLETED').map((a) => a.id) } }, include: { subscription: { select: { planName: true } }, service: { select: { name: true } } } });
+  const comboParts = new Map((await prisma.service.findMany({ where: { NOT: { includes: { isEmpty: true } } }, select: { id: true, includes: true } })).map((x) => [x.id, x.includes]));
   const vipOf = await Promise.all(list.map(async (a) => {
     if (a.status === 'CONFIRMED') return coverageDetail(a);
     const mine = usages.filter((u) => u.appointmentId === a.id);
-    return { covered: null, vip: mine.length ? { planName: mine[0].subscription.planName, state: 'used', services: Object.fromEntries(mine.map((u) => [u.serviceId, 'covered'])) } : null };
+    if (!mine.length) return { covered: null, vip: null };
+    // Uso numa parte do combo (ex.: corte dentro de "Cabelo e barba"): o combo aparece como coberto em parte.
+    const services = {}; const partial = {};
+    for (const u of mine) {
+      if (a.services.some((s) => s.serviceId === u.serviceId)) { services[u.serviceId] = 'covered'; continue; }
+      const host = a.services.find((s) => comboParts.get(s.serviceId)?.includes(u.serviceId));
+      if (!host) continue;
+      services[host.serviceId] = 'partial';
+      const p = (partial[host.serviceId] ??= { covered: 0, parts: [] });
+      p.covered += u.coveredCents / 100; p.parts.push(u.service.name);
+    }
+    return { covered: null, vip: { planName: mine[0].subscription.planName, state: 'used', services, partial } };
   }));
   res.json({ from, to, appointments: list.map((a, i) => ({ ...withPayment(a, entries.find((e) => e.sourceId === a.id)),
     toCharge: a.status === 'CONFIRMED' ? (a.priceCents - vipOf[i].covered) / 100 : null, vip: vipOf[i].vip })) });

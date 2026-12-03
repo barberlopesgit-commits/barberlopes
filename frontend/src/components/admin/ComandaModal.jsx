@@ -139,7 +139,7 @@ export default function ComandaModal({ appointment: a, onClose, onDone }) {
           <ul className="divide-y divide-zinc-800 rounded-lg border border-zinc-800 px-4">
             {a.services.map((s) => {
               const st = a.vip?.services?.[s.id];
-              return <Row key={s.id} label={s.name} value={s.price} sub={st === 'covered' ? 'Coberto pelo VIP' : st === 'limit' ? 'No plano, mas o limite do mês já foi usado: cobra normal' : null} />;
+              return <Row key={s.id} label={s.name} value={s.price} sub={st === 'covered' ? 'Coberto pelo VIP' : st === 'partial' ? `VIP cobre ${a.vip.partial?.[s.id]?.parts.join(' + ')}: cobra só o resto` : st === 'limit' ? 'No plano, mas o limite do mês já foi usado: cobra normal' : null} />;
             })}
             {a.toCharge != null && a.toCharge < a.price && <Row label={`Coberto pelo ${a.vip?.planName ?? 'plano VIP'}`} value={a.toCharge - a.price} />}
             {vipCovers > 0 && <Row label={`Coberto pelo ${vipPlan.name} (vendido agora)`} value={-vipCovers} />}

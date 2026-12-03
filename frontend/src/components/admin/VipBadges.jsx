@@ -8,6 +8,7 @@ export function ServiceList({ a }) {
     return (
       <span key={s.id}>{i > 0 && ' + '}{s.name}{s.qty > 1 ? ` (${s.qty}x)` : ''}
         {st === 'covered' && <span className="ml-1 rounded-full border border-green-400/50 px-1.5 text-[11px] text-green-300">Coberto pelo VIP</span>}
+        {st === 'partial' && <span className="ml-1 rounded-full border border-green-400/50 px-1.5 text-[11px] text-green-300">VIP cobre {a.vip.partial?.[s.id]?.parts.join(' + ')}</span>}
         {st === 'limit' && <span className="ml-1 rounded-full border border-amber-400/50 px-1.5 text-[11px] text-amber-300">VIP: limite do mês usado</span>}
       </span>
     );

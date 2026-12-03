@@ -74,7 +74,7 @@ api.get('/gallery', async (req, res) => {
 });
 api.get('/services', async (req, res) => {
   const list = await prisma.service.findMany({ where: { active: true }, orderBy: { sortOrder: 'asc' } });
-  res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, kids: s.kids })));
+  res.json(list.map((s) => ({ id: s.id, name: s.name, description: s.description, price: s.priceCents / 100, duration: s.duration, kids: s.kids, includes: s.includes })));
 });
 api.get('/barbers', async (req, res) => {
   const list = await prisma.barber.findMany({ where: { active: true }, orderBy: [{ priority: 'asc' }, { name: 'asc' }], include: { user: { select: { avatarUrl: true } } } });

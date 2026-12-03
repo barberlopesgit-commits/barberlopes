@@ -137,7 +137,10 @@ const kidsServiceIds = async () => new Set((await prisma.service.findMany({ wher
 // Para cada serviço do atendimento, o item do plano que paga: o próprio serviço ou um combo que o inclui
 // (plano com "Cabelo e barba" cobre só o corte, só a barba, ou os dois). Cada item do plano gasta 1 da quantidade
 // do mês por atendimento: corte + barba pelo combo = 1 combo. O item direto tem preferência sobre o combo.
-// Resultado: { [serviceId]: { state: 'covered', quota } | { state: 'limit' } } ('limit': no plano, mas a quantidade acabou).
+// O contrário também: agendou o combo e o plano cobre só uma parte (plano com corte, agendou "Cabelo e barba"):
+// desconta o preço avulso dessa parte (no máximo o preço do combo) e cobra o resto.
+// Resultado: { [serviceId]: { state: 'covered', quota } | { state: 'partial', parts: [{ serviceId, name, quota, cents }] }
+//   | { state: 'limit' } } ('limit': no plano, mas a quantidade acabou).
 async function planFor(a, cov) {
   const kidsIds = await kidsServiceIds();
   const entries = cov.subscription.plan.services;
@@ -154,14 +157,35 @@ async function planFor(a, cov) {
     }
     return used.get(quota);
   };
+  const pickFor = async (sid) => {
+    const cands = entries.filter((e) => covers(e, sid)).sort((x, y) => (y.serviceId === sid) - (x.serviceId === sid));
+    if (!cands.length) return null;
+    for (const e of cands) if (e.quantityPerCycle == null || (await usedOf(e.serviceId)) < e.quantityPerCycle) return { quota: e.serviceId };
+    return { limit: true };
+  };
+  const booked = await prisma.service.findMany({ where: { id: { in: a.services.map((s) => s.serviceId) } }, select: { id: true, includes: true } });
   const out = {};
   for (const s of a.services) {
     if (kidsIds.has(s.serviceId)) continue; // corte das crianças não entra no plano do assinante
-    const cands = entries.filter((e) => covers(e, s.serviceId)).sort((x, y) => (y.serviceId === s.serviceId) - (x.serviceId === s.serviceId));
-    if (!cands.length) continue;
-    let pick = null;
-    for (const e of cands) if (e.quantityPerCycle == null || (await usedOf(e.serviceId)) < e.quantityPerCycle) { pick = e; break; }
-    out[s.serviceId] = pick ? { state: 'covered', quota: pick.serviceId } : { state: 'limit' };
+    const p = await pickFor(s.serviceId);
+    if (p?.quota) { out[s.serviceId] = { state: 'covered', quota: p.quota }; continue; }
+    const partIds = booked.find((b) => b.id === s.serviceId)?.includes ?? [];
+    const parts = [];
+    let limit = !!p?.limit;
+    if (partIds.length) {
+      const partSvcs = await prisma.service.findMany({ where: { id: { in: partIds } }, select: { id: true, name: true, priceCents: true } });
+      let left = s.priceCents;
+      for (const ps of partSvcs) {
+        const pp = await pickFor(ps.id);
+        if (pp?.limit) limit = true;
+        if (!pp?.quota || left <= 0) continue;
+        const cents = Math.min(ps.priceCents, left);
+        left -= cents;
+        parts.push({ serviceId: ps.id, name: ps.name, quota: pp.quota, cents });
+      }
+    }
+    if (parts.length) out[s.serviceId] = { state: 'partial', parts };
+    else if (limit) out[s.serviceId] = { state: 'limit' };
   }
   return out;
 }
@@ -175,11 +199,15 @@ export async function coverageDetail(a) {
     return { covered: 0, vip: sub ? { planName: sub.planName, state: sub.status === 'OVERDUE' ? 'overdue' : 'expired', paidUntil: sub.paidUntil, inPerson: !sub.providerSubscriptionId, services: {} } : null };
   }
   const plan = await planFor(a, cov);
-  const covered = a.services.filter((s) => plan[s.serviceId]?.state === 'covered').reduce((t, s) => t + s.priceCents, 0);
+  const covered = a.services.reduce((t, s) => t + coveredOf(plan[s.serviceId], s), 0);
   return { covered, vip: { planName: cov.subscription.planName, state: 'active', paidUntil: cov.subscription.paidUntil, inPerson: !cov.subscription.providerSubscriptionId,
-    services: Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, v.state])) } };
+    services: Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, v.state])), partial: partialOf(plan) } };
 }
 export const coveragePreview = async (a) => (await coverageDetail(a)).covered;
+const coveredOf = (p, s) => (p?.state === 'covered' ? s.priceCents : p?.state === 'partial' ? p.parts.reduce((t, x) => t + x.cents, 0) : 0);
+// Combo coberto em parte: { [serviceId]: { covered: reais, parts: ['Corte de cabelo'] } }
+const partialOf = (plan) => Object.fromEntries(Object.entries(plan).filter(([, v]) => v.state === 'partial')
+  .map(([k, v]) => [k, { covered: v.parts.reduce((t, x) => t + x.cents, 0) / 100, parts: v.parts.map((x) => x.name) }]));
 
 // Ao concluir um atendimento: registra o uso dos serviços cobertos pelo plano, respeitando a quantidade do mês.
 // Idempotente (único por atendimento + serviço): concluir de novo não conta duas vezes.
@@ -192,10 +220,14 @@ export async function recordUsage(appointmentId) {
   const created = [];
   for (const s of a.services) {
     const p = plan[s.serviceId];
-    if (p?.state !== 'covered') continue;
-    try {
-      created.push(await prisma.vipUsage.create({ data: { subscriptionId: cov.subscription.id, appointmentId: a.id, serviceId: s.serviceId, quotaServiceId: p.quota, periodStart: cov.periodStart, coveredCents: s.priceCents } }));
-    } catch (e) { if (e.code !== 'P2002') throw e; }
+    // Combo coberto em parte: o uso fica no nome da parte (ex.: "Corte de cabelo"), com o valor descontado dela.
+    const rows = p?.state === 'covered' ? [{ serviceId: s.serviceId, quotaServiceId: p.quota, coveredCents: s.priceCents }]
+      : p?.state === 'partial' ? p.parts.map((x) => ({ serviceId: x.serviceId, quotaServiceId: x.quota, coveredCents: x.cents })) : [];
+    for (const r of rows) {
+      try {
+        created.push(await prisma.vipUsage.create({ data: { subscriptionId: cov.subscription.id, appointmentId: a.id, periodStart: cov.periodStart, ...r } }));
+      } catch (e) { if (e.code !== 'P2002') throw e; }
+    }
   }
   return created;
 }
