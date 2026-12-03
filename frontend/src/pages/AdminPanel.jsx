@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { CalendarDays, Clock, ConciergeBell, Crown, TicketPercent, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, Users, UserCircle, UsersRound, UtensilsCrossed } from 'lucide-react';
+import { CalendarDays, Clock, ConciergeBell, Crown, TicketPercent, Images, Landmark, LayoutDashboard, Megaphone, Mic2, Receipt, Scissors, ShieldCheck, Shirt, ShoppingCart, Users, UserCircle, UsersRound, UtensilsCrossed } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import Overview from '../components/admin/Overview';
 import Reception from '../components/reception/Reception';
 import AppointmentsAdmin from '../components/admin/AppointmentsAdmin';
+import NewSale from '../components/admin/NewSale';
 import ClientsAdmin from '../components/admin/ClientsAdmin';
 import CrmAdmin from '../components/admin/crm/CrmAdmin';
 import TeamAdmin from '../components/admin/TeamAdmin';
@@ -24,6 +25,7 @@ const GROUPS = [
   ['Operação', [
     { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
     { id: 'reception', label: 'Recepção', icon: ConciergeBell, C: Reception },
+    { id: 'new-sale', label: 'Nova venda', icon: ShoppingCart, C: NewSale },
     { id: 'appointments', label: 'Agendamentos', icon: CalendarDays, C: AppointmentsAdmin },
     { id: 'clients', label: 'Clientes', icon: Users, C: ClientsAdmin },
     { id: 'crm', label: 'CRM', icon: Megaphone, C: CrmAdmin },

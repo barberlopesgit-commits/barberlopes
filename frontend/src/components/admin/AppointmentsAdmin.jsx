@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardList, ShoppingCart, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, X } from 'lucide-react';
 import { adminManageApi, errorMessage } from '../../services/api';
 import { brl, formatDateBR, toISODate } from '../../services/calendar';
 import { useShop } from '../../context/ShopContext';
@@ -24,7 +24,6 @@ export default function AppointmentsAdmin({ view }) {
   const [cancelling, setCancelling] = useState(null);
   const [paying, setPaying] = useState(null); // id do agendamento sendo concluído/registrado
   const [comanda, setComanda] = useState(null); // atendimento com a comanda aberta
-  const [newSale, setNewSale] = useState(false); // venda sem agendamento (itens ou corte no balcão)
   const today = toISODate(new Date());
   const [pendingOnly, setPendingOnly] = useState(view === 'pending'); // veio do aviso: só os que aguardam recebimento
   useEffect(() => { setPendingOnly(view === 'pending'); }, [view]);
@@ -56,10 +55,7 @@ export default function AppointmentsAdmin({ view }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">Agendamentos</h2>
-        <button className="btn-gold !py-2 text-sm" onClick={() => setNewSale(true)}><ShoppingCart className="h-4 w-4" />Nova venda</button>
-      </div>
+      <h2 className="text-xl font-semibold">Agendamentos</h2>
       {pendingOnly && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-amber-300">Aguardando recebimento e confirmação no caixa. Se o cliente já pagou, escolha a forma de pagamento para dar baixa.</p>
@@ -123,7 +119,6 @@ export default function AppointmentsAdmin({ view }) {
           ))}
         </ul>
       )}
-      {newSale && <ComandaModal onClose={() => setNewSale(false)} onDone={(msg) => { toast.success(msg); setNewSale(false); load(); }} />}
       {comanda && <ComandaModal appointment={comanda} onClose={() => setComanda(null)} onDone={(msg) => { toast.success(msg); setComanda(null); load(); }} />}
       <ConfirmDialog open={!!cancelling} onClose={() => setCancelling(null)} danger title="Cancelar este agendamento?" confirmLabel="Sim, cancelar" cancelLabel="Manter"
         message={cancelling ? `${cancelling.clientName} · ${cancelling.serviceName} com ${cancelling.barberName}, ${cancelling.time}. O cliente é avisado pelo WhatsApp e o horário fica livre.` : ''}

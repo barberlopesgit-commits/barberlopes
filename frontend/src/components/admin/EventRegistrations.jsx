@@ -66,7 +66,7 @@ export default function EventRegistrations({ event, onClose, onChanged }) {
               ))}
             </ul>
           )}
-          <p className="text-xs text-zinc-500">Inscrição paga se cancela com <strong>Estornar</strong> (Pix e cartão de crédito): o valor volta pelo Asaas e a vaga é liberada. Pagamentos por boleto ou débito são devolvidos pelo painel do Asaas; o estorno aparece aqui sozinho.</p>
+          <p className="text-xs text-zinc-500">Inscrição paga se cancela com <strong>Estornar</strong> (Pix e cartão de crédito): o valor volta pelo Asaas e a vaga é liberada. Pagamentos por boleto ou débito são devolvidos pelo painel do Asaas; o estorno aparece aqui sozinho. <strong>Pago no balcão</strong>: devolva o dinheiro em mãos e clique em Estornar (libera a vaga e cancela o lançamento em Eventos).</p>
         </div>
       )}
       <ConfirmDialog open={!!refunding} onClose={() => setRefunding(null)} danger title="Estornar inscrição?" confirmLabel="Estornar" cancelLabel="Voltar"
