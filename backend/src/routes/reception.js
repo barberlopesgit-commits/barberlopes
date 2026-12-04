@@ -10,6 +10,7 @@ import { nationalPhone, phoneSchema } from '../lib/phone.js';
 import { appointmentInclude as include, serializeAppointment as ser } from '../lib/serialize.js';
 import { createAppointment, MAX_KIDS, MAX_SERVICES } from '../services/scheduling.js';
 import { afterCreate } from '../services/events.js';
+import { emailTypo, emailTypoMessage } from '../lib/emailTypo.js';
 import { findClient, sendContactCode, verifyContactCode } from '../services/reception.js';
 import { previewCoupon } from '../services/coupons.js';
 import { resolveServices } from '../services/scheduling.js';
@@ -27,7 +28,8 @@ const limiter = (limit, windowMin = 60) => rateLimit({
   keyGenerator: (req) => req.user.id, message: { message: 'Muitas ações seguidas. Aguarde alguns minutos.' },
 });
 const name = z.string().trim().min(2, 'Nome muito curto').max(80);
-const email = z.string().trim().toLowerCase().email('E-mail inválido').max(120);
+const email = z.string().trim().toLowerCase().email('E-mail inválido').max(120)
+  .superRefine((v, ctx) => { const s = emailTypo(v); if (s) ctx.addIssue({ code: 'custom', message: emailTypoMessage(s) }); });
 const phone = phoneSchema;
 
 async function serializeClients(users) {
@@ -74,11 +76,23 @@ receptionRouter.post('/clients', limiter(60), validate(z.object({ name, email, p
   res.status(201).json((await serializeClients([user]))[0]);
 });
 
-// Corrigir nome e WhatsApp. O e-mail não muda pela recepção (é o login do cliente). Trocar o WhatsApp exige nova confirmação.
-receptionRouter.put('/clients/:id', limiter(120), validate(z.object({ name, phone })), async (req, res) => {
+// Corrigir nome, WhatsApp e e-mail. O e-mail só muda em cliente cadastrado no balcão que ainda não tem acesso próprio
+// (sem senha nem Google): para quem já entra no site, o e-mail é o login e só ele muda. Trocar o contato exige nova confirmação.
+receptionRouter.put('/clients/:id', limiter(120), validate(z.object({ name, phone, email: email.optional() })), async (req, res) => {
   const u = await findClient(req.params.id);
   const { name: n, phone: p } = req.valid.body;
-  const user = await prisma.user.update({ where: { id: u.id }, data: { name: n, phone: p, ...(p !== u.phone && { contactVerifiedAt: null, contactCodeHash: null }) } });
+  const e = req.valid.body.email ?? u.email;
+  if (e !== u.email) {
+    const own = !!u.passwordHash || (await prisma.socialAccount.count({ where: { userId: u.id } })) > 0;
+    if (own) throw new HttpError(409, 'Este cliente já entra no site com este e-mail: só ele pode trocar, pelo perfil.');
+    const other = await prisma.user.findUnique({ where: { email: e } });
+    if (other) {
+      const usable = other.role === 'CLIENT' && !other.deletedAt;
+      throw new HttpError(409, usable ? `Este e-mail já é do cadastro de ${other.name}. Use aquele cadastro.` : 'Este e-mail já está em uso por outra conta.', usable ? { existingId: other.id } : undefined);
+    }
+  }
+  const changed = p !== u.phone || e !== u.email;
+  const user = await prisma.user.update({ where: { id: u.id }, data: { name: n, phone: p, email: e, ...(changed && { contactVerifiedAt: null, contactCodeHash: null }) } });
   res.json((await serializeClients([user]))[0]);
 });
 

@@ -9,6 +9,7 @@ import { dummyVerify, hashPassword, verifyPassword } from '../lib/crypto.js';
 import { signToken } from '../lib/jwt.js';
 import { phoneSchema } from '../lib/phone.js';
 import { serializeUser } from '../lib/serialize.js';
+import { emailTypo, emailTypoMessage } from '../lib/emailTypo.js';
 
 export const authRouter = Router();
 
@@ -18,9 +19,11 @@ const limiter = (limit, skipSuccessfulRequests = false) => rateLimit({
 });
 
 const email = z.string().trim().toLowerCase().email('E-mail inválido').max(120);
+// Cadastro: barra erro de digitação no domínio (ex.: @gmail.co). O login aceita o e-mail como foi cadastrado.
+const newEmail = email.superRefine((v, ctx) => { const s = emailTypo(v); if (s) ctx.addIssue({ code: 'custom', message: emailTypoMessage(s) }); });
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Nome muito curto').max(80),
-  email,
+  email: newEmail,
   phone: phoneSchema.optional(),
   password: z.string().min(8, 'A senha precisa ter 8+ caracteres').max(128),
   acceptsPromos: z.boolean().optional(), // caixa no cadastro: convites e promoções por WhatsApp

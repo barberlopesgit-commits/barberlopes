@@ -7,13 +7,15 @@ import { useToast } from '../../context/ToastContext';
 import { Spinner } from '../ui/Spinner';
 import CouponField from '../booking/CouponField';
 import { VipNote } from '../admin/VipBadges';
+import EmailTypoHint from '../ui/EmailTypoHint';
+import { emailTypo } from '../../services/emailTypo';
 
 const EMPTY = { name: '', phone: '', email: '' };
 const today = () => toISODate(new Date());
 // 19995551234 -> (19) 99555-1234
 const fmtPhone = (p) => (p ? p.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : 'Sem WhatsApp');
 
-// Cartão do cliente escolhido: dados, correção de nome/WhatsApp e confirmação do contato por código.
+// Cartão do cliente escolhido: dados, correção de nome/WhatsApp/e-mail e confirmação do contato por código.
 function ClientCard({ client, onChange, onClear }) {
   const toast = useToast();
   const [edit, setEdit] = useState(null);
@@ -33,7 +35,11 @@ function ClientCard({ client, onChange, onClear }) {
     toast.success('Código enviado. Peça para o cliente informar os 6 números.');
   });
   const verify = (e) => { e.preventDefault(); run('verify', async () => { onChange(await receptionApi.verify(client.id, code)); setSent(null); toast.success('Contato confirmado.'); }); };
-  const save = (e) => { e.preventDefault(); run('save', async () => { onChange(await receptionApi.update(client.id, edit)); setEdit(null); toast.success('Dados atualizados.'); }); };
+  const save = (e) => {
+    e.preventDefault();
+    if (edit.email && emailTypo(edit.email)) { toast.error('Confira o e-mail antes de salvar.'); return; }
+    run('save', async () => { onChange(await receptionApi.update(client.id, edit)); setEdit(null); toast.success('Dados atualizados.'); });
+  };
 
   return (
     <div className="panel space-y-4">
@@ -44,17 +50,19 @@ function ClientCard({ client, onChange, onClear }) {
           {client.nextAppointment && <p className="mt-1 text-sm text-amber-300">Já tem horário: {formatDateBR(client.nextAppointment.date)} às {client.nextAppointment.time} com {client.nextAppointment.barberName}</p>}
         </div>
         <div className="flex gap-2">
-          {!edit && <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setEdit({ name: client.name, phone: client.phone })}><Pencil className="h-4 w-4" />Corrigir</button>}
+          {!edit && <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => setEdit({ name: client.name, phone: client.phone, ...(client.newAtCounter && { email: client.email }) })}><Pencil className="h-4 w-4" />Corrigir</button>}
           <button className="btn-outline !px-3 !py-1.5 text-sm" onClick={onClear}><X className="h-4 w-4" />Trocar cliente</button>
         </div>
       </div>
 
       {edit && (
-        <form onSubmit={save} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <form onSubmit={save} className={`grid gap-3 sm:items-start ${edit.email != null ? 'sm:grid-cols-[1fr_1fr_1fr_auto]' : 'sm:grid-cols-[1fr_1fr_auto]'}`}>
           <label><span className="label">Nome</span><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required /></label>
           <label><span className="label">WhatsApp com DDD</span><input className="input" inputMode="tel" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} required /></label>
-          <div className="flex gap-2"><button className="btn-gold !py-3" disabled={busy === 'save'}>{busy === 'save' ? <Spinner /> : 'Salvar'}</button><button type="button" className="btn-outline !py-3" onClick={() => setEdit(null)}>Cancelar</button></div>
-          <p className="text-xs text-zinc-500 sm:col-span-3">O e-mail não muda pela recepção: é o login do cliente. Trocar o WhatsApp pede uma nova confirmação.</p>
+          {edit.email != null && <label><span className="label">E-mail</span><input className="input" type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} required />
+            <EmailTypoHint value={edit.email} onFix={(v) => setEdit({ ...edit, email: v })} /></label>}
+          <div className="flex gap-2 sm:mt-6"><button className="btn-gold !py-3" disabled={busy === 'save'}>{busy === 'save' ? <Spinner /> : 'Salvar'}</button><button type="button" className="btn-outline !py-3" onClick={() => setEdit(null)}>Cancelar</button></div>
+          <p className="text-xs text-zinc-500 sm:col-span-full">{edit.email != null ? 'Trocar o WhatsApp ou o e-mail pede uma nova confirmação do contato.' : 'O e-mail deste cliente não muda pela recepção: ele já entra no site com ele (só ele troca, pelo perfil). Trocar o WhatsApp pede uma nova confirmação.'}</p>
         </form>
       )}
 
@@ -104,6 +112,7 @@ function FindClient({ onPick }) {
 
   const create = async (e) => {
     e.preventDefault();
+    if (emailTypo(form.email)) { toast.error('Confira o e-mail antes de cadastrar.'); return; }
     setSaving(true);
     try { onPick(await receptionApi.create(form)); toast.success('Cliente cadastrado.'); }
     catch (err) {
@@ -121,7 +130,8 @@ function FindClient({ onPick }) {
       <p className="font-semibold text-zinc-100 sm:col-span-3">Novo cliente</p>
       <label><span className="label">Nome</span><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required minLength={2} autoFocus /></label>
       <label><span className="label">WhatsApp com DDD</span><input className="input" inputMode="tel" placeholder="(19) 99999-9999" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></label>
-      <label><span className="label">E-mail</span><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
+      <label><span className="label">E-mail</span><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+        <EmailTypoHint value={form.email} onFix={(v) => setForm({ ...form, email: v })} /></label>
       <p className="text-xs text-zinc-500 sm:col-span-3">Sem senha: se depois o cliente quiser entrar no site, ele usa “Esqueci minha senha” ou “Entrar com Google” com este e-mail.</p>
       <div className="flex gap-2 sm:col-span-3">
         <button className="btn-gold" disabled={saving}>{saving ? <><Spinner />Salvando...</> : 'Cadastrar'}</button>

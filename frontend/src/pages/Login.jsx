@@ -5,6 +5,7 @@ import { errorMessage } from '../services/api';
 import { homePath } from '../routes/PrivateRoute';
 import PasswordInput from '../components/ui/PasswordInput';
 import { Spinner } from '../components/ui/Spinner';
+import EmailTypoHint from '../components/ui/EmailTypoHint';
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
@@ -49,7 +50,8 @@ export default function Login() {
               <div><label className="label" htmlFor="phone">Celular</label><input id="phone" required className="input" placeholder="(11) 99999-9999" value={form.phone} onChange={set('phone')} /></div>
             </>
           )}
-          <div><label className="label" htmlFor="email">E-mail</label><input id="email" type="email" required className="input" value={form.email} onChange={set('email')} /></div>
+          <div><label className="label" htmlFor="email">E-mail</label><input id="email" type="email" required className="input" value={form.email} onChange={set('email')} />
+            {mode !== 'login' && <EmailTypoHint value={form.email} onFix={(v) => setForm({ ...form, email: v })} />}</div>
           <div>
             <div className="flex items-center justify-between"><label className="label" htmlFor="password">Senha</label>
               {mode === 'login' && <Link to="/recuperar-senha" state={{ email: form.email }} className="mb-1 py-1 text-sm text-zinc-400 hover:text-gold">Esqueci minha senha</Link>}</div>

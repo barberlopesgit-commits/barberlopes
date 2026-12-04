@@ -69,6 +69,31 @@ describe('recepção: cadastro e busca', () => {
   });
 });
 
+describe('recepção: e-mail digitado errado', () => {
+  it('não aceita domínio com erro de digitação e sugere o certo (cadastro no balcão e no site)', async () => {
+    expect((await newClient({ email: 'joao@gmail.co' }).expect(400)).body.message).toContain('Confira o e-mail: você quis dizer joao@gmail.com?');
+    expect((await newClient({ email: 'joao@hotmal.com' }).expect(400)).body.message).toContain('joao@hotmail.com');
+    await newClient({ email: 'joao@lopesbarbearia.com.br' }).expect(201); // domínio próprio passa
+    const site = await request(app).post('/api/auth/register').send({ name: 'Maria Site', email: 'maria@gmial.com', password: PASSWORD }).expect(400);
+    expect(site.body.message).toContain('maria@gmail.com');
+  });
+
+  it('corrige o e-mail de quem foi cadastrado no balcão; não mexe no login de quem já tem conta', async () => {
+    const { body: c } = await newClient({ email: 'joao@balcao.co' }).expect(201);
+    await prisma.user.update({ where: { id: c.id }, data: { contactVerifiedAt: new Date() } });
+    const { body } = await api('put', `/clients/${c.id}`).send({ name: c.name, phone: c.phone, email: 'joao@balcao.com' }).expect(200);
+    expect(body).toMatchObject({ email: 'joao@balcao.com', verified: false }); // contato novo: confirma de novo
+    await api('put', `/clients/${c.id}`).send({ name: c.name, phone: c.phone, email: 'joao@gmail.co' }).expect(400);
+
+    const dup = await api('put', `/clients/${c.id}`).send({ name: c.name, phone: c.phone, email: client.user.email }).expect(409);
+    expect(dup.body).toMatchObject({ message: `Este e-mail já é do cadastro de ${client.user.name}. Use aquele cadastro.`, existingId: client.user.id });
+    expect((await api('put', `/clients/${c.id}`).send({ name: c.name, phone: c.phone, email: admin.user.email }).expect(409)).body.message).toBe('Este e-mail já está em uso por outra conta.');
+
+    const own = await api('put', `/clients/${client.user.id}`).send({ name: client.user.name, phone: client.user.phone.slice(2), email: 'outro@teste.com' }).expect(409);
+    expect(own.body.message).toContain('só ele pode trocar');
+  });
+});
+
 describe('recepção: confirmação do contato por código', () => {
   it('envia o código ao WhatsApp e ao e-mail, guarda só o hash e confirma com o código certo', async () => {
     const { body: c } = await newClient().expect(201);
