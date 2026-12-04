@@ -116,11 +116,11 @@ async function activateVipInTx(tx, { userId, planId, item, method }) {
   return { subscriptionId: sub.id, paymentId: payment.id };
 }
 
-export async function createSaleInTx(tx, { appointmentId = null, userId = null, customerName = null, method, items, createdById }) {
+export async function createSaleInTx(tx, { appointmentId = null, userId = null, customerName = null, method, items, createdById, date = nowLocal().date }) {
   const lines = await buildItems(tx, items, userId);
   if (lines.filter((l) => l.kind === 'VIP').length > 1) throw new HttpError(400, 'Um plano VIP por venda.');
   const sale = await tx.sale.create({
-    data: { appointmentId, userId, customerName, method, totalCents: lines.reduce((t, l) => t + l.totalCents, 0), date: nowLocal().date, createdById,
+    data: { appointmentId, userId, customerName, method, totalCents: lines.reduce((t, l) => t + l.totalCents, 0), date, createdById,
       items: { create: lines.map((l) => ({ ...l, planId: undefined, event: undefined })) } },
     include: { items: true },
   });
@@ -153,16 +153,73 @@ export async function afterSale(sale) {
 
 // Fecha a comanda de um atendimento confirmado: serviços a mais, itens vendidos e a conclusão, juntos.
 // Duas pessoas fechando ao mesmo tempo: a segunda recebe 409 e nada dela é gravado.
+async function closeInTx(tx, appointmentId, { extraServiceIds, items, method, saleDate }, createdById) {
+  const a = await tx.appointment.findUnique({ where: { id: appointmentId }, include: { services: true } });
+  if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
+  const extra = await addExtraServices(tx, a, extraServiceIds);
+  const r = await tx.appointment.updateMany({ where: { id: a.id, status: 'CONFIRMED' }, data: { status: 'COMPLETED', priceCents: { increment: extra } } });
+  if (!r.count) throw new HttpError(409, 'Esta comanda já foi fechada. Atualize a lista.');
+  const sale = items.length ? await createSaleInTx(tx, { appointmentId: a.id, userId: a.userId, method, items, createdById, ...(saleDate && { date: saleDate }) }) : null;
+  return { sale };
+}
+
 export async function closeComanda(appointmentId, { extraServiceIds, items, method }, createdById) {
   if (items.length && !method) throw new HttpError(400, 'Escolha a forma de pagamento para fechar a comanda com itens vendidos.');
+  return prisma.$transaction((tx) => closeInTx(tx, appointmentId, { extraServiceIds, items, method }, createdById), { maxWait: 5000, timeout: 15000 });
+}
+
+// Editar a comanda de um atendimento concluído: desfaz o fechamento (serviços a mais, itens vendidos com o estoque
+// de volta, lançamentos, comissões e uso do VIP) e fecha de novo com o que foi corrigido, numa transação só.
+// Não edita: comissão já paga (o dinheiro saiu) e venda com plano VIP ou inscrição (ajustados em VIP e Eventos).
+const comandaInclude = { services: true, commissions: true, sale: { include: { items: { include: { commission: true } } } } };
+export function editBlock(a) {
+  if (a.status !== 'COMPLETED') return 'Só dá para editar a comanda de um atendimento concluído.';
+  const items = a.sale?.items ?? [];
+  if (items.some((i) => ['VIP', 'EVENT'].includes(i.kind))) return 'Esta comanda tem plano VIP ou inscrição em evento: ajuste na tela VIP ou em Eventos.';
+  if ([...a.commissions, ...items.map((i) => i.commission)].some((c) => c?.status === 'PAID')) return 'A comissão deste atendimento já foi paga ao barbeiro: não dá para editar. Lance a diferença em Nova venda.';
+  return null;
+}
+
+// O que está na comanda hoje, para abrir a edição já preenchida.
+export async function comandaOf(appointmentId) {
+  const a = await prisma.appointment.findUnique({ where: { id: appointmentId }, include: comandaInclude });
+  if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
+  const entry = await prisma.financialEntry.findUnique({ where: { sourceType_sourceId: { sourceType: 'appointment', sourceId: a.id } } });
+  return {
+    blocked: editBlock(a),
+    extraServiceIds: a.services.filter((s) => s.extra).map((s) => s.serviceId),
+    method: a.sale?.method ?? (entry?.status === 'SETTLED' ? entry.method : null),
+    items: (a.sale?.items ?? []).sort((x, y) => x.sortOrder - y.sortOrder).map((i) => ({
+      kind: i.kind.toLowerCase(), variantId: i.variantId, description: i.description, qty: i.qty, unitPrice: i.unitPriceCents / 100,
+      sellerBarberId: i.sellerBarberId, commissionPct: i.commissionBps / 100,
+    })),
+  };
+}
+
+async function reopenInTx(tx, appointmentId) {
+  const a = await tx.appointment.findUnique({ where: { id: appointmentId }, include: comandaInclude });
+  if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
+  const blocked = editBlock(a);
+  if (blocked) throw new HttpError(409, blocked);
+  const items = a.sale?.items ?? [];
+  for (const i of items) if (i.kind === 'PRODUCT' && i.variantId) await tx.productVariant.update({ where: { id: i.variantId }, data: { stock: { increment: i.qty } } });
+  await tx.financialEntry.deleteMany({ where: { OR: [{ sourceType: 'appointment', sourceId: a.id }, { sourceType: 'saleItem', sourceId: { in: items.map((i) => i.id) } }] } });
+  if (a.sale) await tx.sale.delete({ where: { id: a.sale.id } }); // itens e comissões de venda vão junto
+  await tx.commission.deleteMany({ where: { appointmentId: a.id } });
+  await tx.vipUsage.deleteMany({ where: { appointmentId: a.id } });
+  const extras = a.services.filter((s) => s.extra);
+  if (extras.length) await tx.appointmentService.deleteMany({ where: { id: { in: extras.map((s) => s.id) } } });
+  const r = await tx.appointment.updateMany({ where: { id: a.id, status: 'COMPLETED' }, data: { status: 'CONFIRMED', priceCents: { decrement: extras.reduce((t, s) => t + s.priceCents, 0) } } });
+  if (!r.count) throw new HttpError(409, 'A comanda mudou enquanto você editava. Atualize a lista.');
+  return a.sale?.date ?? null; // a venda corrigida fica no mesmo dia da original
+}
+
+export async function editComanda(appointmentId, { extraServiceIds, items, method }, createdById) {
+  if (items.some((i) => ['vip', 'event'].includes(i.kind))) throw new HttpError(400, 'Plano VIP e inscrição em evento não entram na edição: use a tela VIP ou Eventos.');
+  if (items.length && !method) throw new HttpError(400, 'Escolha a forma de pagamento para fechar a comanda com itens vendidos.');
   return prisma.$transaction(async (tx) => {
-    const a = await tx.appointment.findUnique({ where: { id: appointmentId }, include: { services: true } });
-    if (!a) throw new HttpError(404, 'Agendamento não encontrado.');
-    const extra = await addExtraServices(tx, a, extraServiceIds);
-    const r = await tx.appointment.updateMany({ where: { id: a.id, status: 'CONFIRMED' }, data: { status: 'COMPLETED', priceCents: { increment: extra } } });
-    if (!r.count) throw new HttpError(409, 'Esta comanda já foi fechada. Atualize a lista.');
-    const sale = items.length ? await createSaleInTx(tx, { appointmentId: a.id, userId: a.userId, method, items, createdById }) : null;
-    return { sale };
+    const saleDate = await reopenInTx(tx, appointmentId);
+    return closeInTx(tx, appointmentId, { extraServiceIds, items, method, saleDate }, createdById);
   }, { maxWait: 5000, timeout: 15000 });
 }
 

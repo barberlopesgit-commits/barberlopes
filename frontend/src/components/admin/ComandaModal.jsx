@@ -71,9 +71,15 @@ export function ClientPicker({ client, setClient, customerName, setCustomerName,
 // tudo pago junto. Nada é gravado até "Fechar comanda": aí entra tudo de uma vez, ou nada.
 // Sem atendimento (appointment vazio) vira "Nova venda": itens soltos e, com serviço, o corte no balcão
 // (cliente que chegou sem agendar, por qualquer barbeiro, inclusive quem não aparece no agendamento online).
+// Atendimento já concluído (status completed) abre em modo edição: vem preenchida com o que foi lançado e, ao salvar,
+// o sistema refaz tudo (estoque, caixa, comissões, VIP). Os serviços agendados ficam; extras, itens e forma mudam.
 export default function ComandaModal({ appointment, onClose, onDone }) {
   const isNew = !appointment;
-  const a = appointment ?? NEW_SALE;
+  const isEdit = appointment?.status === 'completed';
+  const base = appointment ?? NEW_SALE;
+  const a = isEdit ? { ...base, services: base.services.filter((s) => !s.extra) } : base;
+  const [blocked, setBlocked] = useState(null); // edição não permitida (comissão paga, VIP/evento na venda)
+  const [loaded, setLoaded] = useState(!isEdit);
   const [client, setClient] = useState(null);
   const [customerName, setCustomerName] = useState('');
   const [walk, setWalk] = useState({ barberId: '', time: nowHHMM() });
@@ -89,8 +95,25 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  const load = () => { setError(''); adminManageApi.comandaCatalog().then(setCatalog).catch((err) => setError(errorMessage(err))); };
-  useEffect(load, []);
+  const load = () => {
+    setError('');
+    Promise.all([adminManageApi.comandaCatalog(), isEdit ? adminManageApi.comandaOf(a.id) : null]).then(([cat, cur]) => {
+      if (cur) {
+        const label = (i) => {
+          const p = cat.products.find((x) => x.variants.some((v) => v.id === i.variantId));
+          const v = p?.variants.find((x) => x.id === i.variantId);
+          return p ? `${p.name} · ${v.size} · ${v.color}` : i.description;
+        };
+        setBlocked(cur.blocked);
+        setExtras(cur.extraServiceIds);
+        setItems(cur.items.map((i) => ({ ...i, label: i.kind === 'product' ? label(i) : i.description, total: i.unitPrice * i.qty })));
+        setMethod(cur.method ?? (cur.items.length ? '' : 'LATER'));
+        setLoaded(true);
+      }
+      setCatalog(cat);
+    }).catch((err) => setError(errorMessage(err)));
+  };
+  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const walkKey = isNew && client && extras.length ? `${client.id}|${extras.join(',')}` : '';
   useEffect(() => {
@@ -106,7 +129,11 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
   const vipPlan = vipItem && catalog?.plans.find((p) => p.id === vipItem.planId);
   const allServices = [...a.services.map((s) => ({ id: s.id, price: s.price })), ...extraServices];
   const vipCovers = vipPlan && a.toCharge === a.price ? allServices.filter((s) => vipPlan.serviceIds.includes(s.id)).reduce((t, s) => t + s.price, 0) : 0;
-  const servicesTotal = (a.toCharge ?? a.price) + extraServices.reduce((t, s) => t + s.price, 0) - vipCovers - (walkVip?.covered ?? 0);
+  // Edição: o que o plano cobriu no fechamento, nos serviços que continuam na comanda (estimativa; o valor exato sai ao salvar).
+  const coveredOf = (s) => ({ covered: s.price, partial: a.vip?.partial?.[s.id]?.covered ?? 0 }[a.vip?.services?.[s.id]] ?? 0);
+  const editCovered = isEdit ? allServices.reduce((t, s) => t + coveredOf(s), 0) : 0;
+  const basePrice = isEdit ? a.services.reduce((t, s) => t + s.price, 0) : (a.toCharge ?? a.price);
+  const servicesTotal = basePrice + extraServices.reduce((t, s) => t + s.price, 0) - vipCovers - (walkVip?.covered ?? 0) - editCovered;
   const itemsTotal = items.reduce((t, i) => t + i.total, 0);
   const total = servicesTotal + itemsTotal;
   const product = catalog?.products.find((p) => p.id === form.productId);
@@ -157,7 +184,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
 
   const submit = async () => {
     setSubmitError('');
-    if (items.length && !method) { setSubmitError('Escolha a forma de pagamento.'); return; }
+    if (items.length && (!method || method === 'LATER')) { setSubmitError('Escolha a forma de pagamento.'); return; }
     if (isNew && !extras.length && !items.length) { setSubmitError('Adicione um serviço ou um item.'); return; }
     if (needsClient && !client) { setSubmitError('Escolha o cliente cadastrado (corte, plano VIP e evento ficam no nome dele).'); return; }
     if (isNew && extras.length && (!walk.barberId || !walk.time)) { setSubmitError('Escolha o barbeiro e o horário do corte.'); return; }
@@ -165,7 +192,12 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
     try {
       const paid = method && method !== 'LATER' ? { method } : {};
       const list = items.map((i) => ({ kind: i.kind, variantId: i.variantId, planId: i.planId, description: i.description, qty: i.qty, unitPrice: i.unitPrice, sellerBarberId: i.sellerBarberId, commissionPct: i.commissionPct }));
-      if (!isNew) {
+      if (isEdit) {
+        const r = await adminManageApi.editComanda(a.id, { extraServiceIds: extras, items: list, method: method || 'LATER' });
+        const charge = r.toCharge + itemsTotal;
+        const how = charge === 0 ? 'nada a cobrar' : paid.method ? `${brl(charge)} em ${METHODS[method]}` : `${brl(charge)} a receber`;
+        onDone(`Comanda corrigida: ${how}. Caixa, comissões e estoque já atualizados.`);
+      } else if (!isNew) {
         await adminManageApi.closeComanda(a.id, { extraServiceIds: extras, items: list, ...paid });
         onDone(paid.method ? `Comanda fechada: ${brl(total)} em ${METHODS[method]}.` : 'Comanda fechada. Os serviços ficaram a receber.');
       } else if (extras.length) {
@@ -188,16 +220,16 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
   );
 
   return (
-    <Modal open onClose={onClose} busy={busy} size="max-w-2xl" title={isNew ? 'Nova venda (sem agendamento)' : `Comanda · ${a.clientName}`}
-      footer={catalog && <>
+    <Modal open onClose={onClose} busy={busy} size="max-w-2xl" title={isNew ? 'Nova venda (sem agendamento)' : `${isEdit ? 'Editar comanda' : 'Comanda'} · ${a.clientName}`}
+      footer={catalog && loaded && !blocked && <>
         <select aria-label="Forma de pagamento" className="input !w-auto !py-2" value={method} onChange={(e) => setMethod(e.target.value)}>
           <option value="">Forma de pagamento</option>
           {Object.entries(METHODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           {!items.length && <option value="LATER">Pagar depois (serviços a receber)</option>}
         </select>
-        <button type="button" className="btn-gold !py-2" disabled={busy || (!method && !(items.length === 0 && servicesTotal === 0 && (!isNew || extras.length > 0)))} onClick={submit}>{busy ? <><Spinner />Salvando...</> : `${isNew ? 'Receber' : 'Fechar comanda'} · ${brl(total)}`}</button>
+        <button type="button" className="btn-gold !py-2" disabled={busy || (!method && !(items.length === 0 && servicesTotal === 0 && (!isNew || extras.length > 0)))} onClick={submit}>{busy ? <><Spinner />Salvando...</> : `${isNew ? 'Receber' : isEdit ? 'Salvar correção' : 'Fechar comanda'} · ${brl(total)}`}</button>
       </>}>
-      {error ? <ErrorBlock message={error} onRetry={load} /> : !catalog ? <LoadingBlock lines={4} /> : (
+      {error ? <ErrorBlock message={error} onRetry={load} /> : !catalog || !loaded ? <LoadingBlock lines={4} /> : blocked ? <p role="alert" className="rounded-lg border border-amber-900/50 bg-amber-950/30 p-4 text-sm text-amber-200">{blocked}</p> : (
         <div className="space-y-4">
           {isNew ? (
             <>
@@ -219,7 +251,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
             </>
           ) : (
             <>
-              <p className="text-sm text-zinc-400">{a.time} · Barbeiro: <strong className="text-zinc-200">{a.barberName}</strong>. Adicione o que o cliente levou e feche: tudo é pago junto.</p>
+              <p className="text-sm text-zinc-400">{a.time} · Barbeiro: <strong className="text-zinc-200">{a.barberName}</strong>. {isEdit ? 'Corrija o que foi lançado (serviços a mais, itens e forma de pagamento) e salve: estoque, caixa e comissões são refeitos na hora. Os serviços agendados continuam.' : 'Adicione o que o cliente levou e feche: tudo é pago junto.'}</p>
               <VipNote vip={a.vip} />
             </>
           )}
@@ -230,6 +262,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
               return <Row key={s.id} label={s.name} value={s.price} sub={st === 'covered' ? 'Coberto pelo VIP' : st === 'partial' ? `VIP cobre ${a.vip.partial?.[s.id]?.parts.join(' + ')}: cobra só o resto` : st === 'limit' ? 'No plano, mas o limite do mês já foi usado: cobra normal' : null} />;
             })}
             {a.toCharge != null && a.toCharge < a.price && <Row label={`Coberto pelo ${a.vip?.planName ?? 'plano VIP'}`} value={a.toCharge - a.price} />}
+            {editCovered > 0 && <Row label={`Coberto pelo ${a.vip?.planName ?? 'plano VIP'} (estimativa)`} value={-editCovered} />}
             {vipCovers > 0 && <Row label={`Coberto pelo ${vipPlan.name} (vendido agora)`} value={-vipCovers} />}
             {extraServices.map((s) => <Row key={s.id} extra label={s.name} sub={isNew ? `Corte no balcão · comissão de ${walkBarber?.name ?? 'quem atendeu'} pela regra${{ covered: ' · Coberto pelo VIP', partial: ` · VIP cobre ${walkVip?.vip?.partial?.[s.id]?.parts.join(' + ')}`, limit: ' · VIP: limite do mês usado' }[walkVip?.vip?.services?.[s.id]] ?? ''}` : `Serviço a mais · comissão de ${a.barberName} pela regra`} value={s.price} onRemove={() => setExtras(extras.filter((x) => x !== s.id))} />)}
             {walkVip?.covered > 0 && <Row label={`Coberto pelo ${walkVip.vip?.planName ?? 'plano VIP'}`} value={-walkVip.covered} />}
@@ -242,7 +275,7 @@ export default function ComandaModal({ appointment, onClose, onDone }) {
               <button type="button" className={`btn-outline !px-3 !py-1.5 text-sm ${isNew ? 'order-last' : ''}`} onClick={() => open('service')}><Scissors className="h-4 w-4" />{isNew ? 'Lançar corte já feito' : 'Serviço'}</button>
               <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('product')} disabled={!catalog.products.length} title={catalog.products.length ? '' : 'Nenhum produto cadastrado na loja'}><Package className="h-4 w-4" />Produto da loja</button>
               <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('custom')}><ShoppingBag className="h-4 w-4" />Item avulso</button>
-              {!isNew && <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('vip')} disabled={!catalog.plans.length || !!vipItem} title={vipItem ? 'Um plano por comanda' : catalog.plans.length ? '' : 'Nenhum plano VIP cadastrado'}><Crown className="h-4 w-4" />Plano VIP</button>}
+              {!isNew && !isEdit && <button type="button" className="btn-outline !px-3 !py-1.5 text-sm" onClick={() => open('vip')} disabled={!catalog.plans.length || !!vipItem} title={vipItem ? 'Um plano por comanda' : catalog.plans.length ? '' : 'Nenhum plano VIP cadastrado'}><Crown className="h-4 w-4" />Plano VIP</button>}
             </div>
           )}
 

@@ -471,6 +471,8 @@ export const adminManageApi = {
   async completeAppointment(id, method) { return (await http.post(`/admin/appointments/${id}/complete`, method ? { method } : {})).data; },
   // Comanda: serviços a mais e itens vendidos entram junto com a conclusão (tudo ou nada).
   async closeComanda(id, body) { return (await http.post(`/admin/appointments/${id}/complete`, body)).data; },
+  async comandaOf(id) { return (await http.get(`/admin/appointments/${id}/comanda`)).data; },
+  async editComanda(id, body) { return (await http.put(`/admin/appointments/${id}/comanda`, body)).data; },
   async comandaCatalog() { return (await http.get('/admin/comanda/catalog')).data; },
   // Venda no balcão sem atendimento (produto, avulso, plano VIP).
   async createSale(body) { return (await http.post('/admin/sales', body)).data; },

@@ -12,7 +12,7 @@ import * as google from '../services/google.js';
 import { awaitingPaymentWhere, onAppointmentCompleted, syncAppointmentEntry } from '../services/finance.js';
 import { coverageDetail, recordUsage } from '../services/vip.js';
 import { byPriority, resolveServices } from '../services/scheduling.js';
-import { afterSale, closeComanda, comandaCatalog, comandaSchema, createSaleInTx, createWalkIn, walkInSchema, saleItemSchema, serializeSale } from '../services/comanda.js';
+import { afterSale, closeComanda, comandaCatalog, comandaOf, editComanda, comandaSchema, createSaleInTx, createWalkIn, walkInSchema, saleItemSchema, serializeSale } from '../services/comanda.js';
 import { getBarberSchedule, saveBarberSchedule, scheduleInput, scheduleSchema } from '../services/barberHours.js';
 import { getNumberSetting, RETURN_DISCOUNT, RETURN_DISCOUNT_DAYS, setSetting } from '../services/settings.js';
 
@@ -294,6 +294,21 @@ adminManageRouter.post('/sales', validate(z.object({
 adminManageRouter.post('/appointments/:id/complete', validate(z.object({ method: z.enum(PAY_METHODS).optional(), ...comandaSchema })), async (req, res) => {
   res.json(await completeAppointment(req.params.id, req.valid.body, req.user.id));
 });
+// Editar a comanda de um atendimento já concluído (ex.: esqueceu um produto, errou a forma de pagamento): a tela
+// abre com o que foi lançado e, ao salvar, tudo é refeito (estoque, caixa, comissões, VIP). Sem forma escolhida,
+// mantém a do recebimento anterior.
+adminManageRouter.get('/appointments/:id/comanda', async (req, res) => res.json(await comandaOf(req.params.id)));
+adminManageRouter.put('/appointments/:id/comanda', validate(z.object({ method: z.enum([...PAY_METHODS, 'LATER']).optional(), ...comandaSchema })), async (req, res) => {
+  const { extraServiceIds, items } = req.valid.body;
+  const prev = await prisma.financialEntry.findUnique({ where: { sourceType_sourceId: { sourceType: 'appointment', sourceId: req.params.id } } });
+  const kept = prev?.status === 'SETTLED' ? prev : null;
+  const method = req.valid.body.method === 'LATER' ? undefined : req.valid.body.method ?? kept?.method ?? undefined;
+  const { sale } = await editComanda(req.params.id, { extraServiceIds, items, method }, req.user.id);
+  if (sale) await afterSale(sale);
+  await recordUsage(req.params.id);
+  await onAppointmentCompleted(req.params.id);
+  res.json(await finishCompletion(req.params.id, method, kept?.settledOn));
+});
 // Corte no balcão (sem agendamento): cria o atendimento no horário informado e fecha na hora, com a mesma conclusão
 // da comanda (comissão do barbeiro, VIP, itens vendidos). Serve para o barbeiro que não aparece no agendamento online.
 adminManageRouter.post('/walk-in', validate(z.object({ ...walkInSchema, method: z.enum(PAY_METHODS).optional(), items: comandaSchema.items })), async (req, res) => {
@@ -322,7 +337,7 @@ async function completeAppointment(appointmentId, body, userId) {
   if (!['CONFIRMED', 'COMPLETED'].includes(a.status)) throw new HttpError(409, 'Agendamento cancelado ou com falta não pode ser concluído.');
   const { extraServiceIds, items } = req.valid.body;
   const comanda = extraServiceIds.length > 0 || items.length > 0;
-  if (comanda && a.status !== 'CONFIRMED') throw new HttpError(409, 'Esta comanda já foi fechada. Para vender mais, use “Nova venda” no caixa.');
+  if (comanda && a.status !== 'CONFIRMED') throw new HttpError(409, 'Esta comanda já foi fechada. Para corrigir, use “Editar comanda”; para vender mais, “Nova venda”.');
   if (a.status === 'CONFIRMED') {
     if (a.date > nowLocal().date) throw new HttpError(409, 'Só dá para concluir a partir do dia do atendimento.');
     let closed = false;
@@ -333,9 +348,14 @@ async function completeAppointment(appointmentId, body, userId) {
     } else closed = !!(await prisma.appointment.updateMany({ where: { id: a.id, status: 'CONFIRMED' }, data: { status: 'COMPLETED' } })).count;
     if (closed) { await recordUsage(a.id); await onAppointmentCompleted(a.id); } // uso do VIP, receita e comissões
   }
+  return finishCompletion(a.id, req.valid.body.method);
+}
+
+// Lançamento do atendimento (com a forma de pagamento) e o resumo para a tela. settledOn: dia em que foi recebido.
+async function finishCompletion(appointmentId, method, settledOn = null) {
+  const a = { id: appointmentId };
   let entry = await syncAppointmentEntry(a.id); // null: o plano VIP cobriu tudo
-  const { method } = req.valid.body;
-  if (entry && method) entry = await prisma.financialEntry.update({ where: { id: entry.id }, data: { status: 'SETTLED', method, settledOn: entry.status === 'SETTLED' ? entry.settledOn : nowLocal().date } });
+  if (entry && method) entry = await prisma.financialEntry.update({ where: { id: entry.id }, data: { status: 'SETTLED', method, settledOn: entry.status === 'SETTLED' ? entry.settledOn : settledOn ?? nowLocal().date } });
   const usages = await prisma.vipUsage.findMany({ where: { appointmentId: a.id } });
   const covered = usages.reduce((t, u) => t + u.coveredCents, 0);
   const done = await prisma.appointment.findUnique({ where: { id: a.id }, include: appointmentInclude });

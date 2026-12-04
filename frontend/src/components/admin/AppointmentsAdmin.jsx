@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardList, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, Pencil, X } from 'lucide-react';
 import { adminManageApi, errorMessage } from '../../services/api';
 import { brl, formatDateBR, toISODate } from '../../services/calendar';
 import { useShop } from '../../context/ShopContext';
@@ -99,6 +99,7 @@ export default function AppointmentsAdmin({ view }) {
                       <MethodSelect a={a} placeholder="Concluir: forma de pagamento" extra={<option value="LATER">Pagar depois (fica a receber)</option>} />
                     </>
                   ) : <button className="btn-outline w-full !py-1.5 text-sm" disabled={paying === a.id} onClick={() => complete(a, 'FREE')}>Concluir (coberto pelo VIP)</button>)}
+                  {a.status === 'completed' && <button className="btn-outline w-full !py-1.5 text-sm" onClick={() => setComanda(a)}><Pencil className="h-4 w-4" />Editar comanda</button>}
                   {a.status === 'completed' && !a.payment && <span className="text-sm text-zinc-400">Coberto pelo plano VIP</span>}
                   {a.status === 'completed' && a.payment?.status === 'pending' && (
                     <>
